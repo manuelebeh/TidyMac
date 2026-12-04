@@ -37,6 +37,18 @@ extension TidyCoreTests {
         XCTAssertEqual(Automations.decide(trash, items: [late], announced: []), .nothing)
     }
 
+    func testAnotherFileAtAnAnnouncedPathStays() throws {
+        let url = try write("Trash/report.pdf", 100)
+        let found = ResultItem.file(url, action: .delete(url))
+        guard case .ask(let announced) = Automations.decide(rule(["trash"]), items: [found], announced: nil) else { return XCTFail("must ask") }
+        XCTAssertEqual(Automations.decide(rule(["trash"]), items: [found], announced: announced), .clean([found]))
+        // The Trash was emptied and another file of the same name arrived. Written first, so it cannot reuse the file number.
+        let other = try write("other.pdf", 100)
+        try FileManager.default.removeItem(at: url)
+        try FileManager.default.moveItem(at: other, to: url)
+        XCTAssertEqual(Automations.decide(rule(["trash"]), items: [found], announced: announced), .nothing)
+    }
+
     func testSavedRulesAreBroughtInLine() {
         let suite = UUID().uuidString
         let d = UserDefaults(suiteName: suite)!

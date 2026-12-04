@@ -150,21 +150,28 @@ public enum Automations {
 
     public enum Decision: Equatable, Sendable {
         case nothing
-        /// Announce what was found, by item ID, and wait.
+        /// Announce what was found, by `identity`, and wait.
         case ask(Set<String>)
         case clean([ResultItem])
     }
 
-    /// What to do with what a rule found. `announced` holds the IDs the user confirmed, nil when nobody did:
+    /// An item's ID and the file behind it, so another file that takes the same path is not mistaken for it.
+    static func identity(_ item: ResultItem) -> String {
+        var info = stat()
+        guard let url = item.url, lstat(url.path, &info) == 0 else { return item.id }
+        return "\(item.id)\u{0}\(info.st_dev):\(info.st_ino)"
+    }
+
+    /// What to do with what a rule found. `announced` holds the identities the user confirmed, nil when nobody did:
     /// only those are cleaned, so what turned up since the notification stays.
     public static func decide(_ rule: Rule, items: [ResultItem], announced: Set<String>?) -> Decision {
         if let announced {
-            let confirmed = items.filter { announced.contains($0.id) }
+            let confirmed = items.filter { announced.contains(identity($0)) }
             return confirmed.isEmpty ? .nothing : .clean(confirmed)
         }
         guard !items.isEmpty else { return .nothing }
         let deletesForGood = items.contains { if case .delete = $0.action { true } else { false } }
-        return asksFirst(rule) || deletesForGood ? .ask(Set(items.map(\.id))) : .clean(items)
+        return asksFirst(rule) || deletesForGood ? .ask(Set(items.map(identity))) : .clean(items)
     }
 
     /// What a rule would clean right now: its categories' preselected items, minus the Ignore List

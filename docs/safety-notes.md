@@ -22,13 +22,14 @@ other copy.
 ### What changed
 
 A rule that includes a category in `CleanupEngine.permanent`, or that finds anything to delete for good, only asks.
-Clean removes what the notification announced, and asks again when TidyMac no longer remembers it. Rules saved in
+Clean removes what the notification announced, the same files and not others that took their names, and asks again when TidyMac no longer remembers it. Rules saved in
 automatic mode with Trash Bins now ask. Mail Attachments is no longer offered to automations or preselected anywhere.
 
 ### What catches it now
 
 `Tests/TidyCoreTests/AutomationSafetyTests.swift`: `testARuleNeverDeletesForGoodByItself`,
-`testCleanOnlyRemovesWhatWasAnnounced`, `testSavedRulesAreBroughtInLine` and
+`testCleanOnlyRemovesWhatWasAnnounced`,
+`testAnotherFileAtAnAnnouncedPathStays`, `testSavedRulesAreBroughtInLine` and
 `testMailAttachmentsAreNeverPreselectedNorUnattended`.
 
 ## 2026-12-04: Removing a Time Machine snapshot reached every mounted disk
