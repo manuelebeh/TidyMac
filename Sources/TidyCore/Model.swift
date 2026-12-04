@@ -36,6 +36,8 @@ public enum ItemAction: Hashable, Sendable {
     /// Permanently delete what needs root and has no Trash to go to, batched into one admin prompt.
     /// `RemovalGuard` limits it to a fixed list of folders.
     case adminDelete(URL)
+    /// Permanently delete one local Time Machine snapshot, checked again by `LocalSnapshotReader` right before.
+    case deleteSnapshot(uuid: String, name: String)
     /// Run a command, optionally as administrator (batched into one prompt).
     case run(Command, admin: Bool)
     /// Unload a launchd job, then move its plist to the Trash.

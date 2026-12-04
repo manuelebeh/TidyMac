@@ -4,17 +4,6 @@ import XCTest
 extension TidyCoreTests {
     // MARK: Hidden in System Data
 
-    func testSnapshotCountOnlyCountsSnapshotLines() {
-        let output = """
-        Snapshots for disk /:
-        com.apple.TimeMachine.2026-11-06-101500.local
-        com.apple.TimeMachine.2026-11-06-111500.local
-        com.apple.os.update-ABC123
-        """
-        XCTAssertEqual(SystemData.snapshotCount(output), 2)
-        XCTAssertEqual(SystemData.snapshotCount("Snapshots for disk /:\n"), 0)
-    }
-
     func testSystemDataSizesItsFoldersAndSkipsSmallOnes() throws {
         _ = try write("Library/Caches/app/blob", 300_000)
         _ = try write("Library/Logs/app.log", 100_000)

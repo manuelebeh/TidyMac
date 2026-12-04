@@ -744,6 +744,7 @@ extension TidyCoreTests {
         XCTAssertTrue(Automations.runsUnattended(.delete(u)))
         XCTAssertFalse(Automations.runsUnattended(.delete(URL(fileURLWithPath: "/System/Library/CoreServices/Finder.app"))))
         XCTAssertFalse(Automations.runsUnattended(.adminDelete(u)))
+        XCTAssertFalse(Automations.runsUnattended(.deleteSnapshot(uuid: UUID().uuidString, name: "com.apple.TimeMachine.2026-11-06-101500.local")))
         XCTAssertFalse(Automations.runsUnattended(.run(Command("/usr/sbin/purge"), admin: true)))
         XCTAssertTrue(Automations.runsUnattended(.run(Command("/usr/bin/true"), admin: false)))
     }

@@ -339,6 +339,7 @@
 "Leftovers Removed" = "Résidus supprimés";
 "Limit" = "Limite";
 "Load" = "Charge";
+"macOS removes these on its own after a day or when space runs low. Removing one is permanent. The newest and those kept for a backup disk stay." = "macOS les supprime de lui-même au bout d’un jour ou quand l’espace manque. La suppression est définitive. Le plus récent et ceux gardés pour un disque de sauvegarde restent.";
 "Processor" = "Processeur";
 "Quick Actions" = "Actions rapides";
 "Purgeable Space" = "Espace purgeable";
@@ -347,7 +348,6 @@
 "Local Storage Cleaned" = "Stockage local nettoyé";
 "Local Time Machine snapshot" = "Instantané Time Machine local";
 "Local backups of your iPhone and iPad." = "Sauvegardes locales de votre iPhone et de votre iPad.";
-"Local snapshots kept on the startup disk." = "Instantanés locaux conservés sur le disque de démarrage.";
 "Locate and remove app leftovers even if the main app is already gone." = "Trouvez et supprimez les résidus d’apps, même si l’app principale n’est plus là.";
 "Login Items Removed" = "Éléments d’ouverture supprimés";
 "Login Items" = "Éléments d’ouverture";
@@ -408,6 +408,10 @@
 "Music streaming" = "Musique en streaming";
 "History" = "Historique";
 "Declutter" = "Désencombrer";
+"The list of snapshots could not be read" = "Impossible de lire la liste des instantanés";
+"This snapshot is gone or has to be kept now" = "Cet instantané a disparu ou doit désormais être conservé";
+"Time Machine is backing up" = "Time Machine est en train de sauvegarder";
+"Time Machine's state could not be read" = "Impossible de lire l’état de Time Machine";
 "Toolkit" = "Boîte à outils";
 "Name" = "Nom";
 "Network Volumes" = "Volumes réseau";
@@ -520,7 +524,6 @@
 "Remove locally stored email attachments to free space while keeping modified files." = "Supprimez les pièces jointes stockées localement pour libérer de l’espace, tout en conservant les fichiers modifiés.";
 "Remove redundant files that clog up device storage and impede optimal performance." = "Supprimez les fichiers superflus qui encombrent le stockage et nuisent aux performances.";
 "Remove" = "Supprimer";
-"Removes local Time Machine snapshots. Backups on your drive are not affected." = "Supprime les instantanés Time Machine locaux. Les sauvegardes sur votre disque ne sont pas touchées.";
 "Repair Disk Permissions" = "Réparer les autorisations";
 "Repeat" = "Répéter";
 "Report a problem" = "Signaler un problème";
@@ -649,7 +652,6 @@
 "The total size of your startup disk." = "La taille totale de votre disque de démarrage.";
 "There are no applications you haven’t used in over six months." = "Aucune application n’est restée inutilisée depuis plus de six mois.";
 "There are no recommendations for today." = "Aucune recommandation pour aujourd’hui.";
-"Thin Time Machine Snapshots" = "Réduire les instantanés Time Machine";
 "Third party audio plugins will appear here." = "Les modules audio de tiers apparaîtront ici.";
 "This drive is in good condition." = "Ce disque est en bon état.";
 "This folder is required for the system to operate. It’s not recommended to remove system folders." = "Ce dossier est nécessaire au fonctionnement du système. Il est déconseillé de supprimer les dossiers système.";

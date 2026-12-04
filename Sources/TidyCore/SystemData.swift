@@ -14,6 +14,8 @@ public enum SystemData {
         public let size: Int64?
         /// Snapshots: how many there are.
         public var count: Int = 0
+        /// Snapshots: how many can be removed, the others being kept.
+        public var removable: Int = 0
         /// Apple Intelligence: the size of each kind of model, Apple's figures.
         public var models: [AppleModels.Part] = []
     }
@@ -69,8 +71,8 @@ public enum SystemData {
         }
         switch kind {
         case .snapshots:
-            let out = Shell.run("/usr/bin/tmutil", ["listlocalsnapshots", "/"]).output
-            return Entry(kind: kind, size: nil, count: snapshotCount(out))
+            let snapshots = LocalSnapshotReader.read()
+            return Entry(kind: kind, size: nil, count: snapshots?.all.count ?? 0, removable: snapshots?.removable.count ?? 0)
         case .appleIntelligence:
             let parts = AppleModels.measure()
             let total = parts.reduce(0) { $0 + $1.bytes }
@@ -92,11 +94,6 @@ public enum SystemData {
             let size = swapSize() + FileSize.allocated(URL(fileURLWithPath: "/private/var/vm/sleepimage"))
             return size >= 1_000_000_000 ? Entry(kind: kind, size: size) : nil
         }
-    }
-
-    /// Lines of `tmutil listlocalsnapshots /` that name a snapshot.
-    static func snapshotCount(_ output: String) -> Int {
-        output.split(separator: "\n").filter { PerformanceEngine.snapshotDate($0) != nil }.count
     }
 
     /// Disk space the swap files take, the "total" of `sysctl vm.swapusage` (the files grow in steps, ahead of what is used).

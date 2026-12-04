@@ -77,7 +77,7 @@ struct SystemDataPanel: View {
             return .init(symbol: "clock.arrow.circlepath", tint: Color(hex: 0x2FB5A5), title: String(localized: "Time Machine snapshots"),
                          detail: e.count == 0 ? String(localized: "None on this Mac right now") : String(localized: "\(e.count) snapshots"),
                          info: String(localized: "While your backup drive is away, Time Machine keeps snapshots on this disk. macOS removes them when space runs low. Removing them does not touch your backups."),
-                         button: e.count == 0 ? nil : review) { close(); app.openTool("timeMachineSnapshot") }
+                         button: e.removable == 0 ? nil : review) { close(); app.openTool("timeMachineSnapshot") }
         case .appleIntelligence:
             return .init(symbol: NSImage(systemSymbolName: "apple.intelligence", accessibilityDescription: nil) != nil ? "apple.intelligence" : "sparkles",
                          tint: Color(hex: 0x8E6CE0), title: String(localized: "Apple Intelligence models"),
