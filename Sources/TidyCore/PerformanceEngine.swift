@@ -62,23 +62,12 @@ public struct PerformanceEngine: ScanEngine {
         Task(id: "periodicScripts", title: String(localized: "Run Maintenance Scripts"),
              detail: String(localized: "Runs the daily, weekly and monthly system scripts."),
              symbol: "clock.arrow.circlepath", command: Command("/usr/sbin/periodic", "daily", "weekly", "monthly"), admin: true),
-        Task(id: "thinLocalSnapshots", title: String(localized: "Thin Time Machine Snapshots"),
-             detail: String(localized: "Removes local Time Machine snapshots. Backups on your drive are not affected."),
-             symbol: "clock.badge.xmark", command: Command("/usr/bin/tmutil", "thinlocalsnapshots", "/", "999999999999", "4"), admin: true, heavy: true),
     ]
 
     /// The tasks this Mac can run. macOS drops old tools over time (macOS 27 has no `periodic`), and a task that can only
     /// fail should not be offered, let alone preselected.
     static func availableTasks(isInstalled: (String) -> Bool = FileManager.default.isExecutableFile(atPath:)) -> [Task] {
         tasks.filter { isInstalled($0.command.executable) }
-    }
-
-    /// The date `tmutil deletelocalsnapshots` takes, from a line of `tmutil listlocalsnapshots` such as
-    /// "com.apple.TimeMachine.2026-11-06-101500.local". nil for any other line.
-    static func snapshotDate(_ line: Substring) -> String? {
-        guard line.hasPrefix("com.apple.TimeMachine."), let date = line.split(separator: ".").dropFirst(3).first,
-              date.allSatisfy({ $0.isNumber || $0 == "-" }) else { return nil }
-        return String(date)
     }
 
     public func scan(progress: @escaping @Sendable (String) -> Void) async -> [ResultGroup] {
@@ -110,14 +99,11 @@ public struct PerformanceEngine: ScanEngine {
                        selectedByDefault: li.isBroken, badge: li.isBroken ? String(localized: "Broken") : nil)
         }
 
-        let snapshots = Shell.run("/usr/bin/tmutil", ["listlocalsnapshots", "/"]).output
-            .split(separator: "\n")
-            .compactMap { s -> ResultItem? in
-                guard let date = Self.snapshotDate(s) else { return nil }
-                return ResultItem(id: "snap:\(s)", title: String(s), subtitle: String(localized: "Local Time Machine snapshot"),
-                                  action: .run(Command("/usr/bin/tmutil", "deletelocalsnapshots", date), admin: true),
-                                  selectedByDefault: false)
-            }
+        let snapshots = (LocalSnapshotReader.read()?.removable ?? []).map { s in
+            ResultItem(id: "snap:\(s.uuid)", title: s.name,
+                       subtitle: String(localized: "Local Time Machine snapshot") + " · " + s.date.formatted(date: .abbreviated, time: .shortened),
+                       action: .deleteSnapshot(uuid: s.uuid, name: s.name), selectedByDefault: false)
+        }
 
         return [
             ResultGroup(id: "maintenance", title: String(localized: "Maintenance Tasks"),
@@ -130,7 +116,7 @@ public struct PerformanceEngine: ScanEngine {
                         description: String(localized: "Launch agents and daemons that run in the background."), symbol: "gearshape.arrow.triangle.2.circlepath",
                         items: agents, verb: String(localized: "to review")),
             ResultGroup(id: "snapshots", title: String(localized: "Time Machine Snapshots"),
-                        description: String(localized: "Local snapshots kept on the startup disk."), symbol: "clock.arrow.circlepath",
+                        description: String(localized: "macOS removes these on its own after a day or when space runs low. Removing one is permanent. The newest and those kept for a backup disk stay."), symbol: "clock.arrow.circlepath",
                         items: snapshots, verb: String(localized: "to remove")),
         ].filter { !$0.isEmpty }
     }

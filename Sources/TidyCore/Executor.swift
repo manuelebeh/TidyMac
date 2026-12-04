@@ -28,6 +28,8 @@ public enum Executor {
                 case .adminDelete(let url):
                     try allow(url, permanent: true)
                     adminItems.append((item, Command("/bin/rm", "-rf", url.path).shellText)); continue
+                case .deleteSnapshot(let uuid, let name):
+                    try LocalSnapshotReader.remove(uuid: uuid, name: name)
                 case .run(let command, let admin):
                     if admin { adminItems.append((item, command.shellText)); continue }
                     let r = Shell.run(command.executable, command.arguments, timeout: nil)

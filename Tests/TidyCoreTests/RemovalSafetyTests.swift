@@ -204,13 +204,6 @@ extension TidyCoreTests {
         XCTAssertTrue(PerformanceEngine.availableTasks().contains { $0.id == "freeUpRAM" })
     }
 
-    func testSnapshotDateOnlyComesFromASnapshotLine() {
-        XCTAssertEqual(PerformanceEngine.snapshotDate("com.apple.TimeMachine.2026-11-06-101500.local"), "2026-11-06-101500")
-        XCTAssertNil(PerformanceEngine.snapshotDate("Snapshots for disk /:"))
-        XCTAssertNil(PerformanceEngine.snapshotDate("com.apple.TimeMachine"))
-        XCTAssertNil(PerformanceEngine.snapshotDate("com.apple.TimeMachine.$(touch x).local"))
-    }
-
     func testANewAutomationRuleAsksFirst() {
         XCTAssertEqual(Automations.Rule(name: "A", trigger: .driveConnected, categories: ["trash"]).mode, .ask)
     }
