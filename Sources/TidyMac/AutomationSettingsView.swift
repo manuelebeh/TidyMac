@@ -168,13 +168,16 @@ struct RuleEditor: View {
                         Text("Clean automatically").tag(Automations.Mode.auto)
                     }
                     .pickerStyle(.radioGroup).labelsHidden()
+                    .disabled(deletesForGood)
                 } footer: {
-                    Text(rule.mode == .ask ? "A notification says how much was found; nothing is removed until you click Clean."
-                                           : "TidyMac cleans right away, then tells you how much it freed.")
+                    Text(deletesForGood ? "Trash Bins deletes files for good, so TidyMac always asks first."
+                         : rule.mode == .ask ? "A notification says how much was found; nothing is removed until you click Clean."
+                                             : "TidyMac cleans right away, then tells you how much it freed.")
                         .font(.caption).foregroundStyle(.secondary)
                 }
             }
             .formStyle(.grouped)
+            .onChange(of: rule.categories) { _ in if deletesForGood { rule.mode = .ask } }
             Divider()
             HStack {
                 if !isNew { Button("Delete Rule", role: .destructive) { delete(); dismiss() } }
@@ -189,6 +192,8 @@ struct RuleEditor: View {
         // Shorter than the Settings window, which a sheet cannot outgrow; the form scrolls.
         .frame(width: 460, height: 480)
     }
+
+    private var deletesForGood: Bool { !CleanupEngine.permanent.isDisjoint(with: rule.categories) }
 
     static func hour(_ h: Int) -> String { String(format: "%02d:00", h) }
 
@@ -250,6 +255,6 @@ extension Automations.Rule {
         }
         let titles = CleanupEngine.categories.filter { categories.contains($0.id) }.map(\.title)
         let what = titles.count <= 2 ? titles.joined(separator: ", ") : String(localized: "\(titles.count) categories")
-        return [when, what, mode == .ask ? String(localized: "Asks first") : String(localized: "Cleans automatically")].joined(separator: " · ")
+        return [when, what, Automations.asksFirst(self) ? String(localized: "Asks first") : String(localized: "Cleans automatically")].joined(separator: " · ")
     }
 }

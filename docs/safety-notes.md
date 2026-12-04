@@ -3,6 +3,34 @@
 Every time TidyMac removed, or could have removed, something it should not have. Each entry names the test that would
 catch it again. A lesson that is only written down is not done.
 
+## 2026-12-04: Automations could delete for good with nobody watching
+
+Found in an internal review, no report. **Affected:** 1.0.0-rc.1 and 1.0.0-rc.2.
+
+### What happened
+
+An Automations rule set to clean automatically emptied the Trash, the user's and that of connected drives, with nobody
+at the screen. A rule that asked first scanned again when Clean was clicked, so what had reached the Trash after the
+notification was deleted too. Every file in Mail Downloads was preselected, so automations and Full Scan moved them to
+the Trash, and a rule that also emptied the Trash could later delete them.
+
+### What could be lost
+
+Files in a Trash that the user still meant to put back. An attachment edited and saved from Mail, which may have had no
+other copy.
+
+### What changed
+
+A rule that includes a category in `CleanupEngine.permanent`, or that finds anything to delete for good, only asks.
+Clean removes what the notification announced, and asks again when TidyMac no longer remembers it. Rules saved in
+automatic mode with Trash Bins now ask. Mail Attachments is no longer offered to automations or preselected anywhere.
+
+### What catches it now
+
+`Tests/TidyCoreTests/AutomationSafetyTests.swift`: `testARuleNeverDeletesForGoodByItself`,
+`testCleanOnlyRemovesWhatWasAnnounced`, `testSavedRulesAreBroughtInLine` and
+`testMailAttachmentsAreNeverPreselectedNorUnattended`.
+
 ## 2026-12-04: Removing a Time Machine snapshot reached every mounted disk
 
 Found in an internal review, no report. **Affected:** 1.0.0-rc.1 and 1.0.0-rc.2.

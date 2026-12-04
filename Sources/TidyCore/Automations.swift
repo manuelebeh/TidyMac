@@ -2,6 +2,7 @@ import Foundation
 
 /// Settings › Automations: rules that clean on a schedule, or when a condition appears, without opening TidyMac.
 /// A rule is a trigger, the Cleanup categories to clean, and whether to ask first.
+/// Nothing is deleted for good unless someone confirmed the very items.
 /// The rules are pure so they can be tested; `TidyMac.AutomationRunner` runs the ones `due` returns.
 public enum Automations {
     /// "Ask before cleaning" posts what was found with a Clean button; "Clean automatically" cleans and reports.
@@ -86,8 +87,16 @@ public enum Automations {
     }
 
     public static let defaultsKey = "TidyMac.automations"
+    /// Rules saved by an earlier version are brought in line: categories no longer offered are dropped,
+    /// and one that deletes for good asks first.
     public static func load(_ d: UserDefaults = .standard) -> [Rule] {
-        d.data(forKey: defaultsKey).flatMap { try? JSONDecoder().decode([Rule].self, from: $0) } ?? []
+        let saved = d.data(forKey: defaultsKey).flatMap { try? JSONDecoder().decode([Rule].self, from: $0) } ?? []
+        return saved.map {
+            var rule = $0
+            rule.categories.removeAll { !CleanupEngine.unattended.contains($0) }
+            if asksFirst(rule) { rule.mode = .ask }
+            return rule
+        }
     }
     public static func save(_ rules: [Rule], _ d: UserDefaults = .standard) {
         if let data = try? JSONEncoder().encode(rules) { d.set(data, forKey: defaultsKey) }
@@ -132,6 +141,30 @@ public enum Automations {
     public static func needs(_ rules: [Rule]) -> (trash: Bool, drives: Bool) {
         let on = rules.filter(\.enabled).map(\.trigger)
         return (on.contains { if case .trashOver = $0 { true } else { false } }, on.contains(.driveAlmostFull))
+    }
+
+    /// Whether `rule` waits for a confirmation, whatever its mode says.
+    public static func asksFirst(_ rule: Rule) -> Bool {
+        rule.mode == .ask || !CleanupEngine.permanent.isDisjoint(with: rule.categories)
+    }
+
+    public enum Decision: Equatable, Sendable {
+        case nothing
+        /// Announce what was found, by item ID, and wait.
+        case ask(Set<String>)
+        case clean([ResultItem])
+    }
+
+    /// What to do with what a rule found. `announced` holds the IDs the user confirmed, nil when nobody did:
+    /// only those are cleaned, so what turned up since the notification stays.
+    public static func decide(_ rule: Rule, items: [ResultItem], announced: Set<String>?) -> Decision {
+        if let announced {
+            let confirmed = items.filter { announced.contains($0.id) }
+            return confirmed.isEmpty ? .nothing : .clean(confirmed)
+        }
+        guard !items.isEmpty else { return .nothing }
+        let deletesForGood = items.contains { if case .delete = $0.action { true } else { false } }
+        return asksFirst(rule) || deletesForGood ? .ask(Set(items.map(\.id))) : .clean(items)
     }
 
     /// What a rule would clean right now: its categories' preselected items, minus the Ignore List

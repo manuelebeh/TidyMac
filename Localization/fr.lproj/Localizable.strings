@@ -174,7 +174,7 @@
 "Contacts" = "Contacts";
 "Container" = "Conteneur";
 "Cookies" = "Cookies";
-"Copies of attachments you opened in Mail. The originals stay on the mail server." = "Copies des pièces jointes ouvertes dans Mail. Les originaux restent sur le serveur de messagerie.";
+"Copies of attachments you opened in Mail. One you edited and saved there may be the only copy." = "Copies des pièces jointes ouvertes dans Mail. Une pièce jointe modifiée et enregistrée là est peut-être le seul exemplaire.";
 "Copy of %@" = "Copie de %@";
 "Correctly remove entire applications with all of the related files." = "Supprimez correctement des applications entières et tous les fichiers associés.";
 "Could not reach GitHub. Try again later." = "Impossible de joindre GitHub. Réessayez plus tard.";
@@ -679,6 +679,7 @@
 "Top Consumers" = "Plus gros consommateurs";
 "Total Time Saved" = "Temps total gagné";
 "Trash Bin Cleaned" = "Corbeille nettoyée";
+"Trash Bins deletes files for good, so TidyMac always asks first." = "Corbeilles supprime les fichiers définitivement : TidyMac demande toujours avant.";
 "Trash Bins includes the Trash on connected drives. Those files are deleted for good." = "Corbeilles inclut la Corbeille des disques connectés. Ces fichiers sont supprimés définitivement.";
 "Trash Bins" = "Corbeilles";
 "Trash Size Exceeds" = "La taille de la Corbeille dépasse";

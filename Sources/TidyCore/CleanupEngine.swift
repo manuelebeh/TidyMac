@@ -33,7 +33,11 @@ public struct CleanupEngine: ScanEngine {
     ]
 
     /// Categories safe to clean with nobody watching: Full Scan keeps their selection and Settings › Automations offers them.
-    public static let unattended: Set<String> = ["user-cache", "user-logs", "xcode", "broken-prefs", "broken-login", "ai-junk", "mail", "trash"]
+    /// Not Mail Attachments: one edited and saved in place exists nowhere else.
+    public static let unattended: Set<String> = ["user-cache", "user-logs", "xcode", "broken-prefs", "broken-login", "ai-junk", "trash"]
+
+    /// Categories whose items are deleted for good: an automation that includes one always asks first.
+    public static let permanent: Set<String> = ["trash"]
 
     public func scan(progress: @escaping @Sendable (String) -> Void) async -> [ResultGroup] {
         let builders = Self.categories.filter { settings.scansCleanup($0.id) }.map(\.build)
@@ -332,11 +336,14 @@ public struct CleanupEngine: ScanEngine {
 
     // MARK: Mail & Trash
 
-    @Sendable static func mailAttachments() -> ResultGroup {
-        let dl = Paths.library.appendingPathComponent("Containers/com.apple.mail/Data/Library/Mail Downloads")
-        let items = Paths.children(dl).map { ResultItem.file($0) }
+    @Sendable static func mailAttachments() -> ResultGroup { mailAttachments(library: Paths.library) }
+
+    /// Nothing is preselected: Mail keeps here the only copy of an attachment that was edited and saved in place.
+    static func mailAttachments(library: URL) -> ResultGroup {
+        let dl = library.appendingPathComponent("Containers/com.apple.mail/Data/Library/Mail Downloads")
+        let items = Paths.children(dl).map { ResultItem.file($0, selected: false) }
         return group("mail", String(localized: "Mail Attachments"),
-                     String(localized: "Copies of attachments you opened in Mail. The originals stay on the mail server."), "paperclip", items)
+                     String(localized: "Copies of attachments you opened in Mail. One you edited and saved there may be the only copy."), "paperclip", items)
     }
 
     @Sendable static func trashBins() -> ResultGroup {
