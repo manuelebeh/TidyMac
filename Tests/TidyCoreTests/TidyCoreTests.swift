@@ -751,7 +751,7 @@ extension TidyCoreTests {
 
     func testAutomationRulesRoundTrip() {
         let d = UserDefaults(suiteName: UUID().uuidString)!
-        let rules = [Automations.Rule(name: "A", trigger: .schedule(.init(frequency: .daily, hour: 8)), categories: ["trash"], mode: .auto),
+        let rules = [Automations.Rule(name: "A", trigger: .schedule(.init(frequency: .daily, hour: 8)), categories: ["user-logs"], mode: .auto),
                      Automations.Rule(name: "B", trigger: .trashOver(2_000_000_000), categories: ["trash"]),
                      Automations.Rule(name: "C", trigger: .driveConnected, categories: ["trash"])]
         Automations.save(rules, d)
