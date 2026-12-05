@@ -2,7 +2,7 @@ import Darwin
 import Foundation
 
 /// What was at a path when the scan listed it, compared again right before the action: hours can pass in between.
-public struct FileIdentity: Hashable, Sendable {
+public struct FileIdentity: Hashable, Codable, Sendable {
     let device: dev_t
     let inode: ino_t
     let type: mode_t

@@ -14,6 +14,8 @@ final class ModuleController: ObservableObject {
     @Published var groups: [ResultGroup] = []
     @Published var selected: Set<String> = []
     @Published var report: ActionReport?
+    /// What the last Put Back said, shown under the report.
+    @Published var putBackResult: PutBackReport?
     /// Running apps that hold files about to be removed; non-empty shows the quit sheet.
     @Published var appsToQuit: [NSRunningApplication] = []
     @Published var clutterRoot = Paths.home
@@ -89,6 +91,7 @@ final class ModuleController: ObservableObject {
     private func execute(_ items: [ResultItem]) {
         // The scan's last location must not pass for what is being worked on.
         phase = .running; current = ""
+        putBackResult = nil
         Task {
             var r = await Task.detached {
                 await Executor.run(items, onMeasure: {
@@ -102,6 +105,16 @@ final class ModuleController: ObservableObject {
             rememberWhatIsLeft(after: r)
             phase = .done
             Sounds.cleanupFinished()
+        }
+    }
+
+    func putBack() {
+        guard phase == .done, let moves = report?.moved, !moves.isEmpty else { return }
+        Task {
+            let result = await Task.detached { PutBack.run(moves) }.value
+            report?.putBack(result.restored)
+            putBackResult = result
+            if let report { rememberWhatIsLeft(after: report) }
         }
     }
 
@@ -540,6 +553,11 @@ struct DoneView: View {
                     if r.trashed > 0 { Text("What is in the Trash takes up space until you empty it.").font(.system(size: 12)) }
                 }
                 .font(.system(size: 14)).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                if !r.moved.isEmpty {
+                    Button("Put Back") { controller.putBack() }
+                        .help("Moves what went to the Trash back to where it was. What was deleted cannot come back.")
+                }
+                if let result = controller.putBackResult { PutBackSummary(result: result) }
                 if !r.needsAccess.isEmpty && !access.granted {
                     FullDiskAccessBanner(message: String(localized: "macOS blocked \(r.needsAccess.count) of these items. Stay on this screen and grant Full Disk Access: they will be removed as soon as you do."))
                         .frame(maxWidth: 640)
@@ -556,5 +574,17 @@ struct DoneView: View {
             .frame(maxWidth: .infinity, minHeight: geo.size.height).padding(.bottom, 60).padding(.horizontal, DS.Space.page)
         }
         }
+    }
+}
+
+/// What Put Back did, and what it could not.
+struct PutBackSummary: View {
+    let result: PutBackReport
+    var body: some View {
+        VStack(spacing: 4) {
+            if !result.restored.isEmpty { Text("\(result.restored.count) items put back") }
+            ForEach(Array(result.failed.prefix(8).enumerated()), id: \.offset) { _, f in Text("\(f.0.title): \(f.1)") }
+        }
+        .font(.system(size: 12)).foregroundStyle(.secondary).multilineTextAlignment(.center)
     }
 }

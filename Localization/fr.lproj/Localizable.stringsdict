@@ -130,6 +130,22 @@
 			<string>%lld éléments traités</string>
 		</dict>
 	</dict>
+	<key>%lld items put back</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@n@</string>
+		<key>n</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>%lld élément remis</string>
+			<key>other</key>
+			<string>%lld éléments remis</string>
+		</dict>
+	</dict>
 	<key>%lld results found</key>
 	<dict>
 		<key>NSStringLocalizedFormatKey</key>

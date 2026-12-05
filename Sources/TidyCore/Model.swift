@@ -139,6 +139,10 @@ public struct ActionReport: Sendable {
     /// Disk space the volumes were measured to have gained. Nil when nothing was deleted for good, or when other
     /// writing on the disk hides the difference. It is never a sum of file sizes.
     public var reclaimed: Int64?
+    /// What went to a Trash and can be put back.
+    public var moved: [TrashMove] = []
+    /// The id of the run's receipt.
+    var receipt = UUID()
     public init() {}
 
     /// Bytes now waiting in a Trash.
@@ -150,6 +154,15 @@ public struct ActionReport: Sendable {
 
     private func bytes(_ removal: Removal) -> Int64 {
         succeeded.reduce(0) { $0 + ($1.removal == removal ? $1.size ?? 0 : 0) }
+    }
+
+    /// Takes out what was put back: an item counts again as removed while any of its files is still in the Trash.
+    public mutating func putBack(_ restored: [TrashMove]) {
+        let ids = Set(restored.map(\.id))
+        moved.removeAll { ids.contains($0.id) }
+        let waiting = Set(moved.map(\.itemID))
+        let back = Set(restored.map(\.itemID)).subtracting(waiting)
+        succeeded.removeAll { back.contains($0.id) }
     }
 
     /// "2 GB moved to the Trash · 300 MB deleted", or nothing when no size is known.
@@ -165,6 +178,7 @@ public struct ActionReport: Sendable {
         var merged = self
         let retried = Set(needsAccess.map(\.id))
         merged.succeeded += retry.succeeded
+        merged.moved += retry.moved
         merged.failed = failed.filter { !retried.contains($0.0.id) } + retry.failed
         merged.needsAccess = []
         merged.reclaimed = reclaimed.map { $0 + (retry.reclaimed ?? 0) } ?? retry.reclaimed

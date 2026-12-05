@@ -113,10 +113,12 @@ public enum History {
 
     public struct Entry: Codable, Sendable {
         public let date: Date
-        public let items: Int
+        public internal(set) var items: Int
         /// Bytes moved to a Trash, and bytes deleted for good.
-        public let trashed: Int64
+        public internal(set) var trashed: Int64
         public let deleted: Int64
+        /// The receipt of the run, to correct the figures when something is put back.
+        public internal(set) var receipt: UUID?
         /// The measured gain in disk space; nil when it was not measured or could not be told.
         public let reclaimed: Int64?
         /// The total of an entry saved before the two were told apart.
@@ -137,7 +139,7 @@ public enum History {
         }
 
         private enum CodingKeys: String, CodingKey {
-            case date, items, trashed, deleted, reclaimed, unsplit, categories, scanned, threats
+            case date, items, trashed, deleted, reclaimed, unsplit, categories, scanned, threats, receipt
         }
         /// The one total older versions saved. It is still written, so that going back to one keeps the history.
         private enum LegacyKeys: String, CodingKey { case total = "freed" }
@@ -154,6 +156,7 @@ public enum History {
                       categories: try c.decodeIfPresent([String: Stat].self, forKey: .categories),
                       scanned: try c.decodeIfPresent(Int.self, forKey: .scanned),
                       threats: try c.decodeIfPresent(Int.self, forKey: .threats))
+            receipt = try c.decodeIfPresent(UUID.self, forKey: .receipt)
         }
 
         public func encode(to encoder: Encoder) throws {
@@ -167,6 +170,7 @@ public enum History {
             try c.encodeIfPresent(categories, forKey: .categories)
             try c.encodeIfPresent(scanned, forKey: .scanned)
             try c.encodeIfPresent(threats, forKey: .threats)
+            try c.encodeIfPresent(receipt, forKey: .receipt)
             var legacy = encoder.container(keyedBy: LegacyKeys.self)
             try legacy.encode(removed, forKey: .total)
         }
@@ -187,8 +191,34 @@ public enum History {
             cats[c.rawValue, default: Stat(items: 0, bytes: 0)].items += 1
             if item.removal != .none { cats[c.rawValue]!.bytes += item.size ?? 0 }
         }
-        append(Entry(date: Date(), items: r.succeeded.count, trashed: r.trashed, deleted: r.deleted,
-                     reclaimed: r.reclaimed, categories: cats))
+        var entry = Entry(date: Date(), items: r.succeeded.count, trashed: r.trashed, deleted: r.deleted,
+                          reclaimed: r.reclaimed, categories: cats)
+        entry.receipt = r.receipt
+        append(entry)
+    }
+
+    static func putBack(_ restored: [TrashMove], from receipt: Receipt) {
+        save(entries.compactMap { $0.receipt == receipt.id ? without(restored, from: $0, receipt: receipt) : $0 })
+    }
+
+    /// `entry` as if what was put back had never gone; nil when nothing of the run is left.
+    static func without(_ restored: [TrashMove], from entry: Entry, receipt: Receipt) -> Entry? {
+        var e = entry
+        let waiting = Set(receipt.waiting.map(\.itemID))
+        var counted = Set<String>()
+        for move in restored where move.counted {
+            e.trashed = max(e.trashed - move.bytes, 0)
+            let category = move.category.flatMap(ActivityCategory.init(group:))?.rawValue
+            if let category { e.categories?[category]?.bytes -= move.bytes }
+            // An item counts again once none of its files is left in the Trash.
+            guard !waiting.contains(move.itemID), counted.insert(move.itemID).inserted else { continue }
+            e.items -= 1
+            if let category {
+                e.categories?[category]?.items -= 1
+                if e.categories?[category]?.items == 0 { e.categories?[category] = nil }
+            }
+        }
+        return e.items > 0 ? e : nil
     }
 
     public static func recordMalwareScan(scanned: Int, threats: Int) {
@@ -197,8 +227,10 @@ public enum History {
     }
 
     static func append(_ e: Entry) {
-        var all = entries
-        all.append(e)
+        save(entries + [e])
+    }
+
+    private static func save(_ all: [Entry]) {
         if let d = try? JSONEncoder().encode(all) { UserDefaults.standard.set(d, forKey: key) }
     }
 
