@@ -102,6 +102,24 @@ public struct ResultItem: Identifiable, Hashable, Sendable {
         }
     }
 
+    /// A group's box leaves it out: what cannot come back and was offered as an extra has to be ticked on its own.
+    var tickedOnItsOwn: Bool {
+        if case .prune = action { true } else { false }
+    }
+
+    /// The box above `items`: true when all it covers are ticked, nil when only some are.
+    public static func boxState(_ items: [ResultItem], selected: Set<String>) -> Bool? {
+        if !items.contains(where: { selected.contains($0.id) }) { return false }
+        let covered = items.filter { !$0.tickedOnItsOwn }
+        return !covered.isEmpty && covered.allSatisfy { selected.contains($0.id) } ? true : nil
+    }
+
+    /// What is selected after a click on that box.
+    public static func clickingBox(_ items: [ResultItem], selected: Set<String>) -> Set<String> {
+        if boxState(items, selected: selected) == true { return selected.subtracting(items.map(\.id)) }
+        return selected.union(items.filter { !$0.tickedOnItsOwn }.map(\.id))
+    }
+
     public init(id: String? = nil, title: String, subtitle: String? = nil, size: Int64? = nil, url: URL? = nil,
                 action: ItemAction, selectedByDefault: Bool = true, badge: String? = nil) {
         self.id = id ?? url?.path ?? title

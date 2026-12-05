@@ -267,3 +267,19 @@ extension TidyCoreTests {
         XCTAssertEqual(RunningProcesses.arguments(of: sleeper.processIdentifier), ["/bin/sleep", "30"])
     }
 }
+
+extension TidyCoreTests {
+    func testAGroupBoxNeverTicksAPrune() {
+        let prune = ResultItem(id: "p", title: "p", action: .prune(Command("/x"), tool: "uv", root: tmp))
+        let cache = ResultItem(id: "c", title: "c", action: .trash(tmp.appendingPathComponent("c")))
+        let items = [prune, cache]
+        let all = ResultItem.clickingBox(items, selected: [])
+        XCTAssertEqual(all, ["c"])
+        XCTAssertEqual(ResultItem.boxState(items, selected: all), true)
+        XCTAssertEqual(ResultItem.boxState(items, selected: ["p"]), nil)
+        XCTAssertEqual(ResultItem.clickingBox(items, selected: ["p"]), ["p", "c"])
+        // Clearing the box clears what was ticked by hand too.
+        XCTAssertEqual(ResultItem.clickingBox(items, selected: ["p", "c"]), [])
+        XCTAssertEqual(ResultItem.clickingBox([prune], selected: []), [])
+    }
+}

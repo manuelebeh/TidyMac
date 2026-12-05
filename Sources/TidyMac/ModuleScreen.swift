@@ -153,8 +153,7 @@ final class ModuleController: ObservableObject {
     }
 
     func toggle(_ group: ResultGroup) {
-        let ids = Set(group.items.map(\.id))
-        if ids.isSubset(of: selected) { selected.subtract(ids) } else { selected.formUnion(ids) }
+        selected = ResultItem.clickingBox(group.items, selected: selected)
     }
 
     func selectedSize(of g: ResultGroup) -> Int64 { g.items.filter { selected.contains($0.id) }.reduce(0) { $0 + ($1.size ?? 0) } }
@@ -461,18 +460,12 @@ struct GroupCard: View {
     let items: [ResultItem]
     @ObservedObject var controller: ModuleController
 
-    private var state: Bool? {
-        let n = items.filter { controller.selected.contains($0.id) }.count
-        return n == 0 ? false : n == items.count ? true : nil
-    }
+    private var state: Bool? { ResultItem.boxState(items, selected: controller.selected) }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 12) {
-                CheckBox(state: state) {
-                    let ids = Set(items.map(\.id))
-                    if state == true { controller.selected.subtract(ids) } else { controller.selected.formUnion(ids) }
-                }
+                CheckBox(state: state) { controller.selected = ResultItem.clickingBox(items, selected: controller.selected) }
                 IconChip(symbol: group.symbol, tint: controller.module.tint, size: 30)
                 VStack(alignment: .leading, spacing: 1) {
                     Text(group.title).font(.system(size: 14, weight: .semibold))
