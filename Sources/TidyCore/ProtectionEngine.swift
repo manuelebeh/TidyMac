@@ -247,7 +247,8 @@ public struct ProtectionEngine: ScanEngine {
 
 extension ResultItem {
     func with(title: String) -> ResultItem {
-        ResultItem(id: id, title: title, subtitle: subtitle, size: size, url: url, action: action,
-                   selectedByDefault: selectedByDefault, badge: badge)
+        var item = self
+        item.title = title
+        return item
     }
 }

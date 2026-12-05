@@ -48,6 +48,15 @@ public enum ItemAction: Hashable, Sendable {
     case removeLoginItem(name: String)
     /// Nothing to execute; the item is informational or opened by the user.
     case open(URL)
+
+    /// The files and folders the action removes.
+    var paths: [URL] {
+        switch self {
+        case .trash(let u), .trashDuplicate(let u, _, _), .delete(let u), .adminDelete(let u), .removeLaunchItem(let u, _): [u]
+        case .trashFiles(let urls): urls
+        case .deleteSnapshot, .run, .removeLoginItem, .open: []
+        }
+    }
 }
 
 /// Where an item's bytes go when it is processed. Only a deletion can give disk space back at once.
@@ -62,15 +71,17 @@ public enum Removal: Sendable {
 
 public struct ResultItem: Identifiable, Hashable, Sendable {
     public let id: String
-    public let title: String
+    public internal(set) var title: String
     public let subtitle: String?
     public let size: Int64?
     public let url: URL?
     public let action: ItemAction
-    public let selectedByDefault: Bool
+    public internal(set) var selectedByDefault: Bool
     public let badge: String?
     /// The result group the item was found in (set by `ResultGroup`); History counts by it.
     public var category: String?
+    /// What was at each of the action's paths when the item was made, by path.
+    let identities: [String: FileIdentity]
 
     public var removal: Removal {
         switch action {
@@ -89,6 +100,8 @@ public struct ResultItem: Identifiable, Hashable, Sendable {
         self.id = id ?? url?.path ?? title
         self.title = title; self.subtitle = subtitle; self.size = size; self.url = url
         self.action = action; self.selectedByDefault = selectedByDefault; self.badge = badge
+        identities = Dictionary(action.paths.compactMap { u in FileIdentity.read(u).map { (u.path, $0) } },
+                                uniquingKeysWith: { first, _ in first })
     }
 
     public static func file(_ url: URL, size: Int64? = nil, subtitle: String? = nil, selected: Bool = true,

@@ -34,9 +34,8 @@ extension ResultItem {
     }
 
     func unticked() -> ResultItem {
-        var item = ResultItem(id: id, title: title, subtitle: subtitle, size: size, url: url, action: action,
-                              selectedByDefault: false, badge: badge)
-        item.category = category
+        var item = self
+        item.selectedByDefault = false
         return item
     }
 }
