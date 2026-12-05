@@ -27,7 +27,7 @@ final class ModuleController: ObservableObject {
 
     var progressTitle: String { tool?.scanTitle ?? module.progressTitle }
 
-    var selectedItems: [ResultItem] { groups.flatMap(\.items).filter { selected.contains($0.id) } }
+    var selectedItems: [ResultItem] { ResultItem.distinct(groups.flatMap(\.items).filter { selected.contains($0.id) }) }
     var selectedSize: Int64 { selectedItems.reduce(0) { $0 + ($1.size ?? 0) } }
     var totalSize: Int64 { groups.reduce(0) { $0 + $1.totalSize } }
 

@@ -181,7 +181,7 @@ public enum Automations {
         var groups: [ResultGroup] = []
         // A category stuck behind a privacy prompt is skipped, as in a scan.
         for b in builders { if let g = await withDeadline(45, b), !g.isEmpty { groups.append(g) } }
-        return IgnoreList.apply(groups).flatMap(\.items).filter { $0.selectedByDefault && runsUnattended($0.action) }
+        return IgnoreList.apply(ResultGroup.claimOnce(groups)).flatMap(\.items).filter { $0.selectedByDefault && runsUnattended($0.action) }
     }
 
     static func runsUnattended(_ a: ItemAction, fm: FileManager = .default) -> Bool {

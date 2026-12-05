@@ -20,7 +20,7 @@ public struct ClutterEngine: ScanEngine {
         let downloads = Self.downloads()
         progress(String(localized: "Project build folders"))
         let artifacts = Self.projectArtifacts(root: root)
-        return [large, dups, similar, downloads, artifacts].filter { !$0.isEmpty }
+        return ResultGroup.claimOnce([large, dups, similar, downloads, artifacts])
     }
 
     public struct FileInfo: Sendable { public let url: URL; public let size: Int64; public let modified: Date; public let accessed: Date }
