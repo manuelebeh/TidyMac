@@ -204,6 +204,8 @@ public enum Uninstaller {
         let names = nameVariants(app).subtracting(others.flatMap { nameVariants($0) })
         let homePath = home.standardizedFileURL.path
         let userData = keepsUserLibraries(app)
+        // Another copy of the app uses the same files: only what points into this bundle goes with it.
+        let hasCopy = otherIDs.contains(bid)
         var out: [Leftover] = []
 
         // A helper ID that does not extend the app's own may serve the vendor's other apps too.
@@ -222,14 +224,18 @@ public enum Uninstaller {
         let byIDOrName = { (n: String) -> Match? in byID(n) ?? (names.contains(n) ? .name : nil) }
         let plist = { (n: String) in n.hasSuffix(".plist") ? String(n.dropLast(6)) : n }
 
-        func add(_ u: URL, _ kind: Leftover.Kind, _ match: Match, _ action: ItemAction, size: Int64? = nil) {
+        func add(_ u: URL, _ kind: Leftover.Kind, _ match: Match, _ action: ItemAction, size: Int64? = nil,
+                 inBundle: Bool = false) {
             // Application Support/Steam holds the whole game library, and a folder holding another app is not ours.
             guard !(u.lastPathComponent.lowercased() == "steam"
                     && u.deletingLastPathComponent().lastPathComponent == "Application Support") else { return }
             let path = real(u) + "/"
             guard !otherPaths.contains(where: { $0.hasPrefix(path) }) else { return }
             var item = Leftover(url: u, size: size ?? FileSize.allocated(u), kind: kind, action: action)
-            if userData && (kind == .supportingFiles || kind == .container) {
+            if hasCopy && !inBundle {
+                item.selected = false
+                item.note = String(localized: "Another copy of this app is installed and may use it.")
+            } else if userData && (kind == .supportingFiles || kind == .container) {
                 item.selected = false
                 item.note = String(localized: "May hold games, virtual machines or browser profiles.")
             } else if match != .exact {
@@ -278,7 +284,7 @@ public enum Uninstaller {
                 // A job is the app's when it starts a binary inside its bundle or is named after the app's ID.
                 let inBundle = exe.hasPrefix(app.url.path + "/")
                 guard let found = inBundle ? .exact : byID(u.deletingPathExtension().lastPathComponent.lowercased()) else { continue }
-                add(u, .launchItems, found, .removeLaunchItem(u, admin: admin))
+                add(u, .launchItems, found, .removeLaunchItem(u, admin: admin), inBundle: inBundle)
             }
         }
 

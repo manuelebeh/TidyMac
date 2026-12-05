@@ -22,7 +22,8 @@ files went to the Trash.
 
 Preferences match by exact ID. Release channels, other installed apps, folders holding another app and the Steam
 folder are never offered. Only exact-ID matches are preselected; apps that keep games, virtual machines or browser
-profiles have their data unticked.
+profiles have their data unticked. When another copy of the app is installed, the data they share is
+unticked too.
 
 ### What catches it now
 

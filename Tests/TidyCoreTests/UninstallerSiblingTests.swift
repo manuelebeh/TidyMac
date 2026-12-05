@@ -86,4 +86,19 @@ extension TidyCoreTests {
         XCTAssertEqual(Set(items.keys), ["Caches/com.acme.sync"])
         XCTAssertEqual(items["Caches/com.acme.sync"]?.selected, false)
     }
+
+    func testDataSharedWithAnotherCopyIsNotPreselected() throws {
+        let app = try installedApp("Writer", id: "com.acme.writer")
+        let copy = InstalledApp(url: try bundle("home/Downloads/Writer.app", id: "com.acme.writer"),
+                                name: "Writer", bundleID: "com.acme.writer", size: 0)
+        let agent = try write("home/Library/LaunchAgents/com.acme.writer.agent.plist", 0)
+        try (["Program": app.url.path + "/Contents/MacOS/Agent"] as NSDictionary).write(to: agent)
+        let items = try found(app, among: [app, copy], files: ["Caches/com.acme.writer/c", "Preferences/com.acme.writer.plist"])
+        for key in ["Caches/com.acme.writer", "Preferences/com.acme.writer.plist"] {
+            XCTAssertEqual(items[key]?.selected, false, key)
+            XCTAssertNotNil(items[key]?.note, key)
+        }
+        // This agent starts a binary of the copy being removed, so it goes with it.
+        XCTAssertEqual(items["LaunchAgents/com.acme.writer.agent.plist"]?.selected, true)
+    }
 }
