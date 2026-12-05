@@ -57,24 +57,39 @@ public struct CleanupEngine: ScanEngine {
     @Sendable static func userCache() -> ResultGroup { userCache(library: Paths.library, running: RunningProcesses.current()) }
 
     /// What `CacheSafety` never offers is left out; the rest is preselected only when it is safe and its app is closed.
-    static func userCache(library: URL, running: [AppTerminator.App]?) -> ResultGroup {
+    static func userCache(library: URL, running: [AppTerminator.App]?, holders: FileHolders = .current()) -> ResultGroup {
+        let home = library.deletingLastPathComponent()
         let ownID = Bundle.main.bundleIdentifier ?? BundleMigration.bundleID
         let items = Paths.children(library.appendingPathComponent("Caches")).compactMap { url -> ResultItem? in
             let name = url.lastPathComponent
             let verdict = CacheSafety.verdict(name: name)
             guard verdict != .never, name != ownID else { return nil }
-            return cacheItem(url, name: name, selected: verdict == .clean, running: running)
+            return cacheItem(url, name: name, selected: verdict == .clean, running: running, home: home, holders: holders)
         }
         return group("user-cache", String(localized: "User Cache Files"),
                      String(localized: "Temporary data apps keep to load faster. Caches of open apps, browsers and developer tools are left for you to check."), "archivebox", items)
     }
 
+    /// Not preselected while a process holds a file in it, even one whose name said nothing.
+    static func heldItem(_ item: ResultItem, home: URL, holders: FileHolders) -> ResultItem {
+        guard let url = item.url else { return item }
+        var held = item
+        switch holders.holder(of: url, home: home) {
+        case .running: held.badge = String(localized: "In Use")
+        case .unknown: held.badge = String(localized: "Not Checked")
+        case .stopped: return item
+        }
+        held.selectedByDefault = false
+        return held
+    }
+
+    /// A cache that waits for the app `name` to be closed, and for every process to be done with its files.
     static func cacheItem(_ url: URL, name: String, selected: Bool, size: Int64? = nil, subtitle: String? = nil,
-                          badge: String? = nil, running: [AppTerminator.App]?) -> ResultItem {
+                          badge: String? = nil, running: [AppTerminator.App]?, home: URL, holders: FileHolders) -> ResultItem {
         switch CacheSafety.owner(of: name, among: running) {
         case .running: .file(url, size: size, subtitle: subtitle, selected: false, badge: String(localized: "In Use"))
         case .unknown: .file(url, size: size, subtitle: subtitle, selected: false, badge: String(localized: "Not Checked"))
-        case .stopped: .file(url, size: size, subtitle: subtitle, selected: selected, badge: badge)
+        case .stopped: heldItem(.file(url, size: size, subtitle: subtitle, selected: selected, badge: badge), home: home, holders: holders)
         }
     }
 
@@ -87,8 +102,11 @@ public struct CleanupEngine: ScanEngine {
                      "gearshape.2", items)
     }
 
-    @Sendable static func userLogs() -> ResultGroup {
-        let items = Paths.children(Paths.library.appendingPathComponent("Logs")).map { ResultItem.file($0) }
+    @Sendable static func userLogs() -> ResultGroup { userLogs(library: Paths.library, holders: .current()) }
+
+    static func userLogs(library: URL, holders: FileHolders) -> ResultGroup {
+        let home = library.deletingLastPathComponent()
+        let items = Paths.children(library.appendingPathComponent("Logs")).map { heldItem(.file($0), home: home, holders: holders) }
         return group("user-logs", String(localized: "User Log Files"), String(localized: "Activity and crash logs written by your apps."), "doc.text", items)
     }
 
@@ -107,7 +125,8 @@ public struct CleanupEngine: ScanEngine {
 
     @Sendable static func xcodeJunk() -> ResultGroup { xcodeJunk(library: Paths.library, running: RunningProcesses.current()) }
 
-    static func xcodeJunk(library: URL, running: [AppTerminator.App]?) -> ResultGroup {
+    static func xcodeJunk(library: URL, running: [AppTerminator.App]?, holders: FileHolders = .current()) -> ResultGroup {
+        let home = library.deletingLastPathComponent()
         let dev = library.appendingPathComponent("Developer")
         let xcode = dev.appendingPathComponent("Xcode")
         var items: [ResultItem] = []
@@ -119,13 +138,13 @@ public struct CleanupEngine: ScanEngine {
             items += children.map { url in
                 let keep = latest.contains(url.lastPathComponent)
                 return cacheItem(url, name: "Xcode", selected: !keep, subtitle: "Xcode › \(d)",
-                                 badge: keep ? String(localized: "Latest") : nil, running: running)
+                                 badge: keep ? String(localized: "Latest") : nil, running: running, home: home, holders: holders)
             }
         }
         items += Paths.children(xcode.appendingPathComponent("Archives"))
             .map { ResultItem.file($0, subtitle: "Xcode › Archives", selected: false) }
         items += Paths.children(dev.appendingPathComponent("CoreSimulator/Caches"))
-            .map { cacheItem($0, name: "Xcode", selected: true, subtitle: "CoreSimulator › Caches", running: running) }
+            .map { cacheItem($0, name: "Xcode", selected: true, subtitle: "CoreSimulator › Caches", running: running, home: home, holders: holders) }
         if Paths.exists(URL(fileURLWithPath: "/usr/bin/xcrun")) {
             items.append(ResultItem(id: "simctl-unavailable", title: String(localized: "Unavailable Simulators"),
                                     subtitle: String(localized: "Simulators for runtimes that are no longer installed"),
@@ -171,7 +190,8 @@ public struct CleanupEngine: ScanEngine {
         (".cache/huggingface/hub", "Hugging Face", false), (".cache/huggingface/datasets", "Hugging Face", false),
     ]
 
-    static func devToolCaches(home: URL = Paths.home, running: [AppTerminator.App]? = RunningProcesses.current()) -> ResultGroup {
+    static func devToolCaches(home: URL = Paths.home, running: [AppTerminator.App]? = RunningProcesses.current(),
+                              holders: FileHolders = .current()) -> ResultGroup {
         let found = devCaches.map { (url: home.appendingPathComponent($0.path), tool: $0.tool, selected: $0.selected) }
             .filter { Paths.exists($0.url) }
         let sizes = FileSize.allocated(all: found.map(\.url))
@@ -180,8 +200,8 @@ public struct CleanupEngine: ScanEngine {
             // Those an editor keeps in Application Support wait for it to be closed.
             let relative = String(url.path.dropFirst(home.path.count + 1))
             let item = CacheSafety.ownerName(below: relative).map {
-                cacheItem(url, name: $0, selected: found[i].selected, size: sizes[i], running: running)
-            } ?? .file(url, size: sizes[i], selected: found[i].selected)
+                cacheItem(url, name: $0, selected: found[i].selected, size: sizes[i], running: running, home: home, holders: holders)
+            } ?? heldItem(.file(url, size: sizes[i], selected: found[i].selected), home: home, holders: holders)
             return item.with(title: "\(found[i].tool): \(url.lastPathComponent)")
         }
         return group("dev-tools", String(localized: "Developer Tool Caches"),
@@ -334,16 +354,17 @@ public struct CleanupEngine: ScanEngine {
 
     @Sendable static func aiClutter() -> ResultGroup { aiClutter(home: Paths.home, running: RunningProcesses.current()) }
 
-    static func aiClutter(home: URL, running: [AppTerminator.App]?) -> ResultGroup {
+    static func aiClutter(home: URL, running: [AppTerminator.App]?, holders: FileHolders = .current()) -> ResultGroup {
         let items = aiPaths.map { (path: $0.0, url: home.appendingPathComponent($0.0), tool: $0.1) }.filter { Paths.exists($0.url) }
             .map { entry -> ResultItem in
                 let subtitle = "\(entry.tool) · \(Paths.abbreviate(entry.url.deletingLastPathComponent()))"
                 // Caches wait for their app to be closed.
                 guard let owner = CacheSafety.ownerName(below: entry.path) else {
                     // Model tools keep Hugging Face's folder out of bulk removals: it is for the user to decide.
-                    return .file(entry.url, subtitle: subtitle, selected: !entry.path.hasPrefix(".cache/huggingface/"))
+                    let item = ResultItem.file(entry.url, subtitle: subtitle, selected: !entry.path.hasPrefix(".cache/huggingface/"))
+                    return heldItem(item, home: home, holders: holders)
                 }
-                return cacheItem(entry.url, name: owner, selected: true, subtitle: subtitle, running: running)
+                return cacheItem(entry.url, name: owner, selected: true, subtitle: subtitle, running: running, home: home, holders: holders)
             }
             .filter { ($0.size ?? 0) > 0 }
         return group("ai-junk", String(localized: "AI Junk Files"),
