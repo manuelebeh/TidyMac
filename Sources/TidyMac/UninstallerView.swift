@@ -49,7 +49,7 @@ struct UninstallerSheet: View {
     @State private var apps: [InstalledApp] = []
     @State private var selected: InstalledApp?
     @State private var leftovers: [Leftover] = []
-    /// Leftovers the user unticked; everything else found is removed with the app.
+    /// Leftovers left on the Mac: unticked by the user, or not preselected. The rest is removed with the app.
     @State private var kept: Set<URL> = []
     @State private var loadingLeftovers = false
     @State private var search = ""
@@ -182,7 +182,7 @@ struct UninstallerSheet: View {
                         if !files.isEmpty {
                             Section(kind.title) {
                                 ForEach(files) { l in
-                                    fileRow(l.url, size: l.size, toggle: Binding(get: { !kept.contains(l.url) },
+                                    fileRow(l.url, size: l.size, note: l.note, toggle: Binding(get: { !kept.contains(l.url) },
                                                                                  set: { if $0 { kept.remove(l.url) } else { kept.insert(l.url) } }))
                                 }
                             }
@@ -196,10 +196,13 @@ struct UninstallerSheet: View {
         }
     }
 
-    private func fileRow(_ url: URL, size: Int64, toggle: Binding<Bool>?) -> some View {
+    private func fileRow(_ url: URL, size: Int64, note: String? = nil, toggle: Binding<Bool>?) -> some View {
         HStack {
             if let toggle { Toggle("", isOn: toggle).labelsHidden() } else { Toggle("", isOn: .constant(true)).labelsHidden().disabled(true) }
-            Text(Paths.abbreviate(url)).lineLimit(1).truncationMode(.middle)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(Paths.abbreviate(url)).lineLimit(1).truncationMode(.middle)
+                if let note { Text(note).font(.caption).foregroundStyle(.secondary) }
+            }
             Spacer()
             if size > 0 { Text(formatSize(size)).monospacedDigit().foregroundStyle(.secondary) }
         }
@@ -224,10 +227,11 @@ struct UninstallerSheet: View {
         selected = a; leftovers = []; kept = []
         guard let a else { return }
         loadingLeftovers = true
+        let installed = apps
         Task {
-            let found = await Task.detached { Uninstaller.leftovers(for: a) }.value
+            let found = await Task.detached { Uninstaller.leftovers(for: a, installed: installed) }.value
             guard selected?.id == a.id else { return }
-            leftovers = found; loadingLeftovers = false
+            leftovers = found; kept = Set(found.filter { !$0.selected }.map(\.url)); loadingLeftovers = false
         }
     }
 

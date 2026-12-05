@@ -74,6 +74,7 @@
 "An External Drive Is Almost Full" = "Un disque externe est presque plein";
 "An area on your drive that helps optimize Mac’s memory performance." = "Une zone de votre disque qui aide à optimiser les performances de la mémoire du Mac.";
 "Analyzing your Mac..." = "Analyse de votre Mac...";
+"Another copy of this app is installed and may use it." = "Une autre copie de cette app est installée et peut s’en servir.";
 "Another user's files" = "Fichiers d’un autre utilisateur";
 "App Leftovers" = "Résidus d’apps";
 "App Permissions Revoked" = "Autorisations d’apps révoquées";
@@ -256,6 +257,8 @@
 "Found %@, but the notification could not be sent, so TidyMac cannot ask you. Nothing was cleaned." = "%@ trouvés, mais la notification n’a pas pu être envoyée : TidyMac ne peut pas vous demander. Rien n’a été nettoyé.";
 "Found %@, but notifications are off, so TidyMac cannot ask you. Nothing was cleaned." = "%@ trouvés, mais les notifications sont désactivées : TidyMac ne peut pas vous demander votre accord. Rien n’a été nettoyé.";
 "Found %@. Waiting for you to clean it from the notification." = "%@ trouvés. En attente de votre nettoyage depuis la notification.";
+"Found by a related ID. Check it belongs to this app." = "Trouvé par un identifiant proche. Vérifiez qu’il appartient à cette app.";
+"Found by name. Check it belongs to this app." = "Trouvé par son nom. Vérifiez qu’il appartient à cette app.";
 "Free Space Is Below" = "L’espace libre passe sous";
 "Free Up RAM" = "Libérer la RAM";
 "Free Up" = "Libérer";
@@ -346,6 +349,7 @@
 "Limit" = "Limite";
 "Load" = "Charge";
 "macOS removes these on its own after a day or when space runs low. Removing one is permanent. The newest and those kept for a backup disk stay." = "macOS les supprime de lui-même au bout d’un jour ou quand l’espace manque. La suppression est définitive. Le plus récent et ceux gardés pour un disque de sauvegarde restent.";
+"May hold games, virtual machines or browser profiles." = "Peut contenir des jeux, des machines virtuelles ou des profils de navigateur.";
 "Not Checked" = "Non vérifié";
 "Now in use or changed since the scan: %@" = "Désormais utilisé ou modifié depuis l’analyse : %@";
 "Processor" = "Processeur";
