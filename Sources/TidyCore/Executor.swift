@@ -38,6 +38,16 @@ public enum Executor {
                 case .trash(let url):
                     try checkCache(url, item)
                     try moveToTrash(url, home: home, fm: fm)
+                case .trashFiles(let urls):
+                    // One refused file does not keep the others. A list macOS has already dropped is not a failure.
+                    var firstError: Error?
+                    for url in urls where fm.fileExists(atPath: url.path) {
+                        do {
+                            try checkCache(url, item)
+                            try moveToTrash(url, home: home, fm: fm)
+                        } catch { firstError = firstError ?? error }
+                    }
+                    if let firstError { throw firstError }
                 case .trashDuplicate(let url, let keep, let digest):
                     try verifyDuplicate(url, of: keep, digest: digest)
                     try checkCache(url, item)
@@ -87,6 +97,12 @@ public enum Executor {
             }
         }
 
+        // `sharedfilelistd` keeps the lists in memory and would write a removed one back with its old entries. macOS
+        // starts it again by itself.
+        if removesSharedList(report.succeeded + report.failed.map(\.0), fm: fm) {
+            _ = Shell.run("/usr/bin/killall", ["sharedfilelistd"], timeout: 10)
+        }
+
         if !adminItems.isEmpty {
             // Each command reports its own status so one failure does not hide the others.
             let script = adminItems.enumerated().map { i, pair in
@@ -101,6 +117,13 @@ public enum Executor {
         }
         History.record(report)
         return report
+    }
+
+    /// Whether a shared file list is now gone. Failed items count too: a grouped row can fail after removing some.
+    static func removesSharedList(_ items: [ResultItem], fm: FileManager = .default) -> Bool {
+        AppTerminator.removedURLs(items).contains {
+            $0.pathComponents.contains("com.apple.sharedfilelist") && !fm.fileExists(atPath: $0.path)
+        }
     }
 
     /// Whole lines, so that "OK:10" does not also report item 1 as done. `do shell script` ends its lines with a return.

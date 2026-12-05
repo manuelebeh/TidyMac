@@ -125,13 +125,43 @@ public struct ProtectionEngine: ScanEngine {
         }
         add("Safari/History.db", String(localized: "Browsing History"), String(localized: "Safari"))
         add("Cookies/Cookies.binarycookies", String(localized: "Cookies"), String(localized: "Safari"))
-        for f in Paths.children(lib.appendingPathComponent("Application Support/com.apple.sharedfilelist"))
-            where f.pathExtension.hasPrefix("sfl") {
-            items.append(.file(f, subtitle: String(localized: "Recent Items Lists"), selected: false))
-        }
+        items += recentItemsLists()
         return ResultGroup(id: "privacy", title: String(localized: "Privacy"),
                            description: String(localized: "Browsing history, cookies and recent items lists. Quit the browser before removing its data."),
                            symbol: "hand.raised", items: items, verb: String(localized: "to remove"))
+    }
+
+    /// The lists behind Apple menu › Recent Items and Connect to Server, by their name in `com.apple.sharedfilelist`.
+    static let recentLists: [(name: String, title: String)] = [
+        ("RecentApplications", String(localized: "Recent Applications")), ("RecentDocuments", String(localized: "Recent Documents")),
+        ("RecentServers", String(localized: "Recent Servers")), ("RecentHosts", String(localized: "Recent Hosts")),
+    ]
+
+    /// Only the recent lists, and each app's File › Open Recent. The same folder keeps the Finder sidebar favorites,
+    /// favorite volumes, tags and iCloud items: they are never offered. Links are skipped, as one could lead to them.
+    static func recentItemsLists(library: URL = Paths.library) -> [ResultItem] {
+        let folder = library.appendingPathComponent("Application Support/com.apple.sharedfilelist")
+        func lists(in directory: URL) -> [URL] {
+            Paths.children(directory).filter {
+                let v = try? $0.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey])
+                return $0.pathExtension.hasPrefix("sfl") && v?.isRegularFile == true && v?.isSymbolicLink != true
+            }.sorted { $0.lastPathComponent < $1.lastPathComponent }
+        }
+        let system = lists(in: folder).compactMap { f -> ResultItem? in
+            let name = f.deletingPathExtension().lastPathComponent
+            guard let list = recentLists.first(where: { name == "com.apple.LSSharedFileList.\($0.name)" }) else { return nil }
+            return .file(f, subtitle: f.lastPathComponent, selected: false).with(title: list.title)
+        }
+        let perApp = folder.appendingPathComponent("com.apple.LSSharedFileList.ApplicationRecentDocuments")
+        // A linked folder would reach files outside this one.
+        guard (try? perApp.resourceValues(forKeys: [.isSymbolicLinkKey]))?.isSymbolicLink == false else { return system }
+        // One row for all of them: dozens of bundle identifiers would bury the rest.
+        let files = lists(in: perApp)
+        guard !files.isEmpty else { return system }
+        return system + [ResultItem(id: perApp.path, title: String(localized: "Recent Documents of Apps"),
+                                    subtitle: String(localized: "\(files.count) apps"),
+                                    size: files.reduce(0) { $0 + FileSize.allocated($1) }, url: perApp,
+                                    action: .trashFiles(files), selectedByDefault: false)]
     }
 
     /// TCC service → user-facing name, from the Application Permissions strings.

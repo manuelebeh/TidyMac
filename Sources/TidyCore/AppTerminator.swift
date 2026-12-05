@@ -23,10 +23,11 @@ public enum AppTerminator {
 
     /// The files an item's action removes. Opening, shell commands and launch items do not touch app data.
     public static func removedURLs(_ items: [ResultItem]) -> [URL] {
-        items.compactMap {
-            switch $0.action {
-            case .trash(let u), .trashDuplicate(let u, _, _), .delete(let u), .adminDelete(let u): u
-            default: nil
+        items.flatMap { item -> [URL] in
+            switch item.action {
+            case .trash(let u), .trashDuplicate(let u, _, _), .delete(let u), .adminDelete(let u): [u]
+            case .trashFiles(let urls): urls
+            default: []
             }
         }
     }
