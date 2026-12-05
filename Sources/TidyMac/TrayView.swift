@@ -400,7 +400,7 @@ struct TrayView: View {
 
     // MARK: Cards
 
-    /// TidyMac has no real-time malware monitor; the card shows the last on-demand scan.
+    /// TidyMac watches for no malware in real time; the card shows the last on-demand check of background items.
     var protectionCard: some View {
         let last = History.entries.last { $0.scanned != nil }
         let threats = last?.threats ?? 0
@@ -413,12 +413,12 @@ struct TrayView: View {
                 if last == nil {
                     Button("Scan") { open(.protection) }.buttonStyle(TrayLinkStyle())
                 } else {
-                    Label(threats > 0 ? String(localized: "\(threats) to review") : String(localized: "No threats"), systemImage: threats > 0 ? "exclamationmark.triangle" : "checkmark")
+                    Label(threats > 0 ? String(localized: "\(threats) to review") : String(localized: "Nothing suspicious"), systemImage: threats > 0 ? "exclamationmark.triangle" : "checkmark")
                         .font(.system(size: 12, weight: .medium))
                         .foregroundStyle(threats > 0 ? TrayStyle.warning : .primary)
                 }
             }
-            Text("On-demand malware check").font(.system(size: 13, weight: .medium)).padding(.top, 16)
+            Text("On-demand check of background items").font(.system(size: 13, weight: .medium)).padding(.top, 16)
             Text(last.map { String(localized: "Last scan: \(RelativeDateTimeFormatter().localizedString(for: $0.date, relativeTo: Date()))") } ?? String(localized: "No scan yet"))
                 .font(.system(size: 11)).foregroundStyle(.secondary).padding(.top, 4)
         }

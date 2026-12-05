@@ -105,8 +105,8 @@ struct ActivityScreen: View {
     // MARK: Row 2: security and recent runs
 
     private var malwareCard: some View {
-        HistoryCard(title: String(localized: "Scanned for Malware"), symbol: "hand.raised.fill",
-                    info: String(localized: "TidyMac counts how many background items were checked and how many looked suspicious - whether through Full Scan, Protection or the Malware Finder tool.")) {
+        HistoryCard(title: String(localized: "Background Item Checks"), symbol: "hand.raised.fill",
+                    info: String(localized: "TidyMac counts how many background items were checked and how many looked suspicious - whether through Full Scan, Protection or the Suspicious Launch Agents tool.")) {
             if summary.malwareScans == 0 {
                 CardEmpty(message: String(localized: "No scans yet. It’s time to protect your Mac."),
                           action: String(localized: "Go to Protection")) { app.module = .protection }
@@ -114,10 +114,10 @@ struct ActivityScreen: View {
                 VStack(alignment: .leading, spacing: DS.Space.item) {
                     Text("\(summary.itemsScanned) items").font(.system(size: 30, weight: .semibold))
                     VStack(alignment: .leading, spacing: 8) {
-                        Text("Malware History").font(.system(size: 11.5, weight: .semibold)).foregroundStyle(.secondary)
+                        Text("Check History").font(.system(size: 11.5, weight: .semibold)).foregroundStyle(.secondary)
                         factRow("magnifyingglass", String(localized: "\(summary.malwareScans) scans run"))
                         factRow(summary.threatsFound == 0 ? "checkmark.shield.fill" : "exclamationmark.triangle.fill",
-                                summary.threatsFound == 0 ? String(localized: "No threats found") : String(localized: "\(summary.threatsFound) suspicious items found"),
+                                summary.threatsFound == 0 ? String(localized: "Nothing suspicious found") : String(localized: "\(summary.threatsFound) suspicious items found"),
                                 tint: summary.threatsFound == 0 ? DS.safe : DS.caution)
                         if let d = summary.lastMalwareScan {
                             factRow("clock", String(localized: "Last scan \(RelativeDateTimeFormatter().localizedString(for: d, relativeTo: Date()))"))
@@ -158,7 +158,7 @@ struct ActivityScreen: View {
         let title: String = scan ? ActivityCategory.malwares.title
             : parts.first.map { parts.count > 1 ? "\($0.0.title) +\(parts.count - 1)" : $0.0.title } ?? String(localized: "\(e.items) items done")
         let result: String = scan
-            ? ((e.threats ?? 0) == 0 ? String(localized: "No threats found") : String(localized: "\(e.threats ?? 0) suspicious items found"))
+            ? ((e.threats ?? 0) == 0 ? String(localized: "Nothing suspicious found") : String(localized: "\(e.threats ?? 0) suspicious items found"))
             : e.freed > 0 ? formatSize(e.freed) : String(localized: "\(e.items) items done")
         return HStack(spacing: 12) {
             IconChip(symbol: scan ? "hand.raised.fill" : "sparkles", tint: scan ? Module.protection.tint : Module.cleanup.tint, size: 30)

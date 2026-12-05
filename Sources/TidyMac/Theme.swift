@@ -31,7 +31,7 @@ enum Module: String, CaseIterable, Identifiable {
         switch self {
         case .smartCare: String(localized: "Quick maintenance that takes care of the essentials.")
         case .cleanup: String(localized: "Clean your system to achieve maximum performance and reclaim more free space.")
-        case .protection: String(localized: "Check your Mac for all kinds of threats and vulnerabilities.")
+        case .protection: String(localized: "Check security settings, suspicious background items, privacy traces and app permissions.")
         case .performance: String(localized: "Keep your Mac in top shape with recommended maintenance.")
         case .applications: String(localized: "Take control of your applications. Uninstall, update or remove old application leftovers.")
         case .clutter: String(localized: "Sort through your files and reduce the mess in just a few clicks.")
@@ -118,7 +118,7 @@ enum Module: String, CaseIterable, Identifiable {
     var progressTitle: String {
         switch self {
         case .cleanup: String(localized: "Looking for junk...")
-        case .protection: String(localized: "Checking for threats...")
+        case .protection: String(localized: "Checking your Mac's protection...")
         case .performance: String(localized: "Analyzing your Mac...")
         case .applications: String(localized: "Looking at your apps...")
         case .clutter: String(localized: "Sorting through your files...")

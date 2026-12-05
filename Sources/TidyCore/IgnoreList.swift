@@ -33,7 +33,7 @@ public enum IgnoreList {
             case .downloads: String(localized: "Downloads")
             case .uninstaller: String(localized: "App Leftovers")
             case .updater: String(localized: "Updater")
-            case .malware: String(localized: "Malware Removal")
+            case .malware: String(localized: "Suspicious Launch Agents")
             case .other: String(localized: "Other")
             }
         }

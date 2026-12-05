@@ -3,6 +3,32 @@
 Every time TidyMac removed, or could have removed, something it should not have. Each entry names the test that would
 catch it again. A lesson that is only written down is not done.
 
+## 2026-12-05: Mail Attachments promised to keep edited files
+
+Found in an internal review, no report. **Affected:** 1.0.0-rc.1 and 1.0.0-rc.2.
+
+### What happened
+
+The tool was described as removing attachments "while keeping modified files", and nothing told an edited copy from an
+untouched one.
+
+### What could be lost
+
+An attachment edited and saved in Mail's folder, when it was the only copy and the user trusted the sentence and
+selected everything. It went to the Trash.
+
+### What changed
+
+A copy is preselected only when neither it nor its folder was written since Mail created them, it is more than 30 days
+old and Mail is closed. Edited ones are marked and left unselected. The same pass removed the other claims of the
+interface that no code backed, such as removing malware.
+
+### What catches it now
+
+`Tests/TidyCoreTests/MailAttachmentsTests.swift`: `testEditedMailCopyIsNeverPreselected`,
+`testFileSavedBesideAMailCopyKeepsIt` and `testMailFolderChangedLaterKeepsItsCopy`.
+`Tests/TidyCoreTests/LocalizationTests.swift`: `testToolsPromiseNothingTheyDoNotDo`.
+
 ## 2026-12-05: A removed system agent kept running
 
 Found in an internal review, no report. **Affected:** 1.0.0-rc.1 and 1.0.0-rc.2.

@@ -41,8 +41,10 @@
 "%lldd %lldh" = "%1$lld j %2$lld h";
 "%lldh %lldm remaining" = "%1$lld h %2$lld min restantes";
 "%lldh %lldm" = "%1$lld h %2$lld min";
+"'%@' has traits common to adware. Review it in Protection before removing it." = "« %@ » présente des traits courants chez les logiciels publicitaires. Examinez-le dans Protection avant de le supprimer.";
 "+%@ this month" = "+%@ ce mois-ci";
 "0 KB/sec" = "0 Ko/s";
+"A background item looks suspicious" = "Un élément d’arrière-plan semble suspect";
 "A Drive Is Connected" = "Un disque est connecté";
 "A check asks GitHub for the latest release of TidyMac and sends nothing about your Mac. An automatic install downloads the signed release, checks it was made by the same developer, and swaps it in the next time you quit TidyMac." = "Une vérification demande à GitHub la dernière version de TidyMac et n’envoie rien sur votre Mac. Une installation automatique télécharge la version signée, vérifie qu’elle vient du même développeur et la remplace à la prochaine fermeture de TidyMac.";
 "A clean screen, a happy Mac. Give your screen a clean every couple of weeks - we can send you a gentle nudge when it's time." = "Écran propre, Mac heureux. Nettoyez votre écran toutes les deux semaines : nous pouvons vous le rappeler le moment venu.";
@@ -80,6 +82,9 @@
 "App Leftovers" = "Résidus d’apps";
 "App Permissions Revoked" = "Autorisations d’apps révoquées";
 "App Updater" = "Mise à jour des apps";
+"Apple's built-in malware protection. Engine %@, definitions %@. macOS keeps it up to date." = "Protection d’Apple contre les logiciels malveillants, intégrée à macOS. Moteur %@, définitions %@. macOS la tient à jour.";
+"Apple's malware protection was not found. Make sure Software Update installs security responses and system files." = "La protection d’Apple contre les logiciels malveillants est introuvable. Vérifiez que Mise à jour de logiciels installe les réponses de sécurité et les fichiers système.";
+"Apple's malware protection, built into macOS. TidyMac only reads its version." = "Protection d’Apple contre les logiciels malveillants, intégrée à macOS. TidyMac lit seulement sa version.";
 "Application Permissions" = "Autorisations des applications";
 "Application permissions" = "Autorisations des applications";
 "Application" = "Application";
@@ -104,9 +109,11 @@
 "Available: %@" = "Disponible : %@";
 "Avoid data loss by backing up your storage. This drive is in bad condition and should be replaced." = "Sauvegardez vos données pour éviter de les perdre. Ce disque est en mauvais état et doit être remplacé.";
 "Back up immediately. This drive is in bad condition and should be replaced." = "Sauvegardez immédiatement. Ce disque est en mauvais état et doit être remplacé.";
+"Background Item Checks" = "Vérifications d’arrière-plan";
+"Background Items Checked" = "Éléments d’arrière-plan vérifiés";
 "Background Items Removed" = "Éléments d’arrière-plan supprimés";
+"Background items with traits common to adware. This is not a virus scan." = "Éléments d’arrière-plan présentant des traits courants chez les logiciels publicitaires. Ce n’est pas une recherche de virus.";
 "Background Items" = "Éléments d’arrière-plan";
-"Background items with traits common to adware and malware. Review before removing." = "Éléments d’arrière-plan présentant des traits courants chez les logiciels publicitaires et malveillants. Examinez-les avant de les supprimer.";
 "Background items" = "Éléments d’arrière-plan";
 "Basic" = "Basique";
 "Battery charge information is not available for this device" = "Le niveau de charge n’est pas disponible pour cet appareil";
@@ -136,14 +143,17 @@
 "Categories to scan using Cleanup:" = "Catégories à analyser avec Nettoyage :";
 "Changed since the scan" = "Modifié depuis l’analyse";
 "Charging" = "En charge";
+"Check History" = "Historique des vérifications";
 "Check Now" = "Vérifier";
 "Check for new versions once a day" = "Rechercher les nouvelles versions une fois par jour";
+"Check security settings, suspicious background items, privacy traces and app permissions." = "Vérifiez les réglages de sécurité, les éléments d’arrière-plan suspects, les traces de confidentialité et les autorisations des apps.";
 "Check that Gatekeeper, FileVault, the firewall and System Integrity Protection are on." = "Vérifiez que Gatekeeper, FileVault, le coupe-feu et la protection de l’intégrité du système sont activés.";
-"Check your Mac for all kinds of threats and vulnerabilities." = "Recherchez toutes sortes de menaces et de vulnérabilités sur votre Mac.";
 "Check your internet connection and try again." = "Vérifiez votre connexion à Internet et réessayez.";
-"Checking for threats..." = "Recherche de menaces...";
+"Check your security settings and background items." = "Vérifiez vos réglages de sécurité et vos éléments d’arrière-plan.";
+"Checking background items..." = "Vérification des éléments d’arrière-plan...";
 "Checking for updates" = "Recherche de mises à jour";
 "Checking security settings..." = "Vérification des réglages de sécurité...";
+"Checking your Mac's protection..." = "Vérification de la protection du Mac...";
 "Checks launch agents and daemons every 15 minutes while TidyMac or its menu is running." = "Vérifie les agents et les daemons toutes les 15 minutes lorsque TidyMac ou son menu est ouvert.";
 "Chrome memory usage is high" = "Chrome utilise beaucoup de mémoire";
 "Chrome" = "Chrome";
@@ -177,7 +187,7 @@
 "Contacts" = "Contacts";
 "Container" = "Conteneur";
 "Cookies" = "Cookies";
-"Copies of attachments you opened in Mail. One you edited and saved there may be the only copy." = "Copies des pièces jointes ouvertes dans Mail. Une pièce jointe modifiée et enregistrée là est peut-être le seul exemplaire.";
+"Copies of attachments you opened in Mail. Copies left untouched for 30 days are selected when Mail is closed; edited ones are yours to check." = "Copies des pièces jointes ouvertes dans Mail. Les copies intactes depuis 30 jours sont cochées quand Mail est fermé ; les copies modifiées sont à vérifier vous-même.";
 "Copy of %@" = "Copie de %@";
 "Correctly remove entire applications with all of the related files." = "Supprimez correctement des applications entières et tous les fichiers associés.";
 "Could not check whether its app is open" = "Impossible de vérifier si son app est ouverte";
@@ -245,6 +255,7 @@
 "Files to remove" = "Fichiers à supprimer";
 "Files unopened for over a year are most of the clutter 🥰 Large and Old Files can help you take care of them." = "Les fichiers non ouverts depuis plus d’un an constituent l’essentiel de l’encombrement 🥰 Fichiers volumineux et anciens peut vous aider à vous en occuper.";
 "Find and remove large, unused files that take up space on your Mac." = "Trouvez et supprimez les gros fichiers inutilisés qui prennent de la place sur votre Mac.";
+"Find adware-like background items: unsigned, or run from a hidden folder." = "Repérez les éléments d’arrière-plan suspects : non signés ou cachés.";
 "Firefox" = "Firefox";
 "Firewall" = "Coupe-feu";
 "Flush DNS Cache" = "Vider le cache DNS";
@@ -296,7 +307,6 @@
 "Home" = "Départ";
 "How it works" = "Comment ça marche";
 "Identical copies of the same file. The most recent copy is kept." = "Copies identiques d’un même fichier. La copie la plus récente est conservée.";
-"Identify and remove malicious items to keep your Mac secure." = "Identifiez et supprimez les éléments malveillants pour protéger votre Mac.";
 "If any of your apps stop responding, force quit them right from the notification." = "Si l’une de vos apps ne répond plus, forcez-la à quitter directement depuis la notification.";
 "If you put an application into Trash, you will be offered to remove the files it left behind." = "Si vous placez une application dans la Corbeille, TidyMac vous proposera de supprimer les fichiers qu’elle a laissés.";
 "Ignore List" = "Liste d’exclusion";
@@ -351,9 +361,14 @@
 "Load" = "Charge";
 "macOS removes these on its own after a day or when space runs low. Removing one is permanent. The newest and those kept for a backup disk stay." = "macOS les supprime de lui-même au bout d’un jour ou quand l’espace manque. La suppression est définitive. Le plus récent et ceux gardés pour un disque de sauvegarde restent.";
 "May hold games, virtual machines or browser profiles." = "Peut contenir des jeux, des machines virtuelles ou des profils de navigateur.";
+"Modified" = "Modifiée";
 "Not a launch item folder" = "Pas un dossier d’éléments de lancement";
 "Not Checked" = "Non vérifié";
+"Nothing suspicious" = "Rien de suspect";
+"Nothing suspicious found" = "Rien de suspect trouvé";
+"Notify about suspicious background items" = "Signaler les éléments d’arrière-plan suspects";
 "Now in use or changed since the scan: %@" = "Désormais utilisé ou modifié depuis l’analyse : %@";
+"On-demand check of background items" = "Vérification des éléments d’arrière-plan à la demande";
 "Processor" = "Processeur";
 "Quick Actions" = "Actions rapides";
 "Purgeable Space" = "Espace purgeable";
@@ -384,7 +399,6 @@
 "Looking for mail attachments..." = "Recherche des pièces jointes de Mail...";
 "Looking for similar images..." = "Recherche des images similaires...";
 "Looking for system junk..." = "Recherche des fichiers système inutiles...";
-"Looking for threats..." = "Recherche de menaces...";
 "Low Disk Space" = "Espace disque faible";
 "Low on battery: %@. Connect to a charger before they shut down." = "Batterie faible : %@. Branchez un chargeur avant leur extinction.";
 "Mac Health:" = "État du Mac :";
@@ -396,10 +410,6 @@
 "Maintenance Tasks" = "Tâches d’entretien";
 "Maintenance tasks have not run this week." = "Les tâches d’entretien n’ont pas été exécutées cette semaine.";
 "Maintenance tasks" = "Tâches d’entretien";
-"Malware Finder" = "Recherche de logiciels malveillants";
-"Malware History" = "Historique des analyses";
-"Malware Removal" = "Suppression des logiciels malveillants";
-"Malware Scan Run" = "Analyse des logiciels malveillants effectuée";
 "Manage apps that open automatically when you start your Mac." = "Gérez les apps qui s’ouvrent automatiquement au démarrage de votre Mac.";
 "Manage background apps and processes running on your Mac." = "Gérez les apps et les processus qui s’exécutent en arrière-plan sur votre Mac.";
 "Manage how apps access system features, devices, and functionality." = "Gérez l’accès des apps aux fonctionnalités du système et aux appareils.";
@@ -422,10 +432,14 @@
 "Music streaming" = "Musique en streaming";
 "History" = "Historique";
 "Declutter" = "Désencombrer";
+"Remove caches, logs and other files apps can recreate, to free up space." = "Supprimez les caches, les journaux et d’autres fichiers que les apps peuvent recréer, pour libérer de l’espace.";
+"Remove copies of attachments you opened in Mail. Copies you edited are never selected for you." = "Supprimez les copies des pièces jointes ouvertes dans Mail. Les copies que vous avez modifiées ne sont jamais cochées d’office.";
 "Still running after being stopped" = "Toujours en cours d’exécution après l’arrêt";
+"Suspicious Launch Agents" = "Agents de lancement suspects";
 "Temporary data apps keep to load faster. Caches of open apps, browsers and developer tools are left for you to check." = "Données temporaires conservées par les apps pour se charger plus vite. Les caches des apps ouvertes, des navigateurs et des outils de développement sont à vérifier par vous.";
 "The list of snapshots could not be read" = "Impossible de lire la liste des instantanés";
 "This snapshot is gone or has to be kept now" = "Cet instantané a disparu ou doit désormais être conservé";
+"TidyMac counts how many background items were checked and how many looked suspicious - whether through Full Scan, Protection or the Suspicious Launch Agents tool." = "TidyMac compte les éléments d’arrière-plan vérifiés et ceux qui semblent suspects, que ce soit avec Analyse complète, Protection ou l’outil Agents de lancement suspects.";
 "Time Machine is backing up" = "Time Machine est en train de sauvegarder";
 "Time Machine's state could not be read" = "Impossible de lire l’état de Time Machine";
 "Toolkit" = "Boîte à outils";
@@ -442,8 +456,6 @@
 "No scan yet" = "Aucune analyse";
 "No scans yet. It’s time to protect your Mac." = "Aucune analyse pour le moment. Il est temps de protéger votre Mac.";
 "No scans yet." = "Aucune analyse pour le moment.";
-"No threats found" = "Aucune menace trouvée";
-"No threats" = "Aucune menace";
 "No tools match your search.\nTry a different keyword." = "Aucun outil ne correspond à votre recherche.\nEssayez un autre mot-clé.";
 "Non-responsive applications" = "Applications qui ne répondent pas";
 "Normal" = "Normale";
@@ -455,7 +467,6 @@
 "Notifications are turned off for TidyMac. Rules that ask before cleaning cannot reach you." = "Les notifications sont désactivées pour TidyMac. Les règles qui demandent avant de nettoyer ne peuvent pas vous joindre.";
 "Notifications are turned off for TidyMac." = "Les notifications sont désactivées pour TidyMac.";
 "Notifications" = "Notifications";
-"Notify about detected threats" = "Signaler les menaces détectées";
 "Notify about hung applications" = "Signaler les applications bloquées";
 "Notify if Trash size exceeds" = "Signaler si la taille de la Corbeille dépasse";
 "Notify when Chrome uses too much memory" = "Signaler lorsque Chrome utilise trop de mémoire";
@@ -467,7 +478,6 @@
 "On a Schedule" = "Selon un calendrier";
 "On day" = "Le jour";
 "On" = "Activé";
-"On-demand malware check" = "Recherche de logiciels malveillants à la demande";
 "Once in 3 Days" = "Tous les 3 jours";
 "Online gaming" = "Jeux en ligne";
 "Only %@ left on %@. Launch TidyMac to remove unneeded items and reclaim space." = "Il ne reste que %1$@ sur %2$@. Ouvrez TidyMac pour supprimer les éléments inutiles et récupérer de l’espace.";
@@ -540,8 +550,6 @@
 "Remove duplicate files stored in different locations on your Mac." = "Supprimez les fichiers en double répartis à différents endroits de votre Mac.";
 "Remove from Ignore List" = "Retirer de la liste d’exclusion";
 "Remove local Time Machine snapshots without affecting your backups." = "Supprimez les instantanés Time Machine locaux sans toucher à vos sauvegardes.";
-"Remove locally stored email attachments to free space while keeping modified files." = "Supprimez les pièces jointes stockées localement pour libérer de l’espace, tout en conservant les fichiers modifiés.";
-"Remove redundant files that clog up device storage and impede optimal performance." = "Supprimez les fichiers superflus qui encombrent le stockage et nuisent aux performances.";
 "Remove" = "Supprimer";
 "Repair Disk Permissions" = "Réparer les autorisations";
 "Repeat" = "Répéter";
@@ -568,7 +576,6 @@
 "Run Maintenance Scripts" = "Exécuter les scripts d’entretien";
 "Run Now" = "Exécuter";
 "Run Full Scan for the first time ever." = "Lancez l’Analyse complète pour la première fois.";
-"Run a deep Malware Scan to make sure you are fully safe and protected." = "Lancez une analyse approfondie des logiciels malveillants pour vous assurer que vous êtes bien protégé.";
 "Run a set of recommended maintenance tasks to keep your Mac running smoothly." = "Lancez une série de tâches d’entretien recommandées pour que votre Mac reste fluide.";
 "Run performance tasks to optimize your Mac." = "Lancez des tâches de performances pour optimiser votre Mac.";
 "Run" = "Lancer";
@@ -584,7 +591,6 @@
 "Saved" = "Enregistré";
 "Scan Again" = "Analyser de nouveau";
 "Scan" = "Analyser";
-"Scanned for Malware" = "Analyses de logiciels malveillants";
 "Scanning app permissions..." = "Analyse des autorisations des apps...";
 "Scanning downloads..." = "Analyse des téléchargements...";
 "Scanning privacy items..." = "Analyse des éléments de confidentialité...";
@@ -678,9 +684,7 @@
 "TidyMac cleans right away, then tells you how much it freed." = "TidyMac nettoie immédiatement, puis indique l’espace libéré.";
 "TidyMac could not be moved to Applications." = "Impossible de placer TidyMac dans Applications.";
 "TidyMac could not read this setting." = "TidyMac n’a pas pu lire ce réglage.";
-"TidyMac counts how many background items were checked and how many looked suspicious - whether through Full Scan, Protection or the Malware Finder tool." = "TidyMac compte les éléments d’arrière-plan vérifiés et ceux qui semblent suspects, que ce soit avec Analyse complète, Protection ou l’outil Recherche de logiciels malveillants.";
 "TidyMac estimates the time you’ve saved by skipping manual Mac maintenance: figuring out what to remove, where to find it, and removing it. Each cleanup, including Full Scan, adds to your total here." = "TidyMac estime le temps gagné en vous évitant l’entretien manuel du Mac : savoir quoi supprimer, où le trouver et le supprimer. Chaque nettoyage, y compris Full Scan, s’ajoute à ce total.";
-"TidyMac has detected a threat!" = "TidyMac a détecté une menace !";
 "TidyMac is up to date." = "TidyMac est à jour.";
 "TidyMac measures your download and upload speed with macOS’s networkQuality." = "TidyMac mesure votre débit descendant et montant avec l’outil networkQuality de macOS.";
 "TidyMac needs it to scan protected folders without repeated prompts." = "TidyMac en a besoin pour analyser les dossiers protégés sans demandes répétées.";
@@ -817,7 +821,6 @@
 "of junk to clean" = "de fichiers inutiles à nettoyer";
 "runs from a hidden or temporary folder" = "s’exécute depuis un dossier caché ou temporaire";
 "tasks to run" = "tâches à lancer";
-"threats to review" = "menaces à examiner";
 "to clean" = "à nettoyer";
 "to remove" = "à supprimer";
 "to review" = "à examiner";
@@ -826,7 +829,6 @@
 "unsigned or invalid signature" = "signature absente ou non valide";
 "updates available" = "mises à jour disponibles";
 "used %@" = "utilisé %@";
-"⚠️ A suspicious '%@' has been found on your Mac. Review it in Protection." = "⚠️ Un élément suspect, « %@ », a été trouvé sur votre Mac. Examinez-le dans Protection.";
 
 "All" = "Tout";
 "Check First" = "À vérifier";

@@ -59,10 +59,10 @@ extension TidyCoreTests {
         XCTAssertEqual(loaded.map(\.mode), [.ask, .auto])
     }
 
-    func testMailAttachmentsAreNeverPreselectedNorUnattended() throws {
+    func testLooseMailFilesAreNeitherPreselectedNorUnattended() throws {
         XCTAssertFalse(CleanupEngine.unattended.contains("mail"))
         _ = try write("Library/Containers/com.apple.mail/Data/Library/Mail Downloads/report.pdf", 10_000)
-        let items = CleanupEngine.mailAttachments(library: tmp.appendingPathComponent("Library")).items
+        let items = CleanupEngine.mailAttachments(library: tmp.appendingPathComponent("Library"), running: [], now: .distantFuture).items
         XCTAssertEqual(items.map(\.title), ["report.pdf"])
         XCTAssertTrue(items.allSatisfy { !$0.selectedByDefault })
         guard case .trash = items.first?.action else { return XCTFail("must go to the Trash") }
