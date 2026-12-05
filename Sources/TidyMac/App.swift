@@ -279,20 +279,17 @@ struct RootView: View {
             Sidebar(app: app)
                 .frame(width: 240)
             Rectangle().fill(DS.border).frame(width: 1)
-            VStack(spacing: 0) {
-                ZStack {
-                    DS.window
-                    content
-                        .id(app.showSettings ? "settings" : app.module.rawValue)
-                        .transition(.opacity)
-                }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                // Below the page rather than over it, so it never hides a screen's own buttons.
-                UpdateCard()
+            ZStack {
+                DS.window
+                content
+                    .id(app.showSettings ? "settings" : app.module.rawValue)
+                    .transition(.opacity)
             }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .background(DS.window)
         .ignoresSafeArea()
+        .overlay(alignment: .bottomTrailing) { UpdateCard() }
         .animation(Motion.animation(.easeInOut(duration: 0.2)), value: app.module)
         .animation(Motion.animation(.easeInOut(duration: 0.2)), value: app.showSettings)
         .onAppear {

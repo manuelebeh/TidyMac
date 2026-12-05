@@ -17,7 +17,7 @@ func installAndRestart(_ release: SelfUpdate.Release) async -> String? {
     }
 }
 
-/// "A new version is out", in the bottom right corner of the window until it is installed or put off.
+/// "A new version is out", floating over the bottom right corner of the window until it is installed or put off.
 struct UpdateCard: View {
     @AppStorage(SelfUpdate.latestKey) private var latest = ""
     @AppStorage(SelfUpdate.skippedKey) private var skipped = ""
@@ -28,29 +28,32 @@ struct UpdateCard: View {
     var body: some View {
         if SelfUpdate.shows(latest, skipped: skipped) {
             VStack(alignment: .trailing, spacing: 6) {
-                HStack(spacing: 10) {
-                    IconChip(symbol: "arrow.down", tint: DS.safe, size: 26)
-                    Text("TidyMac \(latest) is available").font(.system(size: 12.5, weight: .semibold))
+                HStack(spacing: 8) {
+                    Text("TidyMac \(latest) is available").font(.system(size: 13)).padding(.trailing, 4)
                     if installing { ProgressView().controlSize(.small) }
-                    if canInstall {
-                        Button("Install and Restart") { Task { await install() } }.buttonStyle(SecondaryButtonStyle())
-                        Link("What’s new", destination: SelfUpdate.page(of: latest)).font(.system(size: 12.5))
-                    } else {
-                        Button("Download update") { NSWorkspace.shared.open(SelfUpdate.page(of: latest)) }.buttonStyle(SecondaryButtonStyle())
+                    Button(canInstall ? "Install and Restart" : "Download update") {
+                        if canInstall { Task { await install() } } else { openPage() }
                     }
-                    Button("Later") { skipped = latest }.buttonStyle(.plain).font(.system(size: 12.5)).foregroundStyle(.secondary)
+                    .buttonStyle(PrimaryButtonStyle())
+                    Button("What’s new") { openPage() }.buttonStyle(SecondaryButtonStyle())
+                    Button("Later") { skipped = latest }.buttonStyle(SecondaryButtonStyle())
                 }
                 .disabled(installing)
                 if let error { Text(error).font(.caption).foregroundStyle(DS.danger) }
             }
-            .padding(DS.Space.item)
-            .card()
-            .padding(DS.Space.item)
-            .frame(maxWidth: .infinity, alignment: .trailing)
-            .background(DS.window)
+            .padding(EdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 10))
+            // The card colour is see-through in dark mode, so the window colour goes under it.
+            .background {
+                let shape = RoundedRectangle(cornerRadius: 10, style: .continuous)
+                shape.fill(DS.window).overlay(shape.fill(DS.card)).overlay(shape.strokeBorder(DS.border))
+                    .shadow(color: .black.opacity(0.18), radius: 14, y: 6)
+            }
+            .padding(20)
             .task { canInstall = await Task.detached { UpdateInstaller.canInstall() }.value }
         }
     }
+
+    private func openPage() { NSWorkspace.shared.open(SelfUpdate.page(of: latest)) }
 
     /// Only the version is remembered, so the release is asked for again before anything is downloaded.
     private func install() async {
