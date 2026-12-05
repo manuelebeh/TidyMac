@@ -13,6 +13,9 @@ struct SpaceLensScreen: View {
     @State private var hovered: URL?
     @State private var message: String?
     @State private var reviewing = false
+    /// Chosen in the review sheet, removed once it has closed so that the quit sheet can open.
+    @State private var reviewed: [URL] = []
+    @State private var pending: PendingRemoval?
     @State private var showLog = false
     @State private var purgeable: Int64?
     @State private var purgeableInfo = false
@@ -44,10 +47,13 @@ struct SpaceLensScreen: View {
             for await partial in SpaceLens.childrenProgressively(of: dir) { nodes = partial }
             loading = false
         }
-        .sheet(isPresented: $reviewing) {
-            SpaceLensReviewSheet(items: selected.map { ($0.key, $0.value) }.sorted { $0.1 > $1.1 }) { remove($0) }
+        .sheet(isPresented: $reviewing, onDismiss: { if !reviewed.isEmpty { remove(reviewed); reviewed = [] } }) {
+            SpaceLensReviewSheet(items: selected.map { ($0.key, $0.value) }.sorted { $0.1 > $1.1 }) { reviewed = $0 }
         }
         .sheet(isPresented: $showLog) { RemovalLogSheet() }
+        .sheet(item: $pending) { p in
+            QuitAppsSheet(apps: p.apps, onContinue: { pending = nil; trash(p.urls) }, onCancel: { pending = nil })
+        }
     }
 
     /// A folder another page asked for (Overview's System Data card); the selection carries over.
@@ -175,8 +181,14 @@ struct SpaceLensScreen: View {
         selected[n.url] = selected[n.url] == nil ? n.size : nil
     }
 
-    /// Moves the reviewed items to the Trash through the executor, which also refuses anything outside the home folder.
+    /// Asks to quit the apps holding the reviewed items first.
     func remove(_ urls: [URL]) {
+        let apps = RunningApps.related(to: urls)
+        if apps.isEmpty { trash(urls) } else { pending = PendingRemoval(urls: urls, apps: apps) }
+    }
+
+    /// Moves the reviewed items to the Trash through the executor, which also refuses anything outside the home folder.
+    func trash(_ urls: [URL]) {
         let items = urls.map { u -> ResultItem in
             var item = ResultItem(title: u.lastPathComponent, size: selected[u], url: u, action: .trash(u))
             item.category = "space-lens"
@@ -193,6 +205,12 @@ struct SpaceLensScreen: View {
             refresh += 1
         }
     }
+}
+
+private struct PendingRemoval: Identifiable {
+    let id = UUID()
+    let urls: [URL]
+    let apps: [NSRunningApplication]
 }
 
 /// "Review files before removal": everything selected across folders, each item can still be unticked.

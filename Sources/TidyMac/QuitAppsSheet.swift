@@ -4,11 +4,12 @@ import TidyCore
 /// Running apps related to the files about to be removed, read from NSWorkspace.
 @MainActor
 enum RunningApps {
-    /// Regular apps only; Finder and TidyMac itself are never asked to quit.
+    /// Apps with a Dock icon or in the menu bar; Finder and TidyMac itself are never asked to quit.
     static func related(to urls: [URL]) -> [NSRunningApplication] {
         let running = NSWorkspace.shared.runningApplications.filter {
-            $0.activationPolicy == .regular && !$0.isTerminated && $0.processIdentifier != getpid()
-                && $0.bundleIdentifier != "com.apple.finder"
+            !$0.isTerminated && $0.processIdentifier != getpid()
+                && AppTerminator.canBeAsked(hasDockIcon: $0.activationPolicy == .regular, isBackgroundOnly: $0.activationPolicy == .prohibited,
+                                            bundleID: $0.bundleIdentifier, bundleURL: $0.bundleURL)
         }
         let candidates = running.map {
             AppTerminator.App(pid: $0.processIdentifier, name: $0.localizedName ?? "", bundleID: $0.bundleIdentifier, bundleURL: $0.bundleURL)
