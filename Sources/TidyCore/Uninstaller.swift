@@ -183,6 +183,18 @@ public enum Uninstaller {
         return movable && fm.isDeletableFile(atPath: p) ? .trash(app.url) : .adminDelete(app.url)
     }
 
+    /// Removes the app, then `leftovers` only once it is gone.
+    public static func uninstall(_ app: InstalledApp, leftovers: [Leftover]) async -> ParentFirstReport {
+        var bundle = ResultItem.file(app.url, size: app.size, action: removalAction(for: app))
+        bundle.category = "uninstalled"
+        let files = leftovers.map { leftover -> ResultItem in
+            var item = ResultItem.file(leftover.url, size: leftover.size, action: leftover.action)
+            item.category = "leftovers"
+            return item
+        }
+        return await Executor.run(files, after: bundle)
+    }
+
     /// Sizing whole bundles is slow, so it is done separately from listing.
     public static func size(of app: InstalledApp) -> Int64 { FileSize.allocated(app.url) }
 

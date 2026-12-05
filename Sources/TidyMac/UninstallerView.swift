@@ -103,7 +103,7 @@ struct UninstallerSheet: View {
                 }
                 .fixedSize()
                 Spacer()
-                if let message { Text(message).foregroundStyle(.secondary).lineLimit(1) }
+                if let message { Text(message).foregroundStyle(.secondary).lineLimit(1).help(message) }
                 if !embedded { Button("Done") { dismiss() }.keyboardShortcut(.defaultAction) }
             }
             .padding(.horizontal, embedded ? DS.Space.page : 16).padding(.vertical, embedded ? 8 : 16)
@@ -242,23 +242,22 @@ struct UninstallerSheet: View {
     }
 
     func remove(_ a: InstalledApp) {
-        var bundle = ResultItem.file(a.url, size: a.size, action: Uninstaller.removalAction(for: a))
-        bundle.category = "uninstalled"
-        let files = leftovers.filter { !kept.contains($0.url) }.map { l -> ResultItem in
-            var item = ResultItem.file(l.url, size: l.size, action: l.action)
-            item.category = "leftovers"
-            return item
-        }
+        let chosen = leftovers.filter { !kept.contains($0.url) }
         Task {
-            let r = await Task.detached { await Executor.run([bundle] + files) }.value
+            let result = await Task.detached { await Uninstaller.uninstall(a, leftovers: chosen) }.value
+            let r = result.report
+            // The app is still there: the selection stays, to try again.
+            guard result.parentRemoved else {
+                let reason = r.failed.first { $0.0.url == a.url }?.1 ?? ""
+                message = String(localized: "\(a.name) is still installed, so its files were not touched. \(reason)")
+                return
+            }
             message = r.failed.isEmpty ? String(localized: "\(a.name) removed, \(formatSize(r.freed)) freed") : String(localized: "\(r.failed.count) items could not be removed")
-            if r.succeeded.contains(where: { $0.url == a.url }) {
-                apps.removeAll { $0.id == a.id }; select(nil)
-                // TidyMac removed itself: nothing is left to keep running.
-                if a.url.standardizedFileURL == Bundle.main.bundleURL.standardizedFileURL {
-                    try? await Task.sleep(nanoseconds: 1_500_000_000)
-                    NSApp.terminate(nil)
-                }
+            apps.removeAll { $0.id == a.id }; select(nil)
+            // TidyMac removed itself: nothing is left to keep running.
+            if a.url.standardizedFileURL == Bundle.main.bundleURL.standardizedFileURL {
+                try? await Task.sleep(nanoseconds: 1_500_000_000)
+                NSApp.terminate(nil)
             }
         }
     }
