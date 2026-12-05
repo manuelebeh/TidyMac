@@ -270,8 +270,8 @@
 "Find adware-like background items: unsigned, or run from a hidden folder." = "Repérez les éléments d’arrière-plan suspects : non signés ou cachés.";
 "Firefox" = "Firefox";
 "Firefox History" = "Historique de Firefox";
-"Firefox keeps your history in the same file as your bookmarks, so TidyMac leaves it to Firefox. Clear it there with History › Clear Recent History (⇧⌘⌫)." = "Firefox garde votre historique dans le même fichier que vos marque-pages : TidyMac le laisse à Firefox. Effacez-le là-bas avec Historique › Effacer l’historique récent (⇧⌘⌫).";
-"Open Firefox to clear its history" = "Ouvrez Firefox pour effacer son historique";
+"Firefox keeps your history in the same file as your bookmarks, so TidyMac leaves it to Firefox." = "Firefox garde votre historique avec vos marque-pages : TidyMac le laisse à Firefox.";
+"In Firefox: History › Clear Recent History… (⇧⌘⌫)" = "Dans Firefox : Historique › Supprimer l’historique récent… (⇧⌘⌫)";
 "Firewall" = "Coupe-feu";
 "Flush DNS Cache" = "Vider le cache DNS";
 "Flushes inactive memory so apps get room to work." = "Libère la mémoire inactive pour donner de la marge aux apps.";

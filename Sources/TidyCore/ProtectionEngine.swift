@@ -184,11 +184,11 @@ public struct ProtectionEngine: ScanEngine {
         var items: [ResultItem] = []
         if firefoxProfiles(library).contains(where: { Paths.exists($0.appendingPathComponent("places.sqlite")) }), let url = app() {
             items.append(ResultItem(id: "firefox-history", title: String(localized: "Firefox"),
-                                    subtitle: String(localized: "Open Firefox to clear its history"),
+                                    subtitle: String(localized: "In Firefox: History › Clear Recent History… (⇧⌘⌫)"),
                                     action: .open(url), selectedByDefault: false))
         }
         return ResultGroup(id: "firefox-history", title: String(localized: "Firefox History"),
-                           description: String(localized: "Firefox keeps your history in the same file as your bookmarks, so TidyMac leaves it to Firefox. Clear it there with History › Clear Recent History (⇧⌘⌫)."),
+                           description: String(localized: "Firefox keeps your history in the same file as your bookmarks, so TidyMac leaves it to Firefox."),
                            symbol: "clock.arrow.circlepath", items: items, verb: String(localized: "to review"))
     }
 
