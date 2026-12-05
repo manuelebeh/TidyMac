@@ -191,7 +191,7 @@ public struct CleanupEngine: ScanEngine {
     ]
 
     static func devToolCaches(home: URL = Paths.home, running: [AppTerminator.App]? = RunningProcesses.current(),
-                              holders: FileHolders = .current()) -> ResultGroup {
+                              holders: FileHolders = .current(), tools: ToolCaches = .live) -> ResultGroup {
         let found = devCaches.map { (url: home.appendingPathComponent($0.path), tool: $0.tool, selected: $0.selected) }
             .filter { Paths.exists($0.url) }
         let sizes = FileSize.allocated(all: found.map(\.url))
@@ -204,9 +204,12 @@ public struct CleanupEngine: ScanEngine {
             } ?? heldItem(.file(url, size: sizes[i], selected: found[i].selected), home: home, holders: holders)
             return item.with(title: "\(found[i].tool): \(url.lastPathComponent)")
         }
-        return group("dev-tools", String(localized: "Developer Tool Caches"),
-                     String(localized: "Packages and build files kept by npm, pnpm, Cargo, Gradle and similar tools. They are downloaded again when a project needs them."),
-                     "terminal", items)
+        var caches = group("dev-tools", String(localized: "Developer Tool Caches"),
+                           String(localized: "Packages and build files kept by npm, pnpm, Cargo, Gradle and similar tools. They are downloaded again when a project needs them."),
+                           "terminal", items)
+        // Ahead of the whole folders: trimming one is the gentler choice, and has to run before its folder goes.
+        caches.items.insert(contentsOf: tools.items(home: home).map { var i = $0; i.category = caches.id; return i }, at: 0)
+        return caches
     }
 
     @Sendable static func simulatorRuntimes() -> ResultGroup {

@@ -43,6 +43,9 @@ public enum ItemAction: Hashable, Sendable {
     case homebrewUninstall(app: URL, cask: HomebrewCask)
     /// Permanently delete one local Time Machine snapshot, checked again by `LocalSnapshotReader` right before.
     case deleteSnapshot(uuid: String, name: String)
+    /// Have a tool trim its own cache in `root`, once it is confirmed to be idle and still working there. It deletes for
+    /// good.
+    case prune(Command, tool: String, root: URL)
     /// Run a command, optionally as administrator (batched into one prompt).
     case run(Command, admin: Bool)
     /// Unload a launchd job, then move its plist to the Trash.
@@ -58,7 +61,7 @@ public enum ItemAction: Hashable, Sendable {
         case .trash(let u), .trashDuplicate(let u, _, _), .delete(let u), .adminDelete(let u), .removeLaunchItem(let u, _),
              .homebrewUninstall(let u, _): [u]
         case .trashFiles(let urls): urls
-        case .deleteSnapshot, .run, .removeLoginItem, .open: []
+        case .deleteSnapshot, .prune, .run, .removeLoginItem, .open: []
         }
     }
 }
@@ -90,7 +93,7 @@ public struct ResultItem: Identifiable, Hashable, Sendable {
     public var removal: Removal {
         switch action {
         case .trash, .trashFiles, .trashDuplicate: .trash
-        case .delete, .adminDelete, .deleteSnapshot, .homebrewUninstall: .delete
+        case .delete, .adminDelete, .deleteSnapshot, .homebrewUninstall, .prune: .delete
         // A root plist is copied aside before it goes, so its bytes stay.
         case .removeLaunchItem(_, let admin): admin ? .none : .trash
         // A command with a size removes what it was measured on: a simulator runtime, a model.
@@ -140,6 +143,8 @@ public struct ActionReport: Sendable {
     public var failed: [(ResultItem, String)] = []
     /// Failed items that macOS blocked and Full Disk Access might let through. They are also in `failed`.
     public var needsAccess: [ResultItem] = []
+    /// Left for later because their tool was at work: neither done nor failed.
+    public var busy: [(ResultItem, String)] = []
     /// Disk space the volumes were measured to have gained. Nil when nothing was deleted for good, or when other
     /// writing on the disk hides the difference. It is never a sum of file sizes.
     public var reclaimed: Int64?
@@ -183,6 +188,7 @@ public struct ActionReport: Sendable {
         let retried = Set(needsAccess.map(\.id))
         merged.succeeded += retry.succeeded
         merged.moved += retry.moved
+        merged.busy += retry.busy
         merged.failed = failed.filter { !retried.contains($0.0.id) } + retry.failed
         merged.needsAccess = []
         merged.reclaimed = reclaimed.map { $0 + (retry.reclaimed ?? 0) } ?? retry.reclaimed

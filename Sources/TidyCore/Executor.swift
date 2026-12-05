@@ -16,13 +16,14 @@ public enum Executor {
                     processes: () -> [AppTerminator.App]?,
                     artifactUsage: () -> ClutterEngine.ArtifactUsage = ClutterEngine.ArtifactUsage.current,
                     holders: () -> FileHolders = FileHolders.current,
+                    tools: ToolCaches = .live,
                     launch: LaunchJobs = LaunchJobs(),
                     admin: (String) -> Shell.Result = Shell.runAsAdministrator,
                     space: VolumeSpace? = .live,
                     onMeasure: @Sendable () -> Void = {}) async -> ActionReport {
         let before = space?.before(items, home: homeURL) ?? []
         var report = perform(items, fm: fm, home: homeURL, processes: processes, artifactUsage: artifactUsage,
-                             holders: holders, launch: launch, admin: admin)
+                             holders: holders, tools: tools, launch: launch, admin: admin)
         report.reclaimed = await space?.reclaimed(since: before, removed: report.succeeded, onMeasure: onMeasure)
         keep(&report, home: homeURL)
         History.record(report)
@@ -57,6 +58,7 @@ public enum Executor {
             let rest = perform(later, fm: fm, home: homeURL, processes: processes, launch: launch, admin: admin)
             report.succeeded += rest.succeeded
             report.failed += rest.failed
+            report.busy += rest.busy
             report.needsAccess += rest.needsAccess
             report.moved += rest.moved.map { var m = $0; m.receipt = report.receipt; return m }
         }
@@ -79,6 +81,7 @@ public enum Executor {
                                 processes: () -> [AppTerminator.App]?,
                                 artifactUsage: () -> ClutterEngine.ArtifactUsage = ClutterEngine.ArtifactUsage.current,
                                 holders: () -> FileHolders = FileHolders.current,
+                                tools: ToolCaches = .live,
                                 gate: URL? = nil,
                                 launch: LaunchJobs = LaunchJobs(),
                                 admin: (String) -> Shell.Result = Shell.runAsAdministrator) -> ActionReport {
@@ -180,6 +183,13 @@ public enum Executor {
                         let why = r.output.split(separator: "\n").suffix(3).joined(separator: "\n")
                         throw Failure(why.isEmpty ? String(localized: "Exit \(r.status)") : why)
                     }
+                case .prune(let command, let tool, let root):
+                    if let reason = try tools.busy(tool, command: command, root: root, home: homeURL) {
+                        report.busy.append((item, reason))
+                        continue
+                    }
+                    let r = Shell.run(command.executable, command.arguments, in: homeURL, timeout: nil)
+                    if r.status != 0 { throw Failure(r.output.isEmpty ? String(localized: "Exit \(r.status)") : r.output) }
                 case .run(let command, let admin):
                     if admin { adminItems.append((item, command.shellText, nil)); continue }
                     let r = Shell.run(command.executable, command.arguments, timeout: nil)
@@ -306,7 +316,7 @@ public enum Executor {
         switch action {
         case .adminDelete: true
         case .run(_, let admin), .removeLaunchItem(_, let admin): admin
-        case .trash, .trashFiles, .trashDuplicate, .delete, .deleteSnapshot, .removeLoginItem, .open, .homebrewUninstall: false
+        case .trash, .trashFiles, .trashDuplicate, .delete, .deleteSnapshot, .removeLoginItem, .open, .homebrewUninstall, .prune: false
         }
     }
 
@@ -428,7 +438,8 @@ public enum Shell {
     static func environment(_ base: [String: String] = ProcessInfo.processInfo.environment, home: URL = Paths.home) -> [String: String] {
         var env = base
         let current = (env["PATH"] ?? "/usr/bin:/bin:/usr/sbin:/sbin").split(separator: ":").map(String.init)
-        let tools = ["/opt/homebrew/bin", "/usr/local/bin", home.appendingPathComponent(".local/bin").path]
+        // pnpm's own installer uses Library/pnpm.
+        let tools = ["/opt/homebrew/bin", "/usr/local/bin"] + [".local/bin", "Library/pnpm"].map { home.appendingPathComponent($0).path }
         env["PATH"] = (current + tools.filter { !current.contains($0) }).joined(separator: ":")
         return env
     }
@@ -452,11 +463,13 @@ public enum Shell {
     /// Runs a program and waits for it. Past `timeout` it is stopped (nil waits for as long as it takes, for what the
     /// user asked for). Output and errors come back together.
     @discardableResult
-    public static func run(_ launchPath: String, _ args: [String], timeout: TimeInterval? = defaultTimeout) -> Result {
+    public static func run(_ launchPath: String, _ args: [String], in directory: URL? = nil,
+                           timeout: TimeInterval? = defaultTimeout) -> Result {
         let p = Process()
         p.executableURL = URL(fileURLWithPath: launchPath)
         p.arguments = args
         p.environment = environment()
+        if let directory { p.currentDirectoryURL = directory }
         let pipe = Pipe(), output = Output(), exited = DispatchSemaphore(value: 0)
         p.standardOutput = pipe; p.standardError = pipe
         p.terminationHandler = { _ in exited.signal() }

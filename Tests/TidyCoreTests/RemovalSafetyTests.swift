@@ -257,10 +257,10 @@ extension TidyCoreTests {
     func testShellFindsToolsOutsideTheSystemFolders() {
         let home = URL(fileURLWithPath: "/Users/me")
         let env = Shell.environment(["PATH": "/usr/bin:/bin", "LANG": "fr_FR"], home: home)
-        XCTAssertEqual(env["PATH"], "/usr/bin:/bin:/opt/homebrew/bin:/usr/local/bin:/Users/me/.local/bin")
+        XCTAssertEqual(env["PATH"], "/usr/bin:/bin:/opt/homebrew/bin:/usr/local/bin:/Users/me/.local/bin:/Users/me/Library/pnpm")
         XCTAssertEqual(env["LANG"], "fr_FR")
         XCTAssertEqual(Shell.environment(["PATH": "/usr/local/bin:/usr/bin"], home: home)["PATH"],
-                       "/usr/local/bin:/usr/bin:/opt/homebrew/bin:/Users/me/.local/bin", "no duplicates")
+                       "/usr/local/bin:/usr/bin:/opt/homebrew/bin:/Users/me/.local/bin:/Users/me/Library/pnpm", "no duplicates")
         XCTAssertTrue(Shell.environment([:], home: home)["PATH"]?.hasPrefix("/usr/bin:/bin:/usr/sbin:/sbin:") ?? false)
         XCTAssertTrue(Shell.run("/bin/sh", ["-c", "echo $PATH"]).output.contains("/opt/homebrew/bin"))
     }

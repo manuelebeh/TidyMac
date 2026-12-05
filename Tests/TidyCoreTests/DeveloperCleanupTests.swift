@@ -200,3 +200,70 @@ extension TidyCoreTests {
         XCTAssertTrue(Toolbox.tools.contains { $0.id == "securitySettings" && $0.matches("filevault") })
     }
 }
+
+extension TidyCoreTests {
+    // MARK: Pruning a tool's own cache
+
+    private func tools(_ executable: String, root: String, running: Bool?) -> ToolCaches {
+        ToolCaches(executable: { $0 == "uv" ? executable : nil }, output: { _, _ in "warning: noise\n\(root)" },
+                   isRunning: { _ in running })
+    }
+
+    func testPruneIsOnlyOfferedOnAKnownCacheAndNeverAutomatic() throws {
+        _ = try write(".cache/uv/a", 10)
+        _ = try write("Documents/a", 10)
+        let cache = tmp.appendingPathComponent(".cache/uv").path
+        XCTAssertTrue(tools("/x/uv", root: tmp.appendingPathComponent("Documents").path, running: false).items(home: tmp).isEmpty)
+        let items = tools("/x/uv", root: cache, running: false).items(home: tmp)
+        XCTAssertEqual(items.map(\.id), ["prune:uv"])
+        XCTAssertFalse(items[0].selectedByDefault)
+        XCTAssertFalse(Automations.runsUnattended(items[0].action))
+        XCTAssertEqual(items[0].removal, .delete)
+        let group = CleanupEngine.devToolCaches(home: tmp, running: [], holders: FileHolders(openFiles: [:], process: { _ in nil }),
+                                                tools: tools("/x/uv", root: cache, running: false))
+        XCTAssertEqual(group.items.first?.id, "prune:uv")
+        XCTAssertEqual(group.items.first?.category, "dev-tools")
+    }
+
+    func testPruneWaitsForItsToolAndForTheSameFolder() async throws {
+        _ = try write(".cache/uv/a", 10)
+        let cache = tmp.appendingPathComponent(".cache/uv").path
+        let fake = tmp.appendingPathComponent("uv"), ran = tmp.appendingPathComponent("ran")
+        try "#!/bin/sh\ntouch '\(ran.path)'\n".write(to: fake, atomically: true, encoding: .utf8)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: fake.path)
+        let items = tools(fake.path, root: cache, running: false).items(home: tmp)
+        func run(_ tools: ToolCaches) async -> ActionReport {
+            await Executor.run(items, home: tmp, processes: { [] }, tools: tools, space: nil)
+        }
+
+        for running in [true, nil] {
+            let report = await run(tools(fake.path, root: cache, running: running))
+            XCTAssertEqual(report.busy.count, 1)
+            XCTAssertTrue(report.succeeded.isEmpty && report.failed.isEmpty && report.needsAccess.isEmpty)
+            XCTAssertFalse(Paths.exists(ran))
+        }
+        let moved = await run(tools(fake.path, root: tmp.path, running: false))
+        XCTAssertEqual(moved.failed.map(\.1), ["Changed since the scan"])
+        XCTAssertFalse(Paths.exists(ran))
+        let done = await run(tools(fake.path, root: cache, running: false))
+        XCTAssertEqual(done.succeeded.map(\.id), ["prune:uv"])
+        XCTAssertTrue(Paths.exists(ran))
+    }
+
+    func testAToolIsRecognisedThroughItsInterpreter() {
+        let pnpm = ToolCaches.all[0].processNames
+        XCTAssertTrue(RunningProcesses.matches(pnpm, executable: "/opt/homebrew/bin/node", arguments: ["node", "/x/bin/pnpm.cjs", "install"]))
+        XCTAssertTrue(RunningProcesses.matches(pnpm, executable: "/x/node", arguments: ["pnpm install"]))
+        XCTAssertFalse(RunningProcesses.matches(pnpm, executable: "/x/node", arguments: ["node", "server.js", "pnpm"]))
+        XCTAssertEqual(RunningProcesses.isRunning(["no-such-tool-here"]), false)
+    }
+
+    func testArgumentsOfAProcessAreRead() throws {
+        let sleeper = Process()
+        sleeper.executableURL = URL(fileURLWithPath: "/bin/sleep")
+        sleeper.arguments = ["30"]
+        try sleeper.run()
+        defer { sleeper.terminate() }
+        XCTAssertEqual(RunningProcesses.arguments(of: sleeper.processIdentifier), ["/bin/sleep", "30"])
+    }
+}

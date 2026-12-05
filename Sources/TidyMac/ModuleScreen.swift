@@ -537,14 +537,15 @@ struct DoneView: View {
     @ObservedObject private var access = FullDiskAccessWatcher.shared
     var body: some View {
         let r = controller.report ?? ActionReport()
-        let ok = r.failed.isEmpty
+        let ok = r.failed.isEmpty && r.busy.isEmpty
         // Centred like the intro and the empty results; scrolls only when a long list of failures needs the room.
         GeometryReader { geo in
         ScrollView {
             VStack(spacing: DS.Space.item) {
                 IconChip(symbol: ok ? "checkmark.circle.fill" : "exclamationmark.triangle.fill", tint: ok ? DS.safe : DS.caution, size: 56)
                     .appear(scale: 0.8)
-                Text(ok ? String(localized: "Well done!") : String(localized: "Some items were not processed"))
+                Text(ok ? String(localized: "Well done!")
+                     : r.failed.isEmpty ? String(localized: "Some items were left for later") : String(localized: "Some items were not processed"))
                     .font(.system(size: 20, weight: .semibold))
                 VStack(spacing: 4) {
                     Text(String(localized: "\(r.succeeded.count) items done"))
@@ -562,9 +563,9 @@ struct DoneView: View {
                     FullDiskAccessBanner(message: String(localized: "macOS blocked \(r.needsAccess.count) of these items. Stay on this screen and grant Full Disk Access: they will be removed as soon as you do."))
                         .frame(maxWidth: 640)
                 }
-                if !r.failed.isEmpty {
+                if !ok {
                     VStack(alignment: .leading, spacing: 6) {
-                        ForEach(Array(r.failed.enumerated()), id: \.offset) { _, f in
+                        ForEach(Array((r.failed + r.busy).enumerated()), id: \.offset) { _, f in
                             Text("\(f.0.title): \(f.1)").font(.system(size: 12)).foregroundStyle(.secondary)
                         }
                     }
