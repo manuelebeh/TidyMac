@@ -3,6 +3,31 @@
 Every time TidyMac removed, or could have removed, something it should not have. Each entry names the test that would
 catch it again. A lesson that is only written down is not done.
 
+## 2026-12-05: Developer caches still in use were preselected
+
+Found in an internal review, no report. **Affected:** 1.0.0-rc.1 and 1.0.0-rc.2.
+
+### What happened
+
+Yarn's global cache, Cargo's Git checkouts, Hugging Face's chunk cache, every Xcode device support folder and the
+caches of an open VS Code or Xcode were preselected.
+
+### What could be lost
+
+Dependencies that builds and Yarn Plug'n'Play projects read directly, and device support files that take long to copy
+again. All went to the Trash.
+
+### What changed
+
+None of those are preselected. Open VS Code and Xcode keep their caches, checked again at removal. Simulator runtimes
+must be ready and alone under their identifier.
+
+### What catches it now
+
+`Tests/TidyCoreTests/UserCacheSafetyTests.swift`: `testDeveloperCachesThatBuildsReadAreNotPreselected`,
+`testXcodeKeepsTheLatestDeviceSupportAndWaitsForXcode` and
+`testOnlyReadySimulatorRuntimesAloneUnderTheirIdentifierAreOffered`.
+
 ## 2026-12-05: Almost every cache was preselected, even under open apps
 
 Found in an internal review, no report. **Affected:** 1.0.0-rc.1 and 1.0.0-rc.2.
