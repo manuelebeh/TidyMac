@@ -4,7 +4,9 @@ TidyMac removes files and can ask for your administrator password, so a flaw in 
 
 ## Supported versions
 
-Only the latest release gets fixes. TidyMac has no automatic updates: look at [the releases page](https://github.com/manuelebeh/TidyMac/releases) for the newest version.
+Only the latest release gets fixes. Automatic updates are off by default: turn them on in Settings › General, or look at [the releases page](https://github.com/manuelebeh/TidyMac/releases) for the newest version.
+
+An update is installed only if it is TidyMac (same app identifier), signed with an Apple certificate of the same developer as the running copy, and accepted by Gatekeeper. These checks run when it is downloaded, again just before the swap, and once more on the copy that was installed; if one fails, the old copy stays or comes back. Only TidyMac's own download folder is ever installed from or deleted, whatever its preferences say.
 
 ## Reporting a vulnerability
 

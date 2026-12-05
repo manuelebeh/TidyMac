@@ -128,8 +128,11 @@ struct UpdateSettingsView: View {
         defer { installing = false }
         do {
             try await UpdateInstaller.stage(release)
-            UpdateInstaller.apply(relaunch: true)
-            NSApp.terminate(nil)
+            if UpdateInstaller.apply(relaunch: true) {
+                NSApp.terminate(nil)
+            } else {
+                installError = String(localized: "The update could not be installed. Download it from the project page instead.")
+            }
         } catch UpdateInstaller.Failure.folderNotWritable {
             installError = String(localized: "TidyMac cannot replace itself in this folder. Download the update instead.")
         } catch {
