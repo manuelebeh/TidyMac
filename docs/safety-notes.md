@@ -130,6 +130,27 @@ unticked too.
 
 `Tests/TidyCoreTests/UninstallerSiblingTests.swift`: `testChromeLeavesBetaAndCanary` and `testSteamLibraryNeverOffered`.
 
+## 2026-12-05: Browser data could be removed under an open browser
+
+Found in an internal review, no report. **Affected:** 1.0.0-rc.1 and 1.0.0-rc.2.
+
+### What happened
+
+Privacy asked to quit the browser but did not check it, and removed a database without its `-wal`, `-shm` and
+`-journal` files. Chrome's cookies in `Network/Cookies` were not found.
+
+### What could be lost
+
+A browser database left damaged, or with part of the removed data coming back.
+
+### What changed
+
+The browser is asked to quit, and its data is left alone while it runs. A database goes with its journal files.
+
+### What catches it now
+
+`Tests/TidyCoreTests/PrivacyItemsTests.swift`: `testBrowserDataWaitsForItsBrowser` and `testDatabaseGoesWithItsJournals`.
+
 ## 2026-12-05: Privacy offered Firefox bookmarks as browsing history
 
 Found in an internal review, no report. **Affected:** 1.0.0-rc.1 and 1.0.0-rc.2.

@@ -146,7 +146,11 @@ public struct ProtectionEngine: ScanEngine {
         func add(_ rel: String, _ title: String, _ app: String) {
             let u = lib.appendingPathComponent(rel)
             guard Paths.exists(u) else { return }
-            items.append(.file(u, subtitle: app, selected: false).with(title: "\(app) \(title)"))
+            // A SQLite database goes with its journal files: one left behind would be applied to the next database.
+            // All are named, so a file written between the scan and the removal goes too.
+            let files = [u] + ["-wal", "-shm", "-journal"].map { URL(fileURLWithPath: u.path + $0) }
+            let size = files.filter(Paths.exists).reduce(0) { $0 + FileSize.allocated($1) }
+            items.append(.file(u, size: size, subtitle: app, selected: false, action: .trashFiles(files)).with(title: "\(app) \(title)"))
         }
         let chromeProfiles = Paths.children(lib.appendingPathComponent("Application Support/Google/Chrome"))
             .filter { $0.lastPathComponent == "Default" || $0.lastPathComponent.hasPrefix("Profile ") }
@@ -154,6 +158,7 @@ public struct ProtectionEngine: ScanEngine {
             let rel = "Application Support/Google/Chrome/\(p.lastPathComponent)"
             add("\(rel)/History", String(localized: "Browsing & Downloads History"), String(localized: "Chrome"))
             add("\(rel)/Cookies", String(localized: "Cookies"), String(localized: "Chrome"))
+            add("\(rel)/Network/Cookies", String(localized: "Cookies"), String(localized: "Chrome"))
         }
         // Never places.sqlite: it holds the bookmarks along with the history. See `firefoxHistory`.
         for p in firefoxProfiles(lib) {

@@ -120,6 +120,11 @@ public enum Executor {
             if item.category == "mail", item.badge != String(localized: "Modified"), CleanupEngine.mailCopy(url).state == .modified {
                 throw Failure(String(localized: "Changed since the scan"))
             }
+            // An open browser writes its databases back, or loses part of one.
+            if item.category == "privacy", AppTerminator.browserData.contains(where: { url.standardizedFileURL.path.lowercased().contains($0.path) }) {
+                guard let now = running() else { throw Failure(String(localized: "Could not check whether its app is open")) }
+                if let browser = AppTerminator.browsers(using: url, among: now).first { throw Failure(String(localized: "\(browser.name) is open")) }
+            }
             if let reason = CacheSafety.refusal(for: url, category: item.category, home: homeURL, running: running) { throw Failure(reason) }
             if let reason = CacheSafety.openRefusal(for: url, category: item.category, home: homeURL, holders: openFiles) {
                 throw Failure(reason)
