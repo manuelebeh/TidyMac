@@ -400,6 +400,8 @@ final class TidyCoreTests: XCTestCase {
         let home = tmp.appendingPathComponent("home"), sys = tmp.appendingPathComponent("sys")
         _ = try bundle("home/Applications/Super Notes.app", id: "com.acme.SuperNotes", executable: "SuperNotes")
         let app = Uninstaller.installedApps(home: home, system: sys).first { $0.name == "Super Notes" }!
+        _ = try bundle("home/Applications/Super Notes.app/Contents/Library/LoginItems/Helper.app", id: "com.acme.SuperNotes.helper")
+        _ = try write("home/Applications/Super Notes.app/Contents/Library/LaunchServices/com.acme.SuperNotes.helper", 10)
         for f in ["Library/Application Support/Super Notes/db.sqlite", "Library/Caches/com.acme.SuperNotes/c.bin",
                   "Library/Preferences/com.acme.SuperNotes.plist", "Library/Preferences/com.acme.SuperNotes.helper.plist",
                   "Library/Preferences/ByHost/com.acme.SuperNotes.1234-ABCD.plist",
@@ -414,7 +416,7 @@ final class TidyCoreTests: XCTestCase {
         let agent = try write("home/Library/LaunchAgents/com.acme.updater.plist", 0)
         try (["Label": "com.acme.updater", "Program": app.url.path + "/Contents/MacOS/Updater"] as NSDictionary).write(to: agent)
 
-        let found = Uninstaller.leftovers(for: app, home: home, system: sys)
+        let found = Uninstaller.leftovers(for: app, installed: [app], home: home, system: sys)
         // Listings resolve /var to /private/var, so paths are compared from the resolved temporary folder.
         let base = tmp.resolvingSymlinksInPath().path + "/"
         let rel = { (u: URL) in u.resolvingSymlinksInPath().path.replacingOccurrences(of: base, with: "") }

@@ -3,6 +3,31 @@
 Every time TidyMac removed, or could have removed, something it should not have. Each entry names the test that would
 catch it again. A lesson that is only written down is not done.
 
+## 2026-12-05: Uninstalling an app took other apps' data
+
+Found in an internal review, no report. **Affected:** 1.0.0-rc.1 and 1.0.0-rc.2.
+
+### What happened
+
+The Uninstaller took every `<id>.*` item and every vendor folder starting with the app's name, so Google Chrome
+claimed the data of Chrome Beta and Canary. A name alone was enough in Application Support, so the Steam app claimed
+`Application Support/Steam`, which holds the game library. Everything found was preselected.
+
+### What could be lost
+
+Profiles and settings of another release channel or product of the same vendor, and every installed Steam game. The
+files went to the Trash.
+
+### What changed
+
+Preferences match by exact ID. Release channels, other installed apps, folders holding another app and the Steam
+folder are never offered. Only exact-ID matches are preselected; apps that keep games, virtual machines or browser
+profiles have their data unticked.
+
+### What catches it now
+
+`Tests/TidyCoreTests/UninstallerSiblingTests.swift`: `testChromeLeavesBetaAndCanary` and `testSteamLibraryNeverOffered`.
+
 ## 2026-12-05: Privacy offered the Finder sidebar favorites as recent items
 
 Found in an internal review, no report. **Affected:** 1.0.0-rc.1 and 1.0.0-rc.2.
@@ -20,7 +45,7 @@ The Finder sidebar, favorite volumes and tags, for anyone who selected the whole
 ### What changed
 
 Only the recent applications, documents, servers and hosts lists are offered, plus one row for the apps' recent
-documents. Links are skipped.\nThe list service is restarted after a removal, as it would otherwise write the list back.
+documents. Links are skipped. The list service is restarted after a removal, as it would otherwise write the list back.
 
 ### What catches it now
 
