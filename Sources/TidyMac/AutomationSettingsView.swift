@@ -143,7 +143,7 @@ struct RuleEditor: View {
                         Picker("Limit", selection: limit) { ForEach(freeSpaceOptions, id: \.self) { Text(FileSize.format($0)).tag($0) } }
                     case .trash:
                         Picker("Limit", selection: limit) { ForEach(trashOptions, id: \.self) { Text(FileSize.format($0)).tag($0) } }
-                        if SystemMonitor.trash() == nil {
+                        if !TrashSize.shared.isReadable {
                             Text("Allow Full Disk Access so TidyMac can measure the Trash.").font(.caption).foregroundStyle(.secondary)
                         }
                     case .driveFull, .driveConnected:

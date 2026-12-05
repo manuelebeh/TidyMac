@@ -17,7 +17,10 @@ struct OverviewScreen: View {
     @State private var cpu = SystemMonitor.cpu()
     @State private var battery = SystemMonitor.battery()
     @State private var freeingMemory = false
-    @State private var trash = SystemMonitor.trash()
+    @State private var trash = TrashSize.shared.latest
+    /// Until the first reading, a nil `trash` does not mean Full Disk Access is missing.
+    @State private var trashWasRead = TrashSize.shared.latest != nil
+    @State private var readingTrash = false
     @State private var purgeable = SpaceLens.purgeableSpace()
     @State private var consumers: [SystemMonitor.Consumer] = []
     @State private var health: MacHealth?
@@ -58,7 +61,7 @@ struct OverviewScreen: View {
         .onAppear { storage = SystemMonitor.storage() }
         .onReceive(refresh) { _ in
             memory = SystemMonitor.memory(); cpu = SystemMonitor.cpu(); battery = SystemMonitor.battery()
-            trash = SystemMonitor.trash()
+            Task { await readTrash() }
             Task { consumers = await Task.detached { SystemMonitor.consumers() }.value }
         }
         .task {
@@ -69,7 +72,17 @@ struct OverviewScreen: View {
             await loadHealth()
         }
         .task { consumers = await Task.detached { SystemMonitor.consumers() }.value }
+        .task { await readTrash() }
         .task { for await measured in StorageBreakdown.measure() { parts = measured } }
+    }
+
+    /// Off the main thread: the first reading of a large Trash takes a while.
+    private func readTrash() async {
+        guard !readingTrash else { return }
+        readingTrash = true
+        trash = await Task.detached { TrashSize.shared.read() }.value
+        trashWasRead = true
+        readingTrash = false
     }
 
     private func loadHealth() async {
@@ -140,7 +153,8 @@ struct OverviewScreen: View {
                         detail: String(localized: "Flushes inactive memory so apps get room to work."),
                         button: String(localized: "Free Up"), busy: freeingMemory) { freeUpMemory() },
             QuickAction(id: "trash", symbol: "trash.fill", tint: Module.cleanup.tint, title: String(localized: "Trash"),
-                        detail: trash.map { formatSize($0.size) } ?? String(localized: "Size needs Full Disk Access"),
+                        detail: trash.map { formatSize($0.size) }
+                            ?? (trashWasRead ? String(localized: "Size needs Full Disk Access") : String(localized: "Measuring…")),
                         button: String(localized: "Review"), busy: false) { app.openTool("trashBin") },
             // Local Time Machine snapshots are what macOS mostly counts as purgeable.
             QuickAction(id: "purgeable", symbol: "externaldrive.fill", tint: Module.performance.tint, title: String(localized: "Purgeable Space"),
