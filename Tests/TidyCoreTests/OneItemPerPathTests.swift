@@ -65,6 +65,23 @@ extension TidyCoreTests {
         }
     }
 
+    /// The copy Duplicates keeps or removes need not be named like an image.
+    func testAnImageIdenticalToAnotherKindOfFileIsLeftToDuplicates() throws {
+        let image = try writeImage("a/photo.png")
+        let larger = tmp.appendingPathComponent("b/larger.png")
+        let fm = FileManager.default
+        try fm.createDirectory(at: larger.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try fm.copyItem(at: image, to: larger)
+        let handle = try FileHandle(forWritingTo: larger)
+        try handle.seekToEnd()
+        try handle.write(contentsOf: Data(count: 100_000))
+        try handle.close()
+        XCTAssertEqual(ClutterEngine.similarImages(ClutterEngine.index(tmp)).items.count, 1)
+
+        try fm.copyItem(at: image, to: tmp.appendingPathComponent("a/photo.bak"))
+        XCTAssertTrue(ClutterEngine.similarImages(ClutterEngine.index(tmp)).items.isEmpty)
+    }
+
     /// Read-only, on this Mac: the categories that list the same folders.
     func testCleanupNeverListsAPathTwice() async {
         var s = ScanSettings()

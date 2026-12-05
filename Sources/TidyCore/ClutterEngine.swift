@@ -255,9 +255,12 @@ public struct ClutterEngine: ScanEngine {
     /// offered here too, the two lists could take both. Pass `duplicates` when already found.
     public static func similarImages(_ files: [FileInfo], duplicates: ResultGroup? = nil,
                                      threshold: Float = 0.35, limit: Int = 1500) -> ResultGroup {
-        let identical = duplicateSetPaths(duplicates ?? Self.duplicates(files))
         let exts: Set<String> = ["jpg", "jpeg", "png", "heic", "tiff", "webp"]
-        let images = files.filter { exts.contains($0.url.pathExtension.lowercased()) && $0.size > 20_000 && !identical.contains($0.url.path) }
+        let candidates = files.filter { exts.contains($0.url.pathExtension.lowercased()) && $0.size > 20_000 }
+        // An identical file has the same size, whatever its extension: no other file needs to be read.
+        let sizes = Set(candidates.map(\.size))
+        let identical = duplicateSetPaths(duplicates ?? Self.duplicates(files.filter { sizes.contains($0.size) }))
+        let images = candidates.filter { !identical.contains($0.url.path) }
             .sorted { $0.modified > $1.modified }.prefix(limit)
         var prints: [(FileInfo, VNFeaturePrintObservation)] = []
         for f in images {
