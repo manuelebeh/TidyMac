@@ -158,4 +158,62 @@ extension TidyCoreTests {
         """#
         XCTAssertEqual(CleanupEngine.simulatorRuntimeItems(json: Data(json.utf8)).map(\.id), ["sim-runtime:857A3F94-58AF-4EBD-AA4C-418526F656D5"])
     }
+
+    func testBuildFoldersInUseAreNotPreselected() throws {
+        for name in ["idle", "worked", "served", "committed", "unread"] {
+            _ = try write("\(name)/package.json", 10)
+            _ = try write("\(name)/node_modules/a.bin", 20_000)
+        }
+        for name in ["committed", "unread"] { _ = try write("\(name)/.git/HEAD", 1) }
+        // The home folder is never a project, whatever stray file it holds.
+        _ = try write("package.json", 10)
+        _ = try write("node_modules/a.bin", 20_000)
+        let usage = ClutterEngine.ArtifactUsage(
+            workingFolders: [tmp.appendingPathComponent("worked/src").path],
+            servicePaths: [tmp.appendingPathComponent("served/node_modules/bin/run").path],
+            tracked: { $0.path.contains("committed") ? true : nil })
+        func badges(_ usage: ClutterEngine.ArtifactUsage) -> [String: String] {
+            let items = ClutterEngine.projectArtifacts(root: tmp, home: tmp, minSize: 1, staleDays: 0,
+                                                       now: Date(timeIntervalSinceNow: 60), usage: usage).items
+            XCTAssertEqual(items.filter(\.selectedByDefault).count, items.filter { $0.badge == "Stale" }.count)
+            return Dictionary(uniqueKeysWithValues: items.map { ($0.title, $0.badge ?? "") })
+        }
+        XCTAssertEqual(badges(usage), ["idle: node_modules": "Stale", "worked: node_modules": "In Use",
+                                       "served: node_modules": "Used by a Service", "committed: node_modules": "Tracked by Git",
+                                       "unread: node_modules": "Not Checked"])
+        var blind = usage
+        blind.workingFolders = nil
+        XCTAssertEqual(badges(blind)["idle: node_modules"], "Not Checked")
+    }
+
+    func testBuildFoldersAreCheckedAgainBeforeRemoval() async throws {
+        _ = try write("app/node_modules/a.bin", 10)
+        let dir = tmp.appendingPathComponent("app/node_modules")
+        let idle = ClutterEngine.ArtifactUsage(workingFolders: [], servicePaths: [], tracked: { _ in false })
+        var busy = idle
+        busy.workingFolders = [tmp.appendingPathComponent("app").path]
+        var blind = idle
+        blind.workingFolders = nil
+        XCTAssertNil(idle.refusal(for: dir, shown: "Stale"))
+        XCTAssertNotNil(busy.refusal(for: dir, shown: nil))
+        XCTAssertNotNil(busy.refusal(for: dir, shown: "In Use"))
+        XCTAssertNotNil(blind.refusal(for: dir, shown: "Stale"))
+        // The user picked it knowing it could not be checked.
+        XCTAssertNil(blind.refusal(for: dir, shown: "Not Checked"))
+        _ = try write("app/.git/HEAD", 1)
+        var committed = idle
+        committed.tracked = { _ in true }
+        XCTAssertNotNil(committed.refusal(for: dir, shown: "Stale"))
+        XCTAssertNil(committed.refusal(for: dir, shown: "Tracked by Git"))
+
+        var item = ResultItem.file(dir)
+        item.category = "project-artifacts"
+        let report = await Executor.run([item], home: tmp, processes: { [] }, artifactUsage: { busy })
+        XCTAssertEqual(report.failed.map(\.1), ["Now in use or changed since the scan: In Use"])
+        XCTAssertTrue(Paths.exists(dir))
+    }
+
+    func testRunningProcessesReportTheFoldersTheyWorkIn() {
+        XCTAssertNotNil(RunningProcesses.workingFolders())
+    }
 }

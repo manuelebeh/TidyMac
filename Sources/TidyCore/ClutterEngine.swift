@@ -91,6 +91,67 @@ public struct ClutterEngine: ScanEngine {
 
     /// Dependencies and build output under `root`. Only those of a project untouched for `staleDays` are preselected.
     public static func projectArtifacts(root: URL, minSize: Int64 = 10_000_000, staleDays: Double = 90, now: Date = Date()) -> ResultGroup {
+        projectArtifacts(root: root, home: Paths.home, minSize: minSize, staleDays: staleDays, now: now, usage: .current())
+    }
+
+    /// What may be using a build folder, whatever its age. nil means it could not be read.
+    struct ArtifactUsage {
+        var workingFolders: [String]?
+        /// Paths named by launch agents and daemons.
+        var servicePaths: [String]
+        /// Whether Git tracks files in a folder of a repository.
+        var tracked: (URL) -> Bool?
+
+        static func current() -> ArtifactUsage {
+            let services = LaunchItems.all().flatMap { item -> [String] in
+                let folder = NSDictionary(contentsOf: item.plist)?["WorkingDirectory"] as? String
+                return ([item.executable, folder] + item.arguments).compactMap { $0 }.filter { $0.hasPrefix("/") }
+            }
+            // Without developer tools, running `git` opens the installer dialog.
+            let hasGit = Shell.run("/usr/bin/xcode-select", ["-p"]).status == 0
+            return ArtifactUsage(workingFolders: RunningProcesses.workingFolders(), servicePaths: services) { dir in
+                guard hasGit else { return nil }
+                let r = Shell.run("/usr/bin/git", ["-C", dir.deletingLastPathComponent().path, "ls-files", "--", dir.lastPathComponent], timeout: 20)
+                return r.status == 0 ? !r.output.isEmpty : nil
+            }
+        }
+
+        /// Why a build folder must not be removed now, or nil. A process or a service using it always counts; what Git
+        /// tracks or what could not be checked only when the scan did not already say so with `shown`.
+        func refusal(for dir: URL, shown: String?) -> String? {
+            guard let now = badge(for: dir) else { return nil }
+            let live = now == String(localized: "In Use") || now == String(localized: "Used by a Service")
+            let warned = shown != nil && shown != String(localized: "Stale")
+            if !live, warned { return nil }
+            if workingFolders == nil { return String(localized: "Could not check whether something is using it") }
+            return String(localized: "Now in use or changed since the scan: \(now)")
+        }
+
+        /// Why a build folder must not be preselected, or nil when nothing is seen using it.
+        func badge(for dir: URL) -> String? {
+            func inside(_ path: String, _ folder: String) -> Bool {
+                let p = RemovalGuard.resolved(path), f = RemovalGuard.resolved(folder)
+                return p == f || p.hasPrefix(f + "/")
+            }
+            let project = dir.deletingLastPathComponent()
+            if workingFolders?.contains(where: { inside($0, project.path) }) == true { return String(localized: "In Use") }
+            if servicePaths.contains(where: { inside($0, dir.path) }) { return String(localized: "Used by a Service") }
+            var folder = project
+            while folder.path != "/", !FileManager.default.fileExists(atPath: folder.appendingPathComponent(".git").path) {
+                folder.deleteLastPathComponent()
+            }
+            if folder.path != "/" {
+                switch tracked(dir) {
+                case true: return String(localized: "Tracked by Git")
+                case nil: return String(localized: "Not Checked")
+                default: break
+                }
+            }
+            return workingFolders == nil ? String(localized: "Not Checked") : nil
+        }
+    }
+
+    static func projectArtifacts(root: URL, home: URL, minSize: Int64, staleDays: Double, now: Date, usage: ArtifactUsage) -> ResultGroup {
         let keys: [URLResourceKey] = [.isDirectoryKey, .isSymbolicLinkKey]
         let fm = FileManager.default
         guard let e = fm.enumerator(at: root, includingPropertiesForKeys: keys, options: [.skipsPackageDescendants],
@@ -101,7 +162,9 @@ public struct ClutterEngine: ScanEngine {
         for case let u as URL in e {
             let v = try? u.resourceValues(forKeys: Set(keys))
             guard v?.isDirectory == true, v?.isSymbolicLink != true else { continue }
-            if let evidence = artifactEvidence(u, fm: fm) {
+            // A stray build file in the home folder does not make it a project: ~/.gradle holds JDKs and signing keys.
+            let inHome = RemovalGuard.resolved(u.deletingLastPathComponent().path) == RemovalGuard.resolved(home.path)
+            if !inHome, let evidence = artifactEvidence(u, fm: fm) {
                 found.append((u, evidence))
                 e.skipDescendants()
             } else if e.level >= 10 || u.path == Paths.library.path || u.lastPathComponent.hasPrefix(".") {
@@ -118,9 +181,10 @@ public struct ClutterEngine: ScanEngine {
                 (try? $0.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate
             }.max() ?? .distantPast
             let stale = changed < staleBefore
+            let used = usage.badge(for: dir)
             return ResultItem.file(dir, size: sizes[i],
                                    subtitle: String(localized: "\(Paths.abbreviate(project)) · changed \(RelativeDateTimeFormatter().localizedString(for: changed, relativeTo: now))"),
-                                   selected: stale, badge: stale ? String(localized: "Stale") : nil)
+                                   selected: stale && used == nil, badge: used ?? (stale ? String(localized: "Stale") : nil))
                 .with(title: "\(project.lastPathComponent): \(dir.lastPathComponent)")
         }
         return projectArtifactsGroup(items)
@@ -128,7 +192,7 @@ public struct ClutterEngine: ScanEngine {
 
     private static func projectArtifactsGroup(_ items: [ResultItem]) -> ResultGroup {
         ResultGroup(id: "project-artifacts", title: String(localized: "Project Build Folders"),
-                    description: String(localized: "Dependencies and build output a project can recreate, such as node_modules, target and .venv. Those of projects untouched for three months are preselected. Getting them back takes a reinstall or a rebuild."),
+                    description: String(localized: "Dependencies and build output a project can recreate, such as node_modules, target and .venv. Those of projects untouched for three months are preselected, unless something is seen using them. Getting them back takes a reinstall or a rebuild."),
                     symbol: "cube.box", items: items.sorted { ($0.size ?? 0) > ($1.size ?? 0) }, verb: String(localized: "to review"))
     }
 
