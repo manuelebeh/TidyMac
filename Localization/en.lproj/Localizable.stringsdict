@@ -34,22 +34,6 @@
 			<string>%lld items could not be removed.</string>
 		</dict>
 	</dict>
-	<key>%@ freed · %lld items</key>
-	<dict>
-		<key>NSStringLocalizedFormatKey</key>
-		<string>%1$@ freed · %2$#@n@</string>
-		<key>n</key>
-		<dict>
-			<key>NSStringFormatSpecTypeKey</key>
-			<string>NSStringPluralRuleType</string>
-			<key>NSStringFormatValueTypeKey</key>
-			<string>lld</string>
-			<key>one</key>
-			<string>%lld item</string>
-			<key>other</key>
-			<string>%lld items</string>
-		</dict>
-	</dict>
 	<key>%lld Recommendations</key>
 	<dict>
 		<key>NSStringLocalizedFormatKey</key>

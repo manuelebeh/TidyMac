@@ -252,7 +252,8 @@ struct UninstallerSheet: View {
                 message = String(localized: "\(a.name) is still installed, so its files were not touched. \(reason)")
                 return
             }
-            message = r.failed.isEmpty ? String(localized: "\(a.name) removed, \(formatSize(r.freed)) freed") : String(localized: "\(r.failed.count) items could not be removed")
+            let done = r.summary.isEmpty ? String(localized: "\(a.name) removed") : String(localized: "\(a.name) removed: \(r.summary)")
+            message = r.failed.isEmpty ? done : String(localized: "\(r.failed.count) items could not be removed")
             apps.removeAll { $0.id == a.id }; select(nil)
             // TidyMac removed itself: nothing is left to keep running.
             if a.url.standardizedFileURL == Bundle.main.bundleURL.standardizedFileURL {

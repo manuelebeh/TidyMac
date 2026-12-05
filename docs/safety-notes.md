@@ -3,6 +3,32 @@
 Every time TidyMac removed, or could have removed, something it should not have. Each entry names the test that would
 catch it again. A lesson that is only written down is not done.
 
+## 2026-12-05: What went to the Trash was counted as freed space
+
+Found in an internal review, no report. **Affected:** 1.0.0-rc.1 and 1.0.0-rc.2.
+
+### What happened
+
+After a cleanup, an uninstall or an automation, TidyMac added up the sizes of everything it had processed and called
+it "freed", in History too. Most of it had only moved to the Trash, where it takes as much space as before.
+
+### What could be lost
+
+Nothing directly. But someone short of space could believe it was back, and trust a figure that was never read from
+the disk.
+
+### What changed
+
+Three figures are kept apart: moved to the Trash, deleted for good, and the disk space measured after a deletion,
+which is read from the volume's empty space (not counting purgeable space) and left out when it does not clear the
+noise of other writing. Entries saved earlier are shown as not detailed.
+
+### What catches it now
+
+`Tests/TidyCoreTests/FreedSpaceTests.swift`: `testWhatGoesToTheTrashIsNotCountedAsDeleted`,
+`testMovingToTheTrashClaimsNoSpace`, `testNothingIsClaimedForADeletionTooSmallToShow` and
+`testNoCodeCallsASumOfSizesFreed`.
+
 ## 2026-12-05: Mail Attachments promised to keep edited files
 
 Found in an internal review, no report. **Affected:** 1.0.0-rc.1 and 1.0.0-rc.2.

@@ -50,6 +50,16 @@ public enum ItemAction: Hashable, Sendable {
     case open(URL)
 }
 
+/// Where an item's bytes go when it is processed. Only a deletion can give disk space back at once.
+public enum Removal: Sendable {
+    /// Moved to a Trash: the space stays taken until that Trash is emptied.
+    case trash
+    /// Gone for good.
+    case delete
+    /// Nothing of a known size leaves the disk.
+    case none
+}
+
 public struct ResultItem: Identifiable, Hashable, Sendable {
     public let id: String
     public let title: String
@@ -61,6 +71,18 @@ public struct ResultItem: Identifiable, Hashable, Sendable {
     public let badge: String?
     /// The result group the item was found in (set by `ResultGroup`); History counts by it.
     public var category: String?
+
+    public var removal: Removal {
+        switch action {
+        case .trash, .trashFiles, .trashDuplicate: .trash
+        case .delete, .adminDelete, .deleteSnapshot: .delete
+        // A root plist is copied aside before it goes, so its bytes stay.
+        case .removeLaunchItem(_, let admin): admin ? .none : .trash
+        // A command with a size removes what it was measured on: a simulator runtime, a model.
+        case .run: (size ?? 0) > 0 ? .delete : .none
+        case .removeLoginItem, .open: .none
+        }
+    }
 
     public init(id: String? = nil, title: String, subtitle: String? = nil, size: Int64? = nil, url: URL? = nil,
                 action: ItemAction, selectedByDefault: Bool = true, badge: String? = nil) {
@@ -101,8 +123,29 @@ public struct ActionReport: Sendable {
     public var failed: [(ResultItem, String)] = []
     /// Failed items that macOS blocked and Full Disk Access might let through. They are also in `failed`.
     public var needsAccess: [ResultItem] = []
-    public var freed: Int64 { succeeded.reduce(0) { $0 + ($1.size ?? 0) } }
+    /// Disk space the volumes were measured to have gained. Nil when nothing was deleted for good, or when other
+    /// writing on the disk hides the difference. It is never a sum of file sizes.
+    public var reclaimed: Int64?
     public init() {}
+
+    /// Bytes now waiting in a Trash.
+    public var trashed: Int64 { bytes(.trash) }
+    /// Bytes deleted for good.
+    public var deleted: Int64 { bytes(.delete) }
+    /// Bytes no longer where the scan found them.
+    public var removed: Int64 { trashed + deleted }
+
+    private func bytes(_ removal: Removal) -> Int64 {
+        succeeded.reduce(0) { $0 + ($1.removal == removal ? $1.size ?? 0 : 0) }
+    }
+
+    /// "2 GB moved to the Trash · 300 MB deleted", or nothing when no size is known.
+    public var summary: String {
+        var parts: [String] = []
+        if trashed > 0 { parts.append(String(localized: "\(FileSize.format(trashed)) moved to the Trash")) }
+        if deleted > 0 { parts.append(String(localized: "\(FileSize.format(deleted)) deleted")) }
+        return parts.joined(separator: " · ")
+    }
 
     /// This report once its blocked items were tried again.
     public func merging(retry: ActionReport) -> ActionReport {
@@ -111,6 +154,7 @@ public struct ActionReport: Sendable {
         merged.succeeded += retry.succeeded
         merged.failed = failed.filter { !retried.contains($0.0.id) } + retry.failed
         merged.needsAccess = []
+        merged.reclaimed = reclaimed.map { $0 + (retry.reclaimed ?? 0) } ?? retry.reclaimed
         return merged
     }
 }

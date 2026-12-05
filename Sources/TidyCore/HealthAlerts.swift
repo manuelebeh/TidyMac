@@ -74,7 +74,7 @@ public enum HealthAlerts {
         public var chromeMemory: Int64?
         /// Apps in the Trash; nil without Full Disk Access, which leaves the known list as it was.
         public var trashedApps: [String]?
-        /// The last run that freed space, for the Full Scan reminder.
+        /// The last run that removed something, for the Full Scan reminder.
         public var lastCleanup: Date?
         public init(storage: SystemMonitor.Storage, memory: SystemMonitor.Memory, trashSize: Int64? = nil, batteryHealth: Int? = nil,
                     threats: [(key: String, name: String)]? = nil, topConsumer: (name: String, bytes: Int64)? = nil,

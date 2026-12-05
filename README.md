@@ -11,7 +11,7 @@ TidyMac is an independent project. It is not affiliated with or endorsed by any 
 TidyMac follows your Mac's light or dark appearance, or the one you pick in Settings.
 
 <picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/overview-dark.png"><img src="docs/screenshots/overview-light.png" alt="The Overview screen with disk usage, live memory, processor, battery and uptime readings, and quick actions" width="49%"></picture>
-<picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/history-dark.png"><img src="docs/screenshots/history-light.png" alt="The History screen: space cleaned, time saved, background item checks and the latest runs" width="49%"></picture>
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/history-dark.png"><img src="docs/screenshots/history-light.png" alt="The History screen: what was removed, time saved, background item checks and the latest runs" width="49%"></picture>
 <picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/toolkit-dark.png"><img src="docs/screenshots/toolkit-light.png" alt="The Toolkit: a grid of single-purpose tools" width="49%"></picture>
 <picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/settings-dark.png"><img src="docs/screenshots/settings-light.png" alt="The Settings page with appearance, menu bar and startup options" width="49%"></picture>
 
@@ -27,7 +27,7 @@ TidyMac follows your Mac's light or dark appearance, or the one you pick in Sett
 - **Storage Map**: a bubble map of what takes up space on your disk. Selections carry across folders and are reviewed together before they go to the Trash; essential folders are locked, system folders come with a warning, purgeable space is shown, and every removal lands in a log.
 - **Each area's page** says what its last scan found and lists its tools, to scan everything or just one part (System Junk, Login Items...).
 - **Toolkit**: every tool in one place, grouped by area, with search, favorites and last-scan dates. A tool opens in the area it belongs to.
-- **History**: space cleaned, time saved, past background item checks and the latest runs.
+- **History**: what you removed, with what went to the Trash, what was deleted and the disk space measured as freed kept apart, time saved, past background item checks and the latest runs.
 - **Screen Cleaning Mode**: locks the keyboard and trackpad and blanks the screen so you can wipe it.
 - **Menu bar**: Mac Health at a glance, live storage, memory, battery, CPU and network with charts, Wi-Fi security, a speed test, top consumers, external drives with eject, connected Bluetooth devices, drive health, and recommendations you can act on or ignore for a while. The icon gets a dot when something needs attention.
 - **Background alerts**: notifications for low disk space, a full Trash, heavy memory use, critical battery health, new suspicious background items, overfilled external drives, low device batteries, hung apps (with Force Quit All), Chrome using too much memory, apps moved to the Trash, and a Full Scan reminder every 3, 7, 14 or 30 days. Thresholds are configurable in Settings › Notifications.

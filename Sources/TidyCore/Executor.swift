@@ -3,17 +3,21 @@ import Foundation
 public enum Executor {
     /// Runs the actions of `items`. Every action that needs root is collected into a single
     /// shell script and run through one administrator prompt, so the user authenticates once.
-    public static func run(_ items: [ResultItem], fm: FileManager = .default) async -> ActionReport {
-        await run(items, fm: fm, home: Paths.home, processes: RunningProcesses.current)
+    /// With `measure`, a deletion is followed by a few seconds spent reading what the disk gained.
+    public static func run(_ items: [ResultItem], fm: FileManager = .default, measure: Bool = true) async -> ActionReport {
+        await run(items, fm: fm, home: Paths.home, processes: RunningProcesses.current, space: measure ? .live : nil)
     }
 
     static func run(_ items: [ResultItem], fm: FileManager = .default, home homeURL: URL,
                     processes: () -> [AppTerminator.App]?,
                     artifactUsage: () -> ClutterEngine.ArtifactUsage = ClutterEngine.ArtifactUsage.current,
                     launch: LaunchJobs = LaunchJobs(),
-                    admin: (String) -> Shell.Result = Shell.runAsAdministrator) async -> ActionReport {
-        let report = perform(items, fm: fm, home: homeURL, processes: processes, artifactUsage: artifactUsage,
+                    admin: (String) -> Shell.Result = Shell.runAsAdministrator,
+                    space: VolumeSpace? = .live) async -> ActionReport {
+        let before = space?.before(items, home: homeURL) ?? []
+        var report = perform(items, fm: fm, home: homeURL, processes: processes, artifactUsage: artifactUsage,
                              launch: launch, admin: admin)
+        report.reclaimed = await space?.reclaimed(since: before, removed: report.succeeded)
         History.record(report)
         return report
     }
@@ -27,7 +31,8 @@ public enum Executor {
     static func run(_ children: [ResultItem], after parent: ResultItem, fm: FileManager = .default, home homeURL: URL,
                     processes: () -> [AppTerminator.App]?,
                     launch: LaunchJobs = LaunchJobs(),
-                    admin: (String) -> Shell.Result = Shell.runAsAdministrator) async -> ParentFirstReport {
+                    admin: (String) -> Shell.Result = Shell.runAsAdministrator,
+                    space: VolumeSpace? = .live) async -> ParentFirstReport {
         // When the parent needs root, what else needs it goes in the same script, so the password is asked once.
         var rootChildren: [ResultItem] = [], later = children
         var gate: URL?
@@ -36,6 +41,7 @@ public enum Executor {
             rootChildren = children.filter { needsRoot($0.action) }
             later = children.filter { !needsRoot($0.action) }
         }
+        let before = space?.before([parent] + children, home: homeURL) ?? []
         var report = perform([parent] + rootChildren, fm: fm, home: homeURL, processes: processes, gate: gate, launch: launch, admin: admin)
         let removed = report.succeeded.contains { $0.id == parent.id } && parent.url.map(isGone) == true
         if removed {
@@ -44,6 +50,7 @@ public enum Executor {
             report.failed += rest.failed
             report.needsAccess += rest.needsAccess
         }
+        report.reclaimed = await space?.reclaimed(since: before, removed: report.succeeded)
         History.record(report)
         return ParentFirstReport(report: report, parentRemoved: removed)
     }

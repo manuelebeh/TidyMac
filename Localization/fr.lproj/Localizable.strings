@@ -2,8 +2,9 @@
    Packaging/check-translations.swift checks this file against the code.
    Counted texts ("%lld items") are in Localizable.stringsdict. */
 
+" %@ deleted from the drive’s Trash." = " %@ supprimés de la Corbeille du disque.";
 " %@ is using %@." = " %1$@ utilise %2$@.";
-" %@ of junk cleaned." = " %@ de fichiers inutiles nettoyés.";
+" %@ of disk space freed." = " %@ d’espace disque libéré.";
 " Last run %@." = " Dernière exécution %@.";
 " · broken" = " · endommagé";
 "%@ are not responding. Force quit or wait until they respond." = "%@ ne répondent pas. Forcez-les à quitter ou attendez qu’elles répondent.";
@@ -11,6 +12,7 @@
 "%@ available of %@" = "%1$@ disponibles sur %2$@";
 "%@ available of %@. Click to show the drive in Finder." = "%1$@ disponibles sur %2$@. Cliquez pour afficher le disque dans le Finder.";
 "%@ could not be ejected." = "Impossible d’éjecter %@.";
+"%@ deleted" = "%@ supprimés définitivement";
 "%@ has %@ available. Open Storage Map to see what takes up space on it." = "Il reste %2$@ sur %1$@. Ouvrez la Carte du stockage pour voir ce qui prend de la place.";
 "%@ is in the Trash, but the files it created may still be on your Mac. Scan Applications to remove its leftovers." = "%@ est dans la Corbeille, mais les fichiers créés par cette app sont peut-être encore sur votre Mac. Analysez Applications pour supprimer ses résidus.";
 "%@ is not an application TidyMac can uninstall." = "%@ n’est pas une application que TidyMac peut désinstaller.";
@@ -19,10 +21,13 @@
 "%@ is open" = "%@ est ouverte";
 "%@ is still installed, so its files were not touched. %@" = "%1$@ est toujours installée, ses fichiers n’ont donc pas été touchés. %2$@";
 "%@ is ready to be updated. Get the latest features and security fixes." = "%@ peut être mise à jour. Profitez des dernières fonctionnalités et corrections de sécurité.";
+"%@ moved to the Trash" = "%@ placés dans la Corbeille";
 "%@ of %@ used" = "%1$@ utilisés sur %2$@";
-"%@ of junk cleaned." = "%@ de fichiers inutiles nettoyés.";
+"%@ of disk space freed" = "%@ d’espace disque libéré";
 "%@ of junk is ready to clean." = "%@ de fichiers inutiles à nettoyer.";
-"%@ removed, %@ freed" = "%1$@ supprimée, %2$@ libérés";
+"%@ removed" = "%@ supprimée";
+"%@ removed before the two were counted apart" = "%@ retirés avant que les deux soient comptés à part";
+"%@ removed: %@" = "%1$@ supprimée : %2$@";
 "%@ until full" = "%@ avant la charge complète";
 "%@ · %@ free" = "%1$@ · %2$@ libres";
 "%@ · changed %@" = "%1$@ · modifié %2$@";
@@ -160,7 +165,7 @@
 "Clean Purgeable Space" = "Nettoyer l’espace purgeable";
 "Clean automatically" = "Nettoyer automatiquement";
 "Clean up junk automatically on ejection" = "Nettoyer automatiquement les fichiers inutiles à l’éjection";
-"Clean up storage and watch your free gigabytes add up." = "Nettoyez votre stockage et regardez les gigaoctets libérés s’accumuler.";
+"Clean up storage and see what you removed add up." = "Nettoyez votre stockage et voyez ce que vous avez retiré s’additionner.";
 "Remove caches, logs and other junk to reclaim free space." = "Supprimez les caches, les journaux et autres fichiers inutiles pour libérer de l’espace.";
 "Clean" = "Nettoyer";
 "Cleans automatically" = "Nettoie automatiquement";
@@ -244,7 +249,6 @@
 "Essential care for your Mac's software and hardware. Most tasks ask for your administrator password once." = "Entretien essentiel des logiciels et du matériel de votre Mac. La plupart des tâches demandent une fois votre mot de passe d’administrateur.";
 "Every 2 Weeks" = "Toutes les 2 semaines";
 "Every swipe counts ✨ When you're done, let us help you find and remove duplicate files too." = "Chaque geste compte ✨ Une fois terminé, laissez-nous vous aider à trouver et supprimer aussi les fichiers en double.";
-"Everything you remove on this Mac with TidyMac adds up here. From junk files and clutter to uninstalled apps - the total local storage cleanup is shown in MB or GB." = "Tout ce que vous supprimez sur ce Mac avec TidyMac s’additionne ici. Des fichiers inutiles aux apps désinstallées, le total du stockage local nettoyé est affiché en Mo ou en Go.";
 "Excellent" = "Excellent";
 "Exit %d" = "Code de sortie %d";
 "External Drives" = "Disques externes";
@@ -359,6 +363,10 @@
 "Leftovers Removed" = "Résidus supprimés";
 "Limit" = "Limite";
 "Load" = "Charge";
+"Removed with TidyMac" = "Retiré avec TidyMac";
+"That space comes back when you empty the Trash." = "Cet espace revient quand vous videz la Corbeille.";
+"The size of everything you remove with TidyMac, from junk files to uninstalled apps. What went to the Trash takes up space until you empty it. Freed space is what the disk was measured to gain after a deletion, so it can be lower." = "La taille de tout ce que vous retirez avec TidyMac, des fichiers inutiles aux apps désinstallées. Ce qui est dans la Corbeille occupe de la place jusqu’à ce que vous la vidiez. L’espace libéré est ce que le disque a gagné, mesuré après une suppression : il peut être plus petit.";
+"TidyMac cleans right away, then tells you what it removed." = "TidyMac nettoie immédiatement, puis indique ce qui a été retiré.";
 "macOS removes these on its own after a day or when space runs low. Removing one is permanent. The newest and those kept for a backup disk stay." = "macOS les supprime de lui-même au bout d’un jour ou quand l’espace manque. La suppression est définitive. Le plus récent et ceux gardés pour un disque de sauvegarde restent.";
 "May hold games, virtual machines or browser profiles." = "Peut contenir des jeux, des machines virtuelles ou des profils de navigateur.";
 "Modified" = "Modifiée";
@@ -374,7 +382,6 @@
 "Purgeable Space" = "Espace purgeable";
 "Load: %lld%%" = "Charge : %lld %%";
 "Local Models" = "Modèles locaux";
-"Local Storage Cleaned" = "Stockage local nettoyé";
 "Local Time Machine snapshot" = "Instantané Time Machine local";
 "Local backups of your iPhone and iPad." = "Sauvegardes locales de votre iPhone et de votre iPad.";
 "Locate and remove app leftovers even if the main app is already gone." = "Trouvez et supprimez les résidus d’apps, même si l’app principale n’est plus là.";
@@ -681,7 +688,6 @@
 "This includes items from all selected folders." = "Cela inclut les éléments de tous les dossiers sélectionnés.";
 "This is an essential system item and it cannot be deleted." = "Cet élément essentiel du système ne peut pas être supprimé.";
 "TidyMac %@ is available" = "TidyMac %@ est disponible";
-"TidyMac cleans right away, then tells you how much it freed." = "TidyMac nettoie immédiatement, puis indique l’espace libéré.";
 "TidyMac could not be moved to Applications." = "Impossible de placer TidyMac dans Applications.";
 "TidyMac could not read this setting." = "TidyMac n’a pas pu lire ce réglage.";
 "TidyMac estimates the time you’ve saved by skipping manual Mac maintenance: figuring out what to remove, where to find it, and removing it. Each cleanup, including Full Scan, adds to your total here." = "TidyMac estime le temps gagné en vous évitant l’entretien manuel du Mac : savoir quoi supprimer, où le trouver et le supprimer. Chaque nettoyage, y compris Full Scan, s’ajoute à ce total.";

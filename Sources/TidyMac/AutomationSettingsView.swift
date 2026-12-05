@@ -172,7 +172,7 @@ struct RuleEditor: View {
                 } footer: {
                     Text(deletesForGood ? "Trash Bins deletes files for good, so TidyMac always asks first."
                          : rule.mode == .ask ? "A notification says how much was found; nothing is removed until you click Clean."
-                                             : "TidyMac cleans right away, then tells you how much it freed.")
+                                             : "TidyMac cleans right away, then tells you what it removed.")
                         .font(.caption).foregroundStyle(.secondary)
                 }
             }

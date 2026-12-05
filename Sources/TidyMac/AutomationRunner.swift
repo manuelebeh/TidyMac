@@ -3,7 +3,7 @@ import TidyCore
 import UserNotifications
 
 /// Runs Settings › Automations rules for `HealthMonitor` and Run Now.
-/// "Ask before cleaning" posts what was found with a Clean button; "Clean automatically" cleans, then says how much it freed.
+/// "Ask before cleaning" posts what was found with a Clean button; "Clean automatically" cleans, then says what it removed.
 /// A rule that deletes for good always asks; see `Automations.decide`.
 @MainActor
 final class AutomationRunner {
@@ -43,7 +43,8 @@ final class AutomationRunner {
         }
 
         let report = await Task.detached { await Executor.run(toClean) }.value
-        var body = String(localized: "\(FileSize.format(report.freed)) of junk cleaned.")
+        var body = (report.summary.isEmpty ? String(localized: "\(report.succeeded.count) items done") : report.summary) + "."
+        if let reclaimed = report.reclaimed { body += String(localized: " \(FileSize.format(reclaimed)) of disk space freed.") }
         if !report.failed.isEmpty { body += String(localized: " \(report.failed.count) items could not be removed.") }
         // Clicking the result opens History, which counts the run.
         await post(id: "automation:\(rule.id)", title: rule.name, body: body, category: nil, info: ["key": "automation", "target": "activity"])

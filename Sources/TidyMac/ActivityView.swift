@@ -45,21 +45,24 @@ struct ActivityScreen: View {
     }
 
     private var storageCard: some View {
-        HistoryCard(title: String(localized: "Local Storage Cleaned"), symbol: "internaldrive.fill",
-                    info: String(localized: "Everything you remove on this Mac with TidyMac adds up here. From junk files and clutter to uninstalled apps - the total local storage cleanup is shown in MB or GB.")) {
-            if summary.freed == 0 {
-                CardEmpty(message: String(localized: "Clean up storage and watch your free gigabytes add up."),
+        HistoryCard(title: String(localized: "Removed with TidyMac"), symbol: "internaldrive.fill",
+                    info: String(localized: "The size of everything you remove with TidyMac, from junk files to uninstalled apps. What went to the Trash takes up space until you empty it. Freed space is what the disk was measured to gain after a deletion, so it can be lower.")) {
+            if summary.removed == 0 {
+                CardEmpty(message: String(localized: "Clean up storage and see what you removed add up."),
                           action: String(localized: "Go to Full Scan")) { app.module = .smartCare }
             } else {
                 VStack(alignment: .leading, spacing: DS.Space.item) {
                     VStack(alignment: .leading, spacing: 4) {
-                        Text(formatSize(summary.freed)).font(.system(size: 30, weight: .semibold)).monospacedDigit()
-                        Delta(text: String(localized: "+\(formatSize(summary.freedThisMonth)) this month"))
+                        Text(formatSize(summary.removed)).font(.system(size: 30, weight: .semibold)).monospacedDigit()
+                        Delta(text: String(localized: "+\(formatSize(summary.removedThisMonth)) this month"))
                     }
-                    let total = max(Double(summary.freed), 1)
-                    UsageBar(segments: summary.freedBy.filter { $0.1 > 0 }.map { .init(fraction: Double($0.1) / total, color: Self.color($0.0)) }, height: 8)
+                    VStack(alignment: .leading, spacing: 2) {
+                        ForEach(whereItWent, id: \.self) { Text($0).font(.system(size: 12)).foregroundStyle(.secondary) }
+                    }
+                    let total = max(Double(summary.removed), 1)
+                    UsageBar(segments: summary.removedBy.filter { $0.1 > 0 }.map { .init(fraction: Double($0.1) / total, color: Self.color($0.0)) }, height: 8)
                     VStack(spacing: 8) {
-                        ForEach(summary.freedBy, id: \.0) { part, bytes in
+                        ForEach(summary.removedBy, id: \.0) { part, bytes in
                             HStack(spacing: 8) {
                                 Circle().fill(Self.color(part)).frame(width: 8, height: 8)
                                 Text(part.title).font(.system(size: 12.5))
@@ -152,6 +155,16 @@ struct ActivityScreen: View {
         }
     }
 
+    /// What became of the total, leaving out what did not happen.
+    private var whereItWent: [String] {
+        var lines: [String] = []
+        if summary.trashed > 0 { lines.append(String(localized: "\(formatSize(summary.trashed)) moved to the Trash")) }
+        if summary.deleted > 0 { lines.append(String(localized: "\(formatSize(summary.deleted)) deleted")) }
+        if summary.unsplit > 0 { lines.append(String(localized: "\(formatSize(summary.unsplit)) removed before the two were counted apart")) }
+        if summary.reclaimed > 0 { lines.append(String(localized: "\(formatSize(summary.reclaimed)) of disk space freed")) }
+        return lines
+    }
+
     private func entryRow(_ e: History.Entry) -> some View {
         let scan = e.scanned != nil
         let parts = (e.categories ?? [:]).compactMap { k, v in ActivityCategory(rawValue: k).map { ($0, v.bytes) } }.sorted { $0.1 > $1.1 }
@@ -159,7 +172,7 @@ struct ActivityScreen: View {
             : parts.first.map { parts.count > 1 ? "\($0.0.title) +\(parts.count - 1)" : $0.0.title } ?? String(localized: "\(e.items) items done")
         let result: String = scan
             ? ((e.threats ?? 0) == 0 ? String(localized: "Nothing suspicious found") : String(localized: "\(e.threats ?? 0) suspicious items found"))
-            : e.freed > 0 ? formatSize(e.freed) : String(localized: "\(e.items) items done")
+            : e.removed > 0 ? formatSize(e.removed) : String(localized: "\(e.items) items done")
         return HStack(spacing: 12) {
             IconChip(symbol: scan ? "hand.raised.fill" : "sparkles", tint: scan ? Module.protection.tint : Module.cleanup.tint, size: 30)
             VStack(alignment: .leading, spacing: 1) {

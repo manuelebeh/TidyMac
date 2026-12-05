@@ -58,7 +58,7 @@ final class HealthMonitor: NSObject, UNUserNotificationCenterDelegate {
         if wantTrash { lastTrashCheck = now }
         let previousTrash = trashSize
         let hung = settings.hungApps ? HungApps.current().compactMap(\.localizedName) : []
-        let lastCleanup = History.entries.last { $0.freed > 0 }?.date
+        let lastCleanup = History.entries.last { $0.removed > 0 }?.date
         let readings = await Task.detached { () -> HealthAlerts.Readings in
             let memory = SystemMonitor.memory()
             return HealthAlerts.Readings(
