@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 
 /// Protection module: suspicious launch agents (a heuristic, not a virus scan), security settings, Privacy, Application Permissions.
@@ -9,11 +10,12 @@ public struct ProtectionEngine: ScanEngine {
         let threats = Self.suspiciousLaunchItems()
         progress(String(localized: "Browsers"))
         let privacy = Self.privacyItems()
+        let firefox = Self.firefoxHistory()
         progress(String(localized: "Application permissions"))
         let perms = Self.permissions()
         progress(String(localized: "Security settings"))
         let security = Self.securitySettings()
-        return [threats, security, privacy, perms].filter { !$0.isEmpty }
+        return [threats, security, privacy, firefox, perms].filter { !$0.isEmpty }
     }
 
     // MARK: Security settings
@@ -139,9 +141,8 @@ public struct ProtectionEngine: ScanEngine {
                            symbol: "ladybug", items: items, verb: String(localized: "to remove"))
     }
 
-    @Sendable static func privacyItems() -> ResultGroup {
+    @Sendable static func privacyItems(library lib: URL = Paths.library) -> ResultGroup {
         var items: [ResultItem] = []
-        let lib = Paths.library
         func add(_ rel: String, _ title: String, _ app: String) {
             let u = lib.appendingPathComponent(rel)
             guard Paths.exists(u) else { return }
@@ -154,17 +155,41 @@ public struct ProtectionEngine: ScanEngine {
             add("\(rel)/History", String(localized: "Browsing & Downloads History"), String(localized: "Chrome"))
             add("\(rel)/Cookies", String(localized: "Cookies"), String(localized: "Chrome"))
         }
-        for p in Paths.children(lib.appendingPathComponent("Application Support/Firefox/Profiles")) {
+        // Never places.sqlite: it holds the bookmarks along with the history. See `firefoxHistory`.
+        for p in firefoxProfiles(lib) {
             let rel = "Application Support/Firefox/Profiles/\(p.lastPathComponent)"
-            add("\(rel)/places.sqlite", String(localized: "Browsing History"), String(localized: "Firefox"))
             add("\(rel)/cookies.sqlite", String(localized: "Cookies"), String(localized: "Firefox"))
         }
         add("Safari/History.db", String(localized: "Browsing History"), String(localized: "Safari"))
         add("Cookies/Cookies.binarycookies", String(localized: "Cookies"), String(localized: "Safari"))
-        items += recentItemsLists()
+        items += recentItemsLists(library: lib)
         return ResultGroup(id: "privacy", title: String(localized: "Privacy"),
                            description: String(localized: "Browsing history, cookies and recent items lists. Quit the browser before removing its data."),
                            symbol: "hand.raised", items: items, verb: String(localized: "to remove"))
+    }
+
+    private static func firefoxProfiles(_ library: URL) -> [URL] {
+        Paths.children(library.appendingPathComponent("Application Support/Firefox/Profiles"))
+    }
+
+    static let firefoxBundleIDs = ["org.mozilla.firefox", "org.mozilla.firefoxdeveloperedition", "org.mozilla.nightly"]
+
+    @Sendable static func installedFirefox() -> URL? {
+        firefoxBundleIDs.lazy.compactMap { NSWorkspace.shared.urlForApplication(withBundleIdentifier: $0) }.first
+    }
+
+    /// Firefox history is cleared in Firefox, so this only opens it. A group of its own: nothing here is removed, and
+    /// History must not count it as a removed privacy item.
+    static func firefoxHistory(library: URL = Paths.library, app: () -> URL? = installedFirefox) -> ResultGroup {
+        var items: [ResultItem] = []
+        if firefoxProfiles(library).contains(where: { Paths.exists($0.appendingPathComponent("places.sqlite")) }), let url = app() {
+            items.append(ResultItem(id: "firefox-history", title: String(localized: "Firefox"),
+                                    subtitle: String(localized: "Open Firefox to clear its history"),
+                                    action: .open(url), selectedByDefault: false))
+        }
+        return ResultGroup(id: "firefox-history", title: String(localized: "Firefox History"),
+                           description: String(localized: "Firefox keeps your history in the same file as your bookmarks, so TidyMac leaves it to Firefox. Clear it there with History › Clear Recent History (⇧⌘⌫)."),
+                           symbol: "clock.arrow.circlepath", items: items, verb: String(localized: "to review"))
     }
 
     /// The lists behind Apple menu › Recent Items and Connect to Server, by their name in `com.apple.sharedfilelist`.

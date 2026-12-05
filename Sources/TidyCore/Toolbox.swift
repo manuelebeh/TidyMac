@@ -141,7 +141,7 @@ public enum Toolbox {
              description: String(localized: "Remove browsing history and activity traces to protect your privacy."),
              symbol: "hand.raised.fill", module: "protection", scanTitle: String(localized: "Scanning privacy items..."),
              keywords: keywords("privacy,cookies,cache,browsing history,history,downloads history,sessions,recent items,browser data,clear browser"),
-             kind: .scan(groups([ProtectionEngine.privacyItems]))),
+             kind: .scan(groups([{ ProtectionEngine.privacyItems() }, { ProtectionEngine.firefoxHistory() }]))),
         Tool(id: "securitySettings", title: String(localized: "Security Settings"),
              description: String(localized: "Check that Gatekeeper, FileVault, the firewall and System Integrity Protection are on."),
              symbol: "lock.shield.fill", module: "protection", scanTitle: String(localized: "Checking security settings..."),
