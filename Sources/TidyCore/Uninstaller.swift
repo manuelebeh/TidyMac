@@ -217,7 +217,7 @@ public enum Uninstaller {
         let ids = Set([bid]).union(helperIDs(app, fm: fm).subtracting(otherIDs))
         let names = nameVariants(app).subtracting(others.flatMap { nameVariants($0) })
         let homePath = home.standardizedFileURL.path
-        let userData = keepsUserLibraries(app)
+        let userData = isListed(app, in: userLibraryApps), runsMachines = isListed(app, in: virtualMachineApps)
         // Another copy of the app uses the same files: only what points into this bundle goes with it.
         let hasCopy = otherIDs.contains(bid)
         let otherVendors = Set(otherIDs.filter { $0 != bid }.compactMap(vendorPart))
@@ -256,12 +256,16 @@ public enum Uninstaller {
             let path = real(u) + "/"
             guard !otherPaths.contains(where: { $0.hasPrefix(path) }) else { return }
             var item = Leftover(url: u, size: size ?? FileSize.allocated(u), kind: kind, action: action)
+            let holdsData = kind == .supportingFiles || kind == .container
             if hasCopy && !inBundle {
                 item.selected = false
                 item.note = String(localized: "Another copy of this app is installed and may use it.")
-            } else if userData && (kind == .supportingFiles || kind == .container) {
+            } else if holdsData && (runsMachines || holdsDiskImage(u, fm: fm)) {
                 item.selected = false
-                item.note = String(localized: "May hold games, virtual machines or browser profiles.")
+                item.note = String(localized: "May hold virtual machine disks.")
+            } else if holdsData && userData {
+                item.selected = false
+                item.note = String(localized: "May hold games or browser profiles.")
             } else if match != .exact {
                 item.selected = false
                 item.note = match == .name ? String(localized: "Found by name. Check it belongs to this app.")
@@ -386,16 +390,38 @@ public enum Uninstaller {
     /// The next part of an ID that names another release channel: `com.google.Chrome.canary` is not Chrome's data.
     static let channelWords: Set<String> = ["beta", "canary", "dev", "nightly", "preview", "insiders", "alpha", "next", "edge", "stable"]
 
-    /// Apps whose own folders hold what the user made or collected: games, virtual machines, browser profiles.
-    static func keepsUserLibraries(_ app: InstalledApp) -> Bool {
+    /// Whether the app's ID or one of its names is in `list`.
+    static func isListed(_ app: InstalledApp, in list: Set<String>) -> Bool {
         let names = [app.name, Bundle(url: app.url)?.infoDictionary?["CFBundleName"] as? String].compactMap { $0?.lowercased() }
-        return userLibraryApps.contains(app.bundleID?.lowercased() ?? "") || names.contains(where: userLibraryApps.contains)
+        return list.contains(app.bundleID?.lowercased() ?? "") || names.contains(where: list.contains)
     }
 
-    /// Bundle IDs and names, lowercased.
+    /// Apps that keep virtual machines or their disks in their own folders. Bundle IDs and names, lowercased.
+    static let virtualMachineApps: Set<String> = [
+        "utm", "com.utmapp.utm", "virtualbuddy", "codes.rambo.virtualbuddy",
+        "docker", "docker desktop", "com.docker.docker", "com.electron.dockerdesktop",
+        "orbstack", "dev.kdrag0n.macvirt", "rancher desktop", "io.rancherdesktop.app",
+        "podman desktop", "io.podmandesktop.podmandesktop", "parallels desktop", "com.parallels.desktop.console",
+        "vmware fusion", "com.vmware.fusion", "virtualbox", "org.virtualbox.app.virtualbox"]
+
+    /// A virtual machine or its disk a few levels inside a folder, whichever app it belongs to.
+    static func holdsDiskImage(_ folder: URL, fm: FileManager) -> Bool {
+        guard let walk = fm.enumerator(at: folder, includingPropertiesForKeys: nil) else { return false }
+        for case let u as URL in walk {
+            let name = u.lastPathComponent.lowercased()
+            if diskImageExtensions.contains(u.pathExtension.lowercased()) || name == "docker.raw" || name == "data.img" { return true }
+            // Docker's disk sits five levels into its container.
+            if walk.level >= 5 { walk.skipDescendants() }
+        }
+        return false
+    }
+
+    static let diskImageExtensions: Set<String> = ["utm", "vbvm", "pvm", "vmwarevm", "vbox", "vdi", "vmdk", "qcow2"]
+
+    /// Apps whose own folders hold what the user made or collected: games, browser profiles. Bundle IDs and names,
+    /// lowercased.
     static let userLibraryApps: Set<String> = [
         "crossover", "whisky", "openemu", "dolphin", "pcsx2", "retroarch", "minecraft", "prism launcher", "prismlauncher",
-        "utm", "com.utmapp.utm", "virtualbuddy",
         "google chrome", "com.google.chrome", "google chrome beta", "com.google.chrome.beta", "google chrome canary",
         "com.google.chrome.canary", "chromium", "firefox", "org.mozilla.firefox", "firefox developer edition", "firefox nightly",
         "brave browser", "com.brave.browser", "microsoft edge", "com.microsoft.edgemac", "arc", "company.thebrowser.browser",

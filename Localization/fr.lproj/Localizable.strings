@@ -370,7 +370,8 @@
 "TidyMac cleans right away, then tells you what it removed." = "TidyMac nettoie immédiatement, puis indique ce qui a été retiré.";
 "What is in the Trash takes up space until you empty it." = "Ce qui est dans la Corbeille occupe de la place tant que vous ne la videz pas.";
 "macOS removes these on its own after a day or when space runs low. Removing one is permanent. The newest and those kept for a backup disk stay." = "macOS les supprime de lui-même au bout d’un jour ou quand l’espace manque. La suppression est définitive. Le plus récent et ceux gardés pour un disque de sauvegarde restent.";
-"May hold games, virtual machines or browser profiles." = "Peut contenir des jeux, des machines virtuelles ou des profils de navigateur.";
+"May hold games or browser profiles." = "Peut contenir des jeux ou des profils de navigateur.";
+"May hold virtual machine disks." = "Peut contenir des disques de machines virtuelles.";
 "Modified" = "Modifiée";
 "Not a launch item folder" = "Pas un dossier d’éléments de lancement";
 "Not Checked" = "Non vérifié";
