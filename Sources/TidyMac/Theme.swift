@@ -30,7 +30,7 @@ enum Module: String, CaseIterable, Identifiable {
     var tagline: String {
         switch self {
         case .smartCare: String(localized: "Quick maintenance that takes care of the essentials.")
-        case .cleanup: String(localized: "Clean your system to achieve maximum performance and reclaim more free space.")
+        case .cleanup: String(localized: "Remove caches, logs and other junk to reclaim free space.")
         case .protection: String(localized: "Check security settings, suspicious background items, privacy traces and app permissions.")
         case .performance: String(localized: "Keep your Mac in top shape with recommended maintenance.")
         case .applications: String(localized: "Take control of your applications. Uninstall, update or remove old application leftovers.")

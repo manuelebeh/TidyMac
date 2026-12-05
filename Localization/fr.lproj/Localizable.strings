@@ -161,7 +161,7 @@
 "Clean automatically" = "Nettoyer automatiquement";
 "Clean up junk automatically on ejection" = "Nettoyer automatiquement les fichiers inutiles à l’éjection";
 "Clean up storage and watch your free gigabytes add up." = "Nettoyez votre stockage et regardez les gigaoctets libérés s’accumuler.";
-"Clean your system to achieve maximum performance and reclaim more free space." = "Nettoyez votre système pour obtenir de meilleures performances et récupérer de l’espace libre.";
+"Remove caches, logs and other junk to reclaim free space." = "Supprimez les caches, les journaux et autres fichiers inutiles pour libérer de l’espace.";
 "Clean" = "Nettoyer";
 "Cleans automatically" = "Nettoie automatiquement";
 "Cleanup" = "Nettoyage";
