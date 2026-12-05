@@ -14,6 +14,13 @@ public enum AppTerminator {
         }
     }
 
+    /// Whether the user can be asked to quit an app: one with a Dock icon or in the menu bar, never Finder, and not the
+    /// system's own menu bar and background apps.
+    public static func canBeAsked(hasDockIcon: Bool, isBackgroundOnly: Bool, bundleID: String?, bundleURL: URL?) -> Bool {
+        guard bundleID != "com.apple.finder", !isBackgroundOnly else { return false }
+        return hasDockIcon || bundleURL?.path.hasPrefix("/System/") != true
+    }
+
     /// The files an item's action removes. Opening, shell commands and launch items do not touch app data.
     public static func removedURLs(_ items: [ResultItem]) -> [URL] {
         items.compactMap {

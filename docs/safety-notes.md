@@ -3,6 +3,27 @@
 Every time TidyMac removed, or could have removed, something it should not have. Each entry names the test that would
 catch it again. A lesson that is only written down is not done.
 
+## 2026-12-05: Menu bar apps and Storage Map were never asked to quit
+
+Found in an internal review, no report. **Affected:** 1.0.0-rc.1 and 1.0.0-rc.2.
+
+### What happened
+
+The quit sheet only looked at apps with a Dock icon, and Storage Map removed files without showing it at all.
+
+### What could be lost
+
+A running app could misbehave, or write back files, when they left under it. The files went to the Trash.
+
+### What changed
+
+Menu bar apps are asked to quit too, except the system's own, and Storage Map shows the sheet.
+
+### What catches it now
+
+`Tests/TidyCoreTests/QuitAppsTests.swift`: `testMenuBarAppsAreAskedToQuitButNotTheSystemOnes` covers which apps are
+asked. No test covers the sheets themselves.
+
 ## 2026-12-05: Build folders still in use were preselected
 
 Found in an internal review, no report. **Affected:** 1.0.0-rc.1 and 1.0.0-rc.2.
