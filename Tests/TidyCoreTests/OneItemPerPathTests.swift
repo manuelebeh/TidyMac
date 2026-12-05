@@ -1,3 +1,5 @@
+import ImageIO
+import UniformTypeIdentifiers
 import XCTest
 @testable import TidyCore
 
@@ -12,6 +14,55 @@ extension TidyCoreTests {
 
     private func group(_ id: String, _ items: [ResultItem]) -> ResultGroup {
         ResultGroup(id: id, title: id, description: "", symbol: "", items: items)
+    }
+
+    /// A PNG of random noise: Vision can read it, and it is large enough for Duplicates.
+    private func writeImage(_ name: String, side: Int = 300) throws -> URL {
+        let url = tmp.appendingPathComponent(name)
+        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        var pixels = (0..<side * side * 4).map { _ in UInt8.random(in: 0...255) }
+        let image = try XCTUnwrap(pixels.withUnsafeMutableBytes { buffer in
+            CGContext(data: buffer.baseAddress, width: side, height: side, bitsPerComponent: 8, bytesPerRow: side * 4,
+                      space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)?.makeImage()
+        })
+        let out = try XCTUnwrap(CGImageDestinationCreateWithURL(url as CFURL, UTType.png.identifier as CFString, 1, nil))
+        CGImageDestinationAddImage(out, image, nil)
+        XCTAssertTrue(CGImageDestinationFinalize(out))
+        return url
+    }
+
+    /// Two identical images and a larger one that looks the same: Similar Images would keep the larger one and offer
+    /// both copies, including the one Duplicates keeps.
+    func testIdenticalImagesAreNeverBothRemoved() async throws {
+        let fm = FileManager.default
+        let new = try writeImage("a/new.png")
+        let old = tmp.appendingPathComponent("b/old.png")
+        let larger = tmp.appendingPathComponent("c/larger.png")
+        for copy in [old, larger] {
+            try fm.createDirectory(at: copy.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try fm.copyItem(at: new, to: copy)
+        }
+        try fm.setAttributes([.modificationDate: Date(timeIntervalSinceNow: -1000)], ofItemAtPath: old.path)
+        // Bytes after the end of a PNG change its size, not its picture.
+        let handle = try FileHandle(forWritingTo: larger)
+        try handle.seekToEnd()
+        try handle.write(contentsOf: Data(count: 100_000))
+        try handle.close()
+
+        let files = ClutterEngine.index(tmp)
+        let duplicates = ClutterEngine.duplicates(files)
+        XCTAssertEqual(duplicates.items.map(\.url?.lastPathComponent), ["old.png"])
+        // Next to Duplicates, as in a full scan, and on its own, as in the Toolbox.
+        let together = ResultGroup.claimOnce([duplicates, ClutterEngine.similarImages(files, duplicates: duplicates)])
+        let alone = [ClutterEngine.similarImages(files)]
+
+        // Ticking every row covers every smaller choice. The recorder moves nothing, so no later check hides a row.
+        for groups in [together, alone] {
+            let trash = TrashRecorder()
+            _ = await Executor.run(groups.flatMap(\.items), fm: trash, home: tmp, processes: { [] })
+            let removed = Set(trash.trashed.map(\.lastPathComponent))
+            XCTAssertFalse(removed.contains("new.png"), "the copy Duplicates keeps was offered: \(removed)")
+        }
     }
 
     /// Read-only, on this Mac: the categories that list the same folders.
