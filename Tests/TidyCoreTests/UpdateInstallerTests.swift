@@ -6,6 +6,7 @@ final class UpdateInstallerTests: XCTestCase {
     private let suite = "UpdateInstallerTests"
     private var defaults: UserDefaults!
     private var tmp: URL!
+    var tmpFolder: URL { tmp }
     private var root: URL { tmp.appendingPathComponent("Update") }
 
     override func setUpWithError() throws {
@@ -35,7 +36,7 @@ final class UpdateInstallerTests: XCTestCase {
     }
 
     /// An ad hoc signed bundle, as anyone can make one. `mark` tells two copies apart.
-    private func app(_ url: URL, mark: String) throws -> URL {
+    fileprivate func app(_ url: URL, mark: String) throws -> URL {
         let executable = try folder(url.appendingPathComponent("Contents/MacOS")).appendingPathComponent("TidyMac")
         try Data(contentsOf: URL(fileURLWithPath: "/usr/bin/true")).write(to: executable)
         try fm.setAttributes([.posixPermissions: 0o755], ofItemAtPath: executable.path)
@@ -168,5 +169,30 @@ final class UpdateInstallerTests: XCTestCase {
         XCTAssertEqual(mark(result.target), "old")
         XCTAssertEqual(try fm.contentsOfDirectory(atPath: result.trash.path), [])
         XCTAssertFalse(fm.fileExists(atPath: root.path))
+    }
+}
+
+extension UpdateInstallerTests {
+    func testTheCardShowsANewerVersionThatWasNotPutOff() {
+        XCTAssertTrue(SelfUpdate.shows("1.2.0", skipped: "", current: "1.1.0"))
+        XCTAssertTrue(SelfUpdate.shows("1.3.0", skipped: "1.2.0", current: "1.1.0"))
+        XCTAssertFalse(SelfUpdate.shows("1.2.0", skipped: "1.2.0", current: "1.1.0"))
+        XCTAssertFalse(SelfUpdate.shows("1.1.0", skipped: "", current: "1.1.0"), "installed since")
+        XCTAssertFalse(SelfUpdate.shows("", skipped: "", current: "1.1.0"))
+        XCTAssertFalse(SelfUpdate.shows("9.0/../../x", skipped: "", current: "1.1.0"))
+    }
+
+    func testACheckRemembersOrForgetsTheNewVersion() {
+        let suite = "UpdateCardTests"
+        defer { UserDefaults().removePersistentDomain(forName: suite) }
+        let d = UserDefaults(suiteName: suite)!
+        SelfUpdate.remember(.available(.init(version: "1.2.0", page: SelfUpdate.page(of: "1.2.0"))), d)
+        XCTAssertEqual(d.string(forKey: SelfUpdate.latestKey), "1.2.0")
+        SelfUpdate.remember(.upToDate, d)
+        XCTAssertNil(d.string(forKey: SelfUpdate.latestKey))
+    }
+
+    func testAnAdHocCopyCannotReplaceItself() throws {
+        XCTAssertFalse(UpdateInstaller.canInstall(bundle: try app(tmpFolder.appendingPathComponent("TidyMac.app"), mark: "a")))
     }
 }

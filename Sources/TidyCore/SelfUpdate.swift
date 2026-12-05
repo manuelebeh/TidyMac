@@ -24,6 +24,10 @@ public enum SelfUpdate {
     static let lastCheckKey = "TidyMac.update.lastCheck"
     static let announcedKey = "TidyMac.update.announced"
 
+    /// The newer version the last check found, and the one put off with "Later". The window's update card reads both.
+    public static let latestKey = "TidyMac.update.latest"
+    public static let skippedKey = "TidyMac.update.skipped"
+
     /// nil when running outside the app bundle (`swift run`, tests).
     public static var currentVersion: String? { Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String }
     public static var currentBuild: String? { Bundle.main.infoDictionary?["CFBundleVersion"] as? String }
@@ -95,12 +99,28 @@ public enum SelfUpdate {
         switch (response as? HTTPURLResponse)?.statusCode {
         case 200:
             guard let release = parse(data) else { throw CheckFailed() }
-            return outcome(current: current, latest: release)
+            let found = outcome(current: current, latest: release)
+            remember(found)
+            return found
         // GitHub's answer while no release has been published.
         case 404: return .upToDate
         default: throw CheckFailed()
         }
     }
+
+    // MARK: What the last check found
+
+    public static func remember(_ outcome: Outcome, _ d: UserDefaults = .standard) {
+        if case .available(let release) = outcome { d.set(release.version, forKey: latestKey) } else { d.removeObject(forKey: latestKey) }
+    }
+
+    /// Whether a remembered version is worth showing: still newer than this copy, and not put off.
+    public static func shows(_ latest: String, skipped: String, current: String = currentVersion ?? "0") -> Bool {
+        UpdateInstaller.isPlainVersion(latest) && latest != skipped && isNewer(latest, than: current)
+    }
+
+    /// Built from the version alone, so a link kept in the preferences is never opened.
+    public static func page(of version: String) -> URL { projectPage.appendingPathComponent("releases/tag/v\(version)") }
 
     // MARK: The optional daily check
 

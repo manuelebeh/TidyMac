@@ -944,3 +944,5 @@
 "Move to Trash" = "Mettre à la Corbeille";
 "Homebrew deletes the app for good: it cannot be put back. Its other files still go to the Trash." = "Homebrew supprime l’app définitivement : elle ne peut pas être remise. Ses autres fichiers vont quand même à la Corbeille.";
 "Homebrew no longer lists this app" = "Homebrew ne liste plus cette app";
+"Download update" = "Télécharger la mise à jour";
+"What’s new" = "Nouveautés";

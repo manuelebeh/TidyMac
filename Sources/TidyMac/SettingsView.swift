@@ -126,22 +126,13 @@ struct UpdateSettingsView: View {
     private func install(_ release: SelfUpdate.Release) async {
         installing = true; installError = nil
         defer { installing = false }
-        do {
-            try await UpdateInstaller.stage(release)
-            if UpdateInstaller.apply(relaunch: true) {
-                NSApp.terminate(nil)
-            } else {
-                installError = String(localized: "The update could not be installed. Download it from the project page instead.")
-            }
-        } catch UpdateInstaller.Failure.folderNotWritable {
-            installError = String(localized: "TidyMac cannot replace itself in this folder. Download the update instead.")
-        } catch {
-            installError = String(localized: "The update could not be installed. Download it from the project page instead.")
-        }
+        installError = await installAndRestart(release)
     }
 
     private func check() async {
         status = .checking
+        // Asking again brings back a version put off with "Later".
+        UserDefaults.standard.removeObject(forKey: SelfUpdate.skippedKey)
         if let outcome = try? await SelfUpdate.check() { status = .finished(outcome) } else { status = .failed }
     }
 }
