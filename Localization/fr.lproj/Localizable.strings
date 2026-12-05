@@ -179,6 +179,7 @@
 "Copy of %@" = "Copie de %@";
 "Correctly remove entire applications with all of the related files." = "Supprimez correctement des applications entières et tous les fichiers associés.";
 "Could not check whether its app is open" = "Impossible de vérifier si son app est ouverte";
+"Could not check whether something is using it" = "Impossible de vérifier si quelque chose l’utilise";
 "Could not reach GitHub. Try again later." = "Impossible de joindre GitHub. Réessayez plus tard.";
 "Crashes" = "Plantages";
 "Critical battery health" = "État critique de la batterie";
@@ -192,7 +193,7 @@
 "Delete for Good" = "Supprimer définitivement";
 "Delete" = "Supprimer";
 "Deleted Users" = "Utilisateurs supprimés";
-"Dependencies and build output a project can recreate, such as node_modules, target and .venv. Those of projects untouched for three months are preselected. Getting them back takes a reinstall or a rebuild." = "Dépendances et fichiers de compilation qu’un projet peut recréer, comme node_modules, target et .venv. Ceux des projets inchangés depuis trois mois sont présélectionnés. Pour les récupérer, il faut réinstaller ou recompiler.";
+"Dependencies and build output a project can recreate, such as node_modules, target and .venv. Those of projects untouched for three months are preselected, unless something is seen using them. Getting them back takes a reinstall or a rebuild." = "Dépendances et fichiers de compilation qu’un projet peut recréer, comme node_modules, target et .venv. Ceux des projets inchangés depuis trois mois sont présélectionnés, sauf si quelque chose les utilise. Pour les récupérer, il faut réinstaller ou recompiler.";
 "Derived data, device support files and simulator caches. Xcode recreates what it needs." = "Données dérivées, fichiers de prise en charge d’appareils et caches de simulateur. Xcode recrée ce dont il a besoin.";
 "Desktop Folder" = "Dossier Bureau";
 "Developer Junk" = "Déchets de développement";
@@ -346,6 +347,7 @@
 "Load" = "Charge";
 "macOS removes these on its own after a day or when space runs low. Removing one is permanent. The newest and those kept for a backup disk stay." = "macOS les supprime de lui-même au bout d’un jour ou quand l’espace manque. La suppression est définitive. Le plus récent et ceux gardés pour un disque de sauvegarde restent.";
 "Not Checked" = "Non vérifié";
+"Now in use or changed since the scan: %@" = "Désormais utilisé ou modifié depuis l’analyse : %@";
 "Processor" = "Processeur";
 "Quick Actions" = "Actions rapides";
 "Purgeable Space" = "Espace purgeable";
@@ -684,6 +686,7 @@
 "Today's Recommendation" = "Recommandation du jour";
 "Top Consumers" = "Plus gros consommateurs";
 "Total Time Saved" = "Temps total gagné";
+"Tracked by Git" = "Suivi par Git";
 "Trash Bin Cleaned" = "Corbeille nettoyée";
 "Trash Bins deletes files for good, so TidyMac always asks first." = "Corbeilles supprime les fichiers définitivement : TidyMac demande toujours avant.";
 "Trash Bins includes the Trash on connected drives. Those files are deleted for good." = "Corbeilles inclut la Corbeille des disques connectés. Ces fichiers sont supprimés définitivement.";
@@ -711,6 +714,7 @@
 "Uptime" = "Temps d’activité";
 "Usage" = "Utilisation";
 "Usage, %" = "Utilisation, %";
+"Used by a Service" = "Utilisé par un service";
 "Used by iCloud sync" = "Utilisé par la synchronisation iCloud";
 "Used" = "Utilisé";
 "Used: %@ of %@" = "Utilisé : %1$@ sur %2$@";

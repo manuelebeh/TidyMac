@@ -3,6 +3,29 @@
 Every time TidyMac removed, or could have removed, something it should not have. Each entry names the test that would
 catch it again. A lesson that is only written down is not done.
 
+## 2026-12-05: Build folders still in use were preselected
+
+Found in an internal review, no report. **Affected:** 1.0.0-rc.1 and 1.0.0-rc.2.
+
+### What happened
+
+Build folders were preselected by date alone, and a stray build file in the home folder made all of it a project.
+
+### What could be lost
+
+The virtual environment of a running service, folders committed to Git, all of `~/.gradle` with its signing keys. All
+went to the Trash.
+
+### What changed
+
+Build folders that a process works in, that a launch agent names or that Git tracks wait for review, as do those that
+could not be checked. This is checked again right before removal. Nothing directly in the home folder is a build folder.
+
+### What catches it now
+
+`Tests/TidyCoreTests/UserCacheSafetyTests.swift`: `testBuildFoldersInUseAreNotPreselected` and
+`testBuildFoldersAreCheckedAgainBeforeRemoval`.
+
 ## 2026-12-05: Developer caches still in use were preselected
 
 Found in an internal review, no report. **Affected:** 1.0.0-rc.1 and 1.0.0-rc.2.

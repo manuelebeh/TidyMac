@@ -8,7 +8,9 @@ public enum Executor {
     }
 
     static func run(_ items: [ResultItem], fm: FileManager = .default, home homeURL: URL,
-                    processes: () -> [AppTerminator.App]?) async -> ActionReport {
+                    processes: () -> [AppTerminator.App]?,
+                    artifactUsage: () -> ClutterEngine.ArtifactUsage = ClutterEngine.ArtifactUsage.current) async -> ActionReport {
+        var usage: ClutterEngine.ArtifactUsage?
         var report = ActionReport()
         var adminItems: [(ResultItem, String)] = []
         let home = homeURL.standardizedFileURL.path
@@ -20,8 +22,13 @@ public enum Executor {
             seen = .some(now)
             return now
         }
-        /// An app may have been opened since the scan.
+        /// An app may have been opened, or a build started, since the scan.
         func checkCache(_ url: URL, _ item: ResultItem) throws {
+            if item.category == "project-artifacts" {
+                let current = usage ?? artifactUsage()
+                usage = current
+                if let reason = current.refusal(for: url, shown: item.badge) { throw Failure(reason) }
+            }
             if let reason = CacheSafety.refusal(for: url, category: item.category, home: homeURL, running: running) { throw Failure(reason) }
         }
 

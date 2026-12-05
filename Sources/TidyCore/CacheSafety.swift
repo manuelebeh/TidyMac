@@ -156,6 +156,23 @@ public enum RunningProcesses {
         return apps.isEmpty ? nil : Array(apps)
     }
 
+    /// The current folder of every process that lets itself be read; nil when none does.
+    public static func workingFolders() -> [String]? {
+        let count = proc_listallpids(nil, 0)
+        guard count > 0 else { return nil }
+        var pids = [pid_t](repeating: 0, count: Int(count) + 64)
+        let found = proc_listallpids(&pids, Int32(pids.count * MemoryLayout<pid_t>.stride))
+        var folders: Set<String> = []
+        let size = Int32(MemoryLayout<proc_vnodepathinfo>.size)
+        for pid in pids.prefix(max(Int(found), 0)) where pid > 0 && pid != getpid() {
+            var info = proc_vnodepathinfo()
+            guard proc_pidinfo(pid, PROC_PIDVNODEPATHINFO, 0, &info, size) == size else { continue }
+            let path = withUnsafeBytes(of: &info.pvi_cdir.vip_path) { String(decoding: $0.prefix { $0 != 0 }, as: UTF8.self) }
+            if !path.isEmpty, path != "/" { folders.insert(path) }
+        }
+        return folders.isEmpty ? nil : Array(folders)
+    }
+
     static func bundles(containing executable: URL) -> [URL] {
         var url = executable, out: [URL] = []
         while url.pathComponents.count > 1 {
