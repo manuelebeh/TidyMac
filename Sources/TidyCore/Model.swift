@@ -81,7 +81,7 @@ public struct ResultItem: Identifiable, Hashable, Sendable {
     public let url: URL?
     public let action: ItemAction
     public internal(set) var selectedByDefault: Bool
-    public let badge: String?
+    public internal(set) var badge: String?
     /// The result group the item was found in (set by `ResultGroup`); History counts by it.
     public var category: String?
     /// What was at each of the action's paths when the item was made, by path.

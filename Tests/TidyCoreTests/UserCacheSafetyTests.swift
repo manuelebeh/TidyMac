@@ -217,3 +217,74 @@ extension TidyCoreTests {
         XCTAssertNotNil(RunningProcesses.workingFolders())
     }
 }
+
+extension TidyCoreTests {
+    // MARK: Open files
+
+    private func holders(_ open: [URL: String], processes: [pid_t: String] = [:]) -> FileHolders {
+        FileHolders(openFiles: Dictionary(uniqueKeysWithValues: open.map { (RemovalGuard.resolved($0.key.path).lowercased(), $0.value) }),
+                    process: { processes[$0] })
+    }
+
+    func testACacheWithAnOpenFileIsLeftWhateverItsName() async throws {
+        let wal = try write("Library/Caches/com.unknown.thing/store.db-wal", 5_000)
+        let idle = try write("Library/Caches/com.other.app/blob", 5_000)
+        let held = holders([wal: "helperd"])
+        let items = CleanupEngine.userCache(library: tmp.appendingPathComponent("Library"), running: [], holders: held).items
+        XCTAssertEqual(items.first { $0.title == "com.unknown.thing" }?.badge, "In Use")
+        XCTAssertEqual(items.filter(\.selectedByDefault).map(\.title), ["com.other.app"])
+
+        // Opened since the scan: refused when it comes to removing it.
+        var item = ResultItem.file(wal.deletingLastPathComponent())
+        item.category = "user-cache"
+        let report = await Executor.run([item], home: tmp, processes: { [] }, holders: { held })
+        XCTAssertEqual(report.failed.map(\.1), ["helperd is using it"])
+        XCTAssertTrue(Paths.exists(wal) && Paths.exists(idle))
+
+        let blind = FileHolders(openFiles: nil, process: { _ in nil })
+        let unread = await Executor.run([item], home: tmp, processes: { [] }, holders: { blind })
+        XCTAssertEqual(unread.failed.map(\.1), ["Could not check whether something is using it"])
+        // Other categories are the user's own picks.
+        XCTAssertNil(CacheSafety.openRefusal(for: wal, category: "space-lens", home: tmp, holders: { blind }))
+    }
+
+    func testTheSingletonLockOfALiveProcessKeepsItsCache() throws {
+        _ = try write("Library/Caches/Acme/blob", 10)
+        let data = tmp.appendingPathComponent("Library/Application Support/Acme")
+        try FileManager.default.createDirectory(at: data.appendingPathComponent("Browser"), withIntermediateDirectories: true)
+        let cache = tmp.appendingPathComponent("Library/Caches/Acme")
+        let held = holders([:], processes: [42: "Acme"])
+        XCTAssertEqual(held.holder(of: cache, home: tmp), .stopped)
+        // The Mac's name has changed since the lock was written.
+        let lock = data.appendingPathComponent("Browser/SingletonLock")
+        try FileManager.default.createSymbolicLink(atPath: lock.path, withDestinationPath: "Old-Name.local-42")
+        XCTAssertEqual(held.holder(of: cache, home: tmp), .running("Acme"))
+        XCTAssertEqual(held.holder(of: data.appendingPathComponent("Browser/Cache"), home: tmp), .running("Acme"))
+        // Left behind by a process that is gone.
+        XCTAssertEqual(holders([:]).holder(of: cache, home: tmp), .stopped)
+    }
+
+    func testAnAutomationLeavesALogBeingWritten() throws {
+        let log = try write("Library/Logs/acme.log", 5_000)
+        _ = try write("Library/Logs/old.log", 5_000)
+        let session = try write("Library/Logs/Claude/main.log", 5_000)
+        let held = holders([log: "acme", session: "Claude"])
+        let items = CleanupEngine.userLogs(library: tmp.appendingPathComponent("Library"), holders: held).items
+        XCTAssertEqual(items.filter(\.selectedByDefault).map(\.title).sorted(), ["old.log"])
+        // Automations only take what is preselected.
+        let ai = CleanupEngine.aiClutter(home: tmp, running: [], holders: held).items
+        XCTAssertEqual(ai.map(\.selectedByDefault), [false])
+    }
+
+    func testOpenFilesOfOtherProcessesAreRead() throws {
+        let file = try write("held.log", 10)
+        let sleeper = Process()
+        sleeper.executableURL = URL(fileURLWithPath: "/bin/sleep")
+        sleeper.arguments = ["30"]
+        sleeper.standardOutput = try FileHandle(forWritingTo: file)
+        try sleeper.run()
+        defer { sleeper.terminate() }
+        XCTAssertEqual(FileHolders.current().holder(of: file, home: tmp), .running("sleep"))
+        XCTAssertEqual(RunningProcesses.name(sleeper.processIdentifier), "sleep")
+    }
+}

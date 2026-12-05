@@ -15,13 +15,14 @@ public enum Executor {
     static func run(_ items: [ResultItem], fm: FileManager = .default, home homeURL: URL,
                     processes: () -> [AppTerminator.App]?,
                     artifactUsage: () -> ClutterEngine.ArtifactUsage = ClutterEngine.ArtifactUsage.current,
+                    holders: () -> FileHolders = FileHolders.current,
                     launch: LaunchJobs = LaunchJobs(),
                     admin: (String) -> Shell.Result = Shell.runAsAdministrator,
                     space: VolumeSpace? = .live,
                     onMeasure: @Sendable () -> Void = {}) async -> ActionReport {
         let before = space?.before(items, home: homeURL) ?? []
         var report = perform(items, fm: fm, home: homeURL, processes: processes, artifactUsage: artifactUsage,
-                             launch: launch, admin: admin)
+                             holders: holders, launch: launch, admin: admin)
         report.reclaimed = await space?.reclaimed(since: before, removed: report.succeeded, onMeasure: onMeasure)
         keep(&report, home: homeURL)
         History.record(report)
@@ -77,6 +78,7 @@ public enum Executor {
     private static func perform(_ items: [ResultItem], fm: FileManager, home homeURL: URL,
                                 processes: () -> [AppTerminator.App]?,
                                 artifactUsage: () -> ClutterEngine.ArtifactUsage = ClutterEngine.ArtifactUsage.current,
+                                holders: () -> FileHolders = FileHolders.current,
                                 gate: URL? = nil,
                                 launch: LaunchJobs = LaunchJobs(),
                                 admin: (String) -> Shell.Result = Shell.runAsAdministrator) -> ActionReport {
@@ -96,6 +98,14 @@ public enum Executor {
             seen = .some(now)
             return now
         }
+        // Open files, read once too.
+        var held: FileHolders?
+        func openFiles() -> FileHolders {
+            if let held { return held }
+            let now = holders()
+            held = now
+            return now
+        }
         /// An app may have been opened, or a build started, since the scan.
         func checkCache(_ url: URL, _ item: ResultItem) throws {
             if item.category == "project-artifacts" {
@@ -108,6 +118,9 @@ public enum Executor {
                 throw Failure(String(localized: "Changed since the scan"))
             }
             if let reason = CacheSafety.refusal(for: url, category: item.category, home: homeURL, running: running) { throw Failure(reason) }
+            if let reason = CacheSafety.openRefusal(for: url, category: item.category, home: homeURL, holders: openFiles) {
+                throw Failure(reason)
+            }
         }
 
         func trash(_ url: URL, _ item: ResultItem) throws {

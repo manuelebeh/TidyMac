@@ -122,6 +122,20 @@ public enum CacheSafety {
         }
     }
 
+    /// Categories of files a running process may be writing, checked for open files right before they are removed.
+    static let heldCategories: Set<String> = ["user-cache", "user-logs", "dev-tools", "ai-junk", "xcode"]
+
+    /// Why this removal must not happen while a process holds what it takes, or nil. `holders` is only read for the
+    /// categories that need it.
+    static func openRefusal(for url: URL, category: String?, home: URL, holders: () -> FileHolders) -> String? {
+        guard let category, heldCategories.contains(category) else { return nil }
+        return switch holders().holder(of: url, home: home) {
+        case .running(let process): String(localized: "\(process) is using it")
+        case .unknown: String(localized: "Could not check whether something is using it")
+        case .stopped: nil
+        }
+    }
+
     private static func lowercased(_ names: [String]) -> Set<String> { Set(names.map { $0.lowercased() }) }
 }
 
@@ -173,6 +187,42 @@ public enum RunningProcesses {
         return folders.isEmpty ? nil : Array(folders)
     }
 
+    /// The files and folders processes have open, with the name of one process holding each; nil when no process lets
+    /// itself be read. Descriptors that only watch a folder for changes are left out.
+    public static func openFiles() -> [String: String]? {
+        let count = proc_listallpids(nil, 0)
+        guard count > 0 else { return nil }
+        var pids = [pid_t](repeating: 0, count: Int(count) + 64)
+        let found = proc_listallpids(&pids, Int32(pids.count * MemoryLayout<pid_t>.stride))
+        var files: [String: String] = [:]
+        let stride = MemoryLayout<proc_fdinfo>.stride, size = Int32(MemoryLayout<vnode_fdinfowithpath>.size)
+        for pid in pids.prefix(max(Int(found), 0)) where pid > 0 && pid != getpid() {
+            let bytes = proc_pidinfo(pid, PROC_PIDLISTFDS, 0, nil, 0)
+            guard bytes > 0 else { continue }
+            var descriptors = [proc_fdinfo](repeating: proc_fdinfo(), count: Int(bytes) / stride + 16)
+            let used = proc_pidinfo(pid, PROC_PIDLISTFDS, 0, &descriptors, Int32(descriptors.count * stride))
+            var process: String?
+            for fd in descriptors.prefix(max(Int(used), 0) / stride) where fd.proc_fdtype == PROX_FDTYPE_VNODE {
+                var info = vnode_fdinfowithpath()
+                guard proc_pidfdinfo(pid, fd.proc_fd, PROC_PIDFDVNODEPATHINFO, &info, size) == size else { continue }
+                let watching = info.pfi.fi_openflags & UInt32(O_EVTONLY) != 0
+                if watching, info.pvip.vip_vi.vi_stat.vst_mode & S_IFMT == S_IFDIR { continue }
+                let path = withUnsafeBytes(of: &info.pvip.vip_path) { String(decoding: $0.prefix { $0 != 0 }, as: UTF8.self) }
+                guard !path.isEmpty, path != "/" else { continue }
+                if process == nil { process = name(pid) ?? String(pid) }
+                files[path.lowercased()] = process
+            }
+        }
+        return files.isEmpty ? nil : files
+    }
+
+    /// nil when no process has this ID.
+    @Sendable static func name(_ pid: pid_t) -> String? {
+        guard kill(pid, 0) == 0 || errno == EPERM else { return nil }
+        var buffer = [CChar](repeating: 0, count: 2 * Int(MAXCOMLEN) + 1)
+        return proc_name(pid, &buffer, UInt32(buffer.count)) > 0 ? String(cString: buffer) : String(pid)
+    }
+
     static func bundles(containing executable: URL) -> [URL] {
         var url = executable, out: [URL] = []
         while url.pathComponents.count > 1 {
@@ -180,5 +230,48 @@ public enum RunningProcesses {
             if ["app", "appex", "xpc"].contains(url.pathExtension) { out.append(url) }
         }
         return out
+    }
+}
+
+/// What running processes hold on disk, whatever their names say: the files they have open, and the lock a Chromium or
+/// Electron app keeps in its data folder.
+public struct FileHolders: Sendable {
+    /// Process name by open path, lowercased since the volume ignores case. nil when no process let itself be read.
+    var openFiles: [String: String]?
+    /// The name of a running process, nil when there is none with this ID.
+    var process: @Sendable (pid_t) -> String?
+
+    public static func current() -> FileHolders {
+        FileHolders(openFiles: RunningProcesses.openFiles(), process: RunningProcesses.name)
+    }
+
+    /// Who holds `url` or something inside it.
+    public func holder(of url: URL, home: URL) -> CacheSafety.Owner {
+        guard let openFiles else { return .unknown }
+        let path = RemovalGuard.physicalPath(url.path).lowercased()
+        let inside = path + "/"
+        if let open = openFiles.first(where: { $0.key == path || $0.key.hasPrefix(inside) }) { return .running(open.value) }
+        return lock(for: url, home: home).map { .running($0) } ?? .stopped
+    }
+
+    /// The process whose `SingletonLock` guards the app folder `url` belongs to. A cache named `Google` or `obsidian`
+    /// is locked from the folder of the same name in Application Support, or one level below it (`Google/Chrome`).
+    private func lock(for url: URL, home: URL) -> String? {
+        let literalHome = home.standardizedFileURL.path.lowercased() + "/"
+        let path = url.standardizedFileURL.path
+        guard path.lowercased().hasPrefix(literalHome) else { return nil }
+        let parts = path.dropFirst(literalHome.count).split(separator: "/").map(String.init)
+        guard parts.count > 2, parts[0].lowercased() == "library",
+              ["caches", "application support"].contains(parts[1].lowercased()) else { return nil }
+        let data = home.appendingPathComponent("Library/Application Support").appendingPathComponent(parts[2])
+        for folder in [data] + Paths.children(data) {
+            // A link named "host-pid". The host is not compared: a Mac's name changes with the network it joins, and a
+            // process ID taken over by something else only leaves a cache alone.
+            guard let target = try? FileManager.default.destinationOfSymbolicLink(atPath: folder.appendingPathComponent("SingletonLock").path),
+                  let pid = target.split(separator: "-").last.flatMap({ pid_t($0) }), pid > 0,
+                  let name = process(pid) else { continue }
+            return name
+        }
+        return nil
     }
 }
