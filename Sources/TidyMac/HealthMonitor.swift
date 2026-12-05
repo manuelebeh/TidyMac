@@ -57,7 +57,8 @@ final class HealthMonitor: NSObject, UNUserNotificationCenterDelegate {
         if wantThreats { lastThreatCheck = now }
         if wantTrash { lastTrashCheck = now }
         let previousTrash = trashSize
-        let hung = settings.hungApps ? HungApps.current().compactMap(\.localizedName) : []
+        let hungTargets = settings.hungApps ? HungApps.current().compactMap(ForceQuit.Target.init) : []
+        let hung = hungTargets.map(\.name)
         let lastCleanup = History.entries.last { $0.removed > 0 }?.date
         let readings = await Task.detached { () -> HealthAlerts.Readings in
             let memory = SystemMonitor.memory()
@@ -79,7 +80,7 @@ final class HealthMonitor: NSObject, UNUserNotificationCenterDelegate {
         var state = HealthAlerts.State.load()
         let due = HealthAlerts.evaluate(readings, settings: settings, state: &state, now: now)
         state.save()
-        for alert in due { post(alert) }
+        for alert in due { post(alert, hung: hungTargets) }
 
         // Settings › Automations.
         var runs = Automations.State.load()
@@ -128,7 +129,8 @@ final class HealthMonitor: NSObject, UNUserNotificationCenterDelegate {
         Task { await check() }
     }
 
-    func post(_ a: HealthAlerts.Alert) {
+    /// `hung` are the apps a "not responding" alert names; "Force Quit All" is limited to them.
+    func post(_ a: HealthAlerts.Alert, hung: [ForceQuit.Target] = []) {
         guard let center else { print("alert: \(a.title) - \(a.body)"); return }
         let content = UNMutableNotificationContent()
         content.title = a.title
@@ -136,6 +138,7 @@ final class HealthMonitor: NSObject, UNUserNotificationCenterDelegate {
         content.sound = .default
         content.categoryIdentifier = a.kind == .threat ? "threat" : a.kind == .hungApps ? "hung" : "issue"
         content.userInfo = ["key": a.key, "target": a.target]
+        if a.kind == .hungApps { content.userInfo["apps"] = hung.map(\.userInfo) }
         center.add(UNNotificationRequest(identifier: a.key, content: content, trigger: nil))
     }
 
@@ -171,10 +174,11 @@ final class HealthMonitor: NSObject, UNUserNotificationCenterDelegate {
         guard let key = info["key"] as? String else { return }
         let target = info["target"] as? String ?? "smartCare"
         let action = response.actionIdentifier
+        let named = (info["apps"] as? [[String: Any]] ?? []).compactMap(ForceQuit.Target.init(userInfo:))
         await MainActor.run {
             switch action {
             case "forceQuit":
-                for app in HungApps.current() { app.forceTerminate() }
+                HungApps.forceQuit(named)
             case "ignoreDay", "ignore":
                 var state = HealthAlerts.State.load()
                 state.ignore(key, for: action == "ignore" ? nil : 86_400)

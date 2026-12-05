@@ -279,6 +279,8 @@
 "For a day" = "Pendant un jour";
 "For a week" = "Pendant une semaine";
 "Force Quit All" = "Tout forcer à quitter";
+"Force quit %@? Unsaved changes in it will be lost." = "Forcer %@ à quitter ? Les modifications non enregistrées seront perdues.";
+"Force quit %@? Unsaved changes in them will be lost." = "Forcer %@ à quitter ? Leurs modifications non enregistrées seront perdues.";
 "Force Quit" = "Forcer à quitter";
 "Forever" = "Toujours";
 "Found %@, but the notification could not be sent, so TidyMac cannot ask you. Nothing was cleaned." = "%@ trouvés, mais la notification n’a pas pu être envoyée : TidyMac ne peut pas vous demander. Rien n’a été nettoyé.";
