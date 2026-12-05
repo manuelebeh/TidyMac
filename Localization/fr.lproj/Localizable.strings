@@ -512,7 +512,6 @@
 "Quit" = "Quitter";
 "Quitting unused apps can help." = "Quitter les apps inutilisées peut aider.";
 "Ready to give your screen a proper clean? Keyboard locks - no accidental taps." = "Prêt à bien nettoyer votre écran ? Le clavier se verrouille pour éviter les frappes accidentelles.";
-"Rebuilds Mail's envelope index. Mail must be closed." = "Reconstruit l’index des messages de Mail. Mail doit être fermé.";
 "Rebuilds the Spotlight index for the startup disk." = "Reconstruit l’index Spotlight du disque de démarrage.";
 "Recent Items Lists" = "Listes d’éléments récents";
 "Recent Saves" = "Gains récents";
@@ -619,7 +618,6 @@
 "Storage Map Used" = "Carte du stockage utilisée";
 "Storage Map" = "Carte du stockage";
 "Speech Recognition" = "Reconnaissance vocale";
-"Speed Up Mail" = "Accélérer Mail";
 "Stale" = "Inactif";
 "Start Over" = "Recommencer";
 "Start using TidyMac to see your recent time saved." = "Commencez à utiliser TidyMac pour voir le temps gagné récemment.";

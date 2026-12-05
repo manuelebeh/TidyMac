@@ -196,12 +196,20 @@ extension TidyCoreTests {
         XCTAssertEqual(ids(PerformanceEngine.availableTasks { _ in true }), all)
         XCTAssertEqual(ids(PerformanceEngine.availableTasks { $0 != "/usr/sbin/periodic" }), all.filter { $0 != "periodicScripts" })
         // A script only needs its shell, and the check has to see a path it can look up.
-        XCTAssertTrue(ids(PerformanceEngine.availableTasks { $0 == "/bin/sh" }).contains("speedUpMail"))
+        XCTAssertTrue(ids(PerformanceEngine.availableTasks { $0 == "/bin/sh" }).contains("flushDNSCache"))
         XCTAssertTrue(PerformanceEngine.tasks.allSatisfy { $0.command.executable.hasPrefix("/") })
         // The real check, on whichever macOS runs the tests.
         let fm = FileManager.default
         XCTAssertEqual(PerformanceEngine.availableTasks().contains { $0.id == "periodicScripts" }, fm.isExecutableFile(atPath: "/usr/sbin/periodic"))
         XCTAssertTrue(PerformanceEngine.availableTasks().contains { $0.id == "freeUpRAM" })
+    }
+
+    /// The `maild` daemon keeps Mail's index open even while Mail is closed, so no task may rewrite it.
+    func testNoMaintenanceTaskTouchesMailData() {
+        for task in PerformanceEngine.tasks {
+            let words = [task.command.executable] + task.command.arguments
+            XCTAssertFalse(words.contains { $0.contains("Library/Mail") }, task.id)
+        }
     }
 
     func testANewAutomationRuleAsksFirst() {
