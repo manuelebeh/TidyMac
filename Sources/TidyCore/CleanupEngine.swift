@@ -383,14 +383,53 @@ public struct CleanupEngine: ScanEngine {
 
     // MARK: Mail & Trash
 
-    @Sendable static func mailAttachments() -> ResultGroup { mailAttachments(library: Paths.library) }
+    @Sendable static func mailAttachments() -> ResultGroup {
+        mailAttachments(library: Paths.library, running: RunningProcesses.current(), now: Date())
+    }
 
-    /// Nothing is preselected: Mail keeps here the only copy of an attachment that was edited and saved in place.
-    static func mailAttachments(library: URL) -> ResultGroup {
+    /// Mail writes one folder per opened attachment and puts the copy inside. Only a copy nobody wrote to since, a month
+    /// old, is preselected, and only with Mail closed: one edited and saved there may be the only copy.
+    static func mailAttachments(library: URL, running: [AppTerminator.App]?, now: Date) -> ResultGroup {
         let dl = library.appendingPathComponent("Containers/com.apple.mail/Data/Library/Mail Downloads")
-        let items = Paths.children(dl).map { ResultItem.file($0, selected: false) }
+        let mailIsClosed = running.map { apps in !apps.contains { $0.bundleID == "com.apple.mail" } } ?? false
+        let items = Paths.children(dl).map { url -> ResultItem in
+            let copy = mailCopy(url)
+            let old = copy.created.map { now.timeIntervalSince($0) > mailCopyAge } ?? false
+            let item = ResultItem.file(url, selected: mailIsClosed && old && copy.state == .untouched,
+                                       badge: copy.state == .modified ? String(localized: "Modified") : nil)
+            // The folder has a meaningless name; the file in it is what the user recognizes.
+            return copy.file.map { item.with(title: $0) } ?? item
+        }
         return group("mail", String(localized: "Mail Attachments"),
-                     String(localized: "Copies of attachments you opened in Mail. One you edited and saved there may be the only copy."), "paperclip", items)
+                     String(localized: "Copies of attachments you opened in Mail. Copies left untouched for 30 days are selected when Mail is closed; edited ones are yours to check."),
+                     "paperclip", items)
+    }
+
+    static let mailCopyAge: TimeInterval = 30 * 86_400
+
+    enum MailCopyState { case untouched, modified, unknown }
+
+    /// What one entry of Mail Downloads holds. A file saved over keeps a modification date later than its creation; one
+    /// saved beside it (an export, a Save As, an Office lock file) is a second entry or moves the folder's own date.
+    static func mailCopy(_ folder: URL) -> (state: MailCopyState, file: String?, created: Date?) {
+        let fm = FileManager.default
+        // `attributesOfItem` does not follow links.
+        guard let outer = try? fm.attributesOfItem(atPath: folder.path), outer[.type] as? FileAttributeType == .typeDirectory,
+              let names = try? fm.contentsOfDirectory(atPath: folder.path), !names.isEmpty,
+              let folderCreated = outer[.creationDate] as? Date, let folderModified = outer[.modificationDate] as? Date
+        else { return (.unknown, nil, nil) }
+        guard names.count == 1, let name = names.first, !name.hasPrefix("."),
+              let inner = try? fm.attributesOfItem(atPath: folder.appendingPathComponent(name).path)
+        else { return (.modified, nil, folderCreated) }
+        guard inner[.type] as? FileAttributeType == .typeRegular, (inner[.referenceCount] as? Int) == 1,
+              (inner[.ownerAccountID] as? NSNumber)?.uint32Value == getuid(),
+              let created = inner[.creationDate] as? Date, let modified = inner[.modificationDate] as? Date
+        else { return (.unknown, name, folderCreated) }
+        // Writing the copy takes a moment, hence two seconds of slack.
+        let slack: TimeInterval = 2
+        let untouched = modified.timeIntervalSince(created) <= slack && created.timeIntervalSince(folderCreated) <= slack
+            && folderModified.timeIntervalSince(folderCreated) <= slack
+        return (untouched ? .untouched : .modified, name, folderCreated)
     }
 
     @Sendable static func trashBins() -> ResultGroup {

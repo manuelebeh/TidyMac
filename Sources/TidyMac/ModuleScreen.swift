@@ -65,7 +65,7 @@ final class ModuleController: ObservableObject {
 
     func stop() { task?.cancel(); phase = .intro }
 
-    /// Protection, Full Scan and the Malware Finder tool all check launch items; History counts those checks.
+    /// Protection, Full Scan and the Suspicious Launch Agents tool all check launch items; History counts those checks.
     private func recordMalwareScan(_ result: [ResultGroup]) {
         let checksMalware = (module == .protection && (tool == nil || tool?.id == "malwareFinder")) || module == .smartCare
         guard checksMalware else { return }

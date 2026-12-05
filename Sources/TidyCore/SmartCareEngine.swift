@@ -22,7 +22,7 @@ public struct SmartCareEngine: ScanEngine {
             ResultGroup(id: "cleanup", title: String(localized: "Cleanup"), description: String(localized: "Junk files that are safe to remove."),
                         symbol: "trash.circle", items: junk, verb: String(localized: "of junk to clean")),
             ResultGroup(id: "protection", title: String(localized: "Protection"), description: String(localized: "Suspicious background items."),
-                        symbol: "hand.raised", items: await protection, verb: String(localized: "threats to review")),
+                        symbol: "hand.raised", items: await protection, verb: String(localized: "to review")),
             ResultGroup(id: "performance", title: String(localized: "Performance"), description: String(localized: "Recommended maintenance tasks."),
                         symbol: "bolt", items: tasks, verb: String(localized: "tasks to run")),
             ResultGroup(id: "applications", title: String(localized: "Applications"), description: String(localized: "Vital updates."),

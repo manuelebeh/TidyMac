@@ -1,6 +1,6 @@
 import Foundation
 
-/// Protection module: Malware Removal (heuristic), Privacy, Application Permissions.
+/// Protection module: suspicious launch agents (a heuristic, not a virus scan), security settings, Privacy, Application Permissions.
 public struct ProtectionEngine: ScanEngine {
     public init() {}
 
@@ -55,12 +55,13 @@ public struct ProtectionEngine: ScanEngine {
     }
 
     @Sendable static func securitySettings() -> ResultGroup {
-        securityGroup(results: Dictionary(uniqueKeysWithValues: securityChecks.map { ($0.id, Shell.run($0.tool, $0.arguments)) }))
+        securityGroup(results: Dictionary(uniqueKeysWithValues: securityChecks.map { ($0.id, Shell.run($0.tool, $0.arguments)) }),
+                      xprotect: xprotect())
     }
 
     /// Only what needs attention is listed. This reads settings; it says nothing about whether the Mac is infected.
-    static func securityGroup(results: [String: Shell.Result]) -> ResultGroup {
-        let items = securityChecks.compactMap { check -> ResultItem? in
+    static func securityGroup(results: [String: Shell.Result], xprotect: XProtect) -> ResultGroup {
+        var items = securityChecks.compactMap { check -> ResultItem? in
             let status = results[check.id].map { $0.status == 0 ? check.status($0.output) : .unknown } ?? .unknown
             guard status != .on else { return nil }
             return ResultItem(id: "security:\(check.id)", title: check.title,
@@ -68,9 +69,44 @@ public struct ProtectionEngine: ScanEngine {
                               action: .open(URL(string: check.settings)!), selectedByDefault: false,
                               badge: status == .off ? String(localized: "Off") : String(localized: "Unknown"))
         }
+        if !xprotect.isInstalled { items.append(xprotectItem(xprotect)) }
         return ResultGroup(id: "security-settings", title: String(localized: "Security Settings"),
                            description: String(localized: "Built-in protections of macOS that are turned off. This checks settings; it is not a virus scan."),
                            symbol: "lock.shield", items: items, verb: String(localized: "to review"))
+    }
+
+    // MARK: XProtect
+
+    /// Apple's malware protection: its scanner and its signatures. macOS updates both on its own.
+    struct XProtect: Equatable, Sendable {
+        let engine: String?
+        let definitions: String?
+        var isInstalled: Bool { engine != nil || definitions != nil }
+    }
+
+    static let softwareUpdatePane = URL(string: "x-apple.systempreferences:com.apple.Software-Update-Settings.extension")!
+
+    static func xprotect(root: URL = URL(fileURLWithPath: "/Library/Apple/System/Library/CoreServices")) -> XProtect {
+        func version(_ name: String) -> String? {
+            let info = NSDictionary(contentsOf: root.appendingPathComponent("\(name)/Contents/Info.plist"))
+            return info?["CFBundleShortVersionString"] as? String ?? info?["CFBundleVersion"] as? String
+        }
+        return XProtect(engine: version("XProtect.app"), definitions: version("XProtect.bundle"))
+    }
+
+    static func xprotectItem(_ x: XProtect) -> ResultItem {
+        ResultItem(id: "security:xprotect", title: "XProtect",
+                   subtitle: x.isInstalled
+                       ? String(localized: "Apple's built-in malware protection. Engine \(x.engine ?? "?"), definitions \(x.definitions ?? "?"). macOS keeps it up to date.")
+                       : String(localized: "Apple's malware protection was not found. Make sure Software Update installs security responses and system files."),
+                   action: .open(softwareUpdatePane), selectedByDefault: false,
+                   badge: x.isInstalled ? String(localized: "On") : String(localized: "Unknown"))
+    }
+
+    @Sendable static func xprotectStatus() -> ResultGroup {
+        ResultGroup(id: "xprotect", title: "XProtect",
+                    description: String(localized: "Apple's malware protection, built into macOS. TidyMac only reads its version."),
+                    symbol: "checkmark.shield", items: [xprotectItem(xprotect())], verb: String(localized: "to review"))
     }
 
     /// Not a signature engine: flags third-party launch items whose executable is missing,
@@ -98,8 +134,8 @@ public struct ProtectionEngine: ScanEngine {
                                     action: .removeLaunchItem(li.plist, admin: li.isSystemWide),
                                     selectedByDefault: false, badge: String(localized: "Suspicious")))
         }
-        return ResultGroup(id: "malware", title: String(localized: "Malware Removal"),
-                           description: String(localized: "Background items with traits common to adware and malware. Review before removing."),
+        return ResultGroup(id: "malware", title: String(localized: "Suspicious Launch Agents"),
+                           description: String(localized: "Background items with traits common to adware. This is not a virus scan."),
                            symbol: "ladybug", items: items, verb: String(localized: "to remove"))
     }
 

@@ -210,7 +210,7 @@ struct NotificationSettingsView: View {
                 Toggle("Notify when Chrome uses too much memory", isOn: $heavyChrome)
             }
             SettingsSection {
-                Toggle("Notify about detected threats", isOn: $threats)
+                Toggle("Notify about suspicious background items", isOn: $threats)
             } header: {
                 Text("Protection")
             } footer: {

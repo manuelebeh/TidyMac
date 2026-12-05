@@ -51,7 +51,7 @@ public enum ActivityCategory: String, CaseIterable, Codable, Sendable {
         case .largeFiles: String(localized: "Large Files Removed")
         case .similarImages: String(localized: "Similar Images Removed")
         case .downloads: String(localized: "Downloads Removed")
-        case .malwares: String(localized: "Malware Scan Run")
+        case .malwares: String(localized: "Background Items Checked")
         case .spaceLens: String(localized: "Storage Map Used")
         }
     }
@@ -302,7 +302,7 @@ public struct MacHealth: Sendable {
         }
         let lastScan = entries.last { $0.scanned != nil }?.date
         if lastScan.map({ now.timeIntervalSince($0) > week }) ?? true {
-            out.append(Recommendation(id: "malware", title: String(localized: "Run a deep Malware Scan to make sure you are fully safe and protected."),
+            out.append(Recommendation(id: "malware", title: String(localized: "Check your security settings and background items."),
                                       detail: lastScan == nil ? String(localized: "No scans yet.") : String(localized: "Last scan was over a week ago."), target: .protection, severe: false))
         }
         if let t = SystemMonitor.trash(), t.size > 1_000_000_000 {

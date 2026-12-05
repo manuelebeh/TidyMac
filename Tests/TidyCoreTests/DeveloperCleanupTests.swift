@@ -116,13 +116,13 @@ extension TidyCoreTests {
         func result(_ output: String) -> Shell.Result { Shell.Result(status: 0, output: output) }
         let allOn = ["gatekeeper": result("assessments enabled"), "filevault": result("FileVault is On."),
                      "firewall": result("Firewall is enabled. (State = 1)"), "sip": result("System Integrity Protection status: enabled.")]
-        XCTAssertTrue(ProtectionEngine.securityGroup(results: allOn).isEmpty)
+        XCTAssertTrue(ProtectionEngine.securityGroup(results: allOn, xprotect: .init(engine: "1", definitions: "1")).isEmpty)
 
         var some = allOn
         some["filevault"] = result("FileVault is Off.")
         some["firewall"] = Shell.Result(status: 1, output: "Firewall is enabled. (State = 1)")
         some["sip"] = ok
-        let items = ProtectionEngine.securityGroup(results: some).items
+        let items = ProtectionEngine.securityGroup(results: some, xprotect: .init(engine: "1", definitions: "1")).items
         XCTAssertEqual(items.map(\.title), ["FileVault", "Firewall", "System Integrity Protection"])
         XCTAssertEqual(items.map(\.badge), ["Off", "Unknown", "Unknown"], "a failed command proves nothing")
         XCTAssertTrue(items.allSatisfy { !$0.selectedByDefault })
