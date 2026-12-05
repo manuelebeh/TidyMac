@@ -46,6 +46,17 @@ extension TidyCoreTests {
         XCTAssertTrue(FileManager.default.fileExists(atPath: outside.path))
     }
 
+    func testOnlyARemovedListRestartsTheListService() throws {
+        let folder = tmp.appendingPathComponent(sharedLists)
+        let kept = try write("\(sharedLists)/kept.sfl4", 100)
+        let gone = folder.appendingPathComponent("gone.sfl4")
+        func item(_ action: ItemAction) -> ResultItem { ResultItem(title: "list", action: action) }
+        XCTAssertTrue(Executor.removesSharedList([item(.trash(gone))]))
+        XCTAssertTrue(Executor.removesSharedList([item(.trashFiles([kept, gone]))]), "part of a row was removed")
+        XCTAssertFalse(Executor.removesSharedList([item(.trash(kept))]), "nothing was removed")
+        XCTAssertFalse(Executor.removesSharedList([item(.trash(tmp.appendingPathComponent("other.sfl4")))]))
+    }
+
     func testLinkedListsAreNotOffered() throws {
         let favorites = try write("\(sharedLists)/com.apple.LSSharedFileList.FavoriteItems.sfl3", 100)
         let folder = favorites.deletingLastPathComponent()
