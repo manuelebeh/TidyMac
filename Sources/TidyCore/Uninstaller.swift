@@ -203,9 +203,11 @@ public enum Uninstaller {
 
     /// Everything an app leaves behind: matched by its bundle ID or its helpers', by an ID that extends one of those
     /// (`<id>.*`), or, in support, cache and log folders, by the app's exact name. `installed` is every app on the Mac,
-    /// so what belongs to another one stays. `system` is the root of /Library and /var/db; tests point it elsewhere.
+    /// so what belongs to another one stays. `system` is the root of /Library and /var/db; tests point it elsewhere,
+    /// as they do `appGroups`, the app groups an installed app declares.
     public static func leftovers(for app: InstalledApp, installed: [InstalledApp], home: URL = Paths.home,
-                                 system: URL = URL(fileURLWithPath: "/"), fm: FileManager = .default) -> [Leftover] {
+                                 system: URL = URL(fileURLWithPath: "/"), fm: FileManager = .default,
+                                 appGroups: ((URL) -> Set<String>)? = nil) -> [Leftover] {
         guard let bid = app.bundleID?.lowercased(), !bid.hasPrefix("com.apple.") else { return [] }
         let real = { (u: URL) in u.resolvingSymlinksInPath().standardizedFileURL.path }
         let appPath = real(app.url)
@@ -218,6 +220,16 @@ public enum Uninstaller {
         let userData = keepsUserLibraries(app)
         // Another copy of the app uses the same files: only what points into this bundle goes with it.
         let hasCopy = otherIDs.contains(bid)
+        let otherVendors = Set(otherIDs.filter { $0 != bid }.compactMap(vendorPart))
+        // Read only when a group container matched: it means opening the signature of every other app.
+        var claimed: Set<String>?
+        func claimedGroups() -> Set<String> {
+            if let claimed { return claimed }
+            let read = appGroups ?? { declaredAppGroups(of: $0, fm: fm) }
+            let all = others.reduce(into: Set<String>()) { all, other in all.formUnion(read(other.url).map { $0.lowercased() }) }
+            claimed = all
+            return all
+        }
         var out: [Leftover] = []
 
         // A helper ID that does not extend the app's own may serve the vendor's other apps too.
@@ -238,9 +250,9 @@ public enum Uninstaller {
 
         func add(_ u: URL, _ kind: Leftover.Kind, _ match: Match, _ action: ItemAction, size: Int64? = nil,
                  inBundle: Bool = false) {
-            // Application Support/Steam holds the whole game library, and a folder holding another app is not ours.
-            guard !(u.lastPathComponent.lowercased() == "steam"
-                    && u.deletingLastPathComponent().lastPathComponent == "Application Support") else { return }
+            // A folder holding another app is not ours.
+            guard !neverOffered(u, home: home, system: system),
+                  !isVendorFolder(u, of: otherVendors) else { return }
             let path = real(u) + "/"
             guard !otherPaths.contains(where: { $0.hasPrefix(path) }) else { return }
             var item = Leftover(url: u, size: size ?? FileSize.allocated(u), kind: kind, action: action)
@@ -268,7 +280,7 @@ public enum Uninstaller {
         // Some vendors nest per-version folders under their name: Application Support/Google/AndroidStudio2025.1,
         // Caches/JetBrains/IntelliJIdea2025.2. Inside the folder named after the ID's vendor part, a child named
         // after the app (spaces removed), alone or followed by a version, belongs to the app. "Chrome Beta" does not.
-        let vendor = bid.split(separator: ".").dropFirst().first.map(String.init)
+        let vendor = vendorPart(bid)
         func vendorScan(_ dir: URL, _ kind: Leftover.Kind) {
             guard let vendor, vendor.count >= 3 else { return }
             for v in (try? fm.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil)) ?? [] where v.lastPathComponent.lowercased() == vendor {
@@ -315,7 +327,8 @@ public enum Uninstaller {
         // Group containers are named "<team ID>.<group ID>"; the group ID usually starts with the app's ID.
         scan(lib.appendingPathComponent("Group Containers"), .container) { n in
             let parts = n.split(separator: ".", maxSplits: 1)
-            return parts.count == 2 ? byID(String(parts[1])) : nil
+            guard parts.count == 2, let found = byID(String(parts[1])), !claimedGroups().contains(n) else { return nil }
+            return found
         }
         scan(lib.appendingPathComponent("Logs"), .logs, byIDOrName)
         vendorScan(lib.appendingPathComponent("Application Support"), .supportingFiles)
