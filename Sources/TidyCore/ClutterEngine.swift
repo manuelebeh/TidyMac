@@ -15,7 +15,7 @@ public struct ClutterEngine: ScanEngine {
         progress(String(localized: "Duplicates"))
         let dups = Self.duplicates(files)
         progress(String(localized: "Similar images"))
-        let similar = Self.similarImages(files)
+        let similar = Self.similarImages(files, duplicates: dups)
         progress(String(localized: "Downloads"))
         let downloads = Self.downloads()
         progress(String(localized: "Project build folders"))
@@ -224,6 +224,14 @@ public struct ClutterEngine: ScanEngine {
                            symbol: "doc.on.doc", items: items.sorted { ($0.size ?? 0) > ($1.size ?? 0) }, verb: String(localized: "to remove"))
     }
 
+    /// Every file of a duplicate set, the kept copy included.
+    static func duplicateSetPaths(_ group: ResultGroup) -> Set<String> {
+        Set(group.items.flatMap { item -> [String] in
+            guard case .trashDuplicate(let url, let keep, _) = item.action else { return [] }
+            return [url.path, keep.path]
+        })
+    }
+
     /// A regular file's identity on disk and how many names it has; nil for a symbolic link or anything missing.
     static func regularFile(_ url: URL) -> (id: [UInt64], links: Int)? {
         var info = stat()
@@ -243,9 +251,16 @@ public struct ClutterEngine: ScanEngine {
     }
 
     /// Vision feature prints; pairs closer than `threshold` are grouped. Keeps the largest image.
-    public static func similarImages(_ files: [FileInfo], threshold: Float = 0.35, limit: Int = 1500) -> ResultGroup {
+    /// Identical copies are left to Duplicates, which keeps the newest one and checks it before removing another:
+    /// offered here too, the two lists could take both. Pass `duplicates` when already found.
+    public static func similarImages(_ files: [FileInfo], duplicates: ResultGroup? = nil,
+                                     threshold: Float = 0.35, limit: Int = 1500) -> ResultGroup {
         let exts: Set<String> = ["jpg", "jpeg", "png", "heic", "tiff", "webp"]
-        let images = files.filter { exts.contains($0.url.pathExtension.lowercased()) && $0.size > 20_000 }
+        let candidates = files.filter { exts.contains($0.url.pathExtension.lowercased()) && $0.size > 20_000 }
+        // An identical file has the same size, whatever its extension: no other file needs to be read.
+        let sizes = Set(candidates.map(\.size))
+        let identical = duplicateSetPaths(duplicates ?? Self.duplicates(files.filter { sizes.contains($0.size) }))
+        let images = candidates.filter { !identical.contains($0.url.path) }
             .sorted { $0.modified > $1.modified }.prefix(limit)
         var prints: [(FileInfo, VNFeaturePrintObservation)] = []
         for f in images {
