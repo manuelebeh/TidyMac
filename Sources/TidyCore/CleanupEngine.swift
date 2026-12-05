@@ -302,14 +302,15 @@ public struct CleanupEngine: ScanEngine {
         (".cache/huggingface/xet", "Hugging Face"),
     ]
 
-    @Sendable static func aiClutter() -> ResultGroup {
-        let running = RunningProcesses.current()
-        let items = aiPaths.map { (path: $0.0, url: Paths.home($0.0), tool: $0.1) }.filter { Paths.exists($0.url) }
+    @Sendable static func aiClutter() -> ResultGroup { aiClutter(home: Paths.home, running: RunningProcesses.current()) }
+
+    static func aiClutter(home: URL, running: [AppTerminator.App]?) -> ResultGroup {
+        let items = aiPaths.map { (path: $0.0, url: home.appendingPathComponent($0.0), tool: $0.1) }.filter { Paths.exists($0.url) }
             .map { entry -> ResultItem in
                 let subtitle = "\(entry.tool) · \(Paths.abbreviate(entry.url.deletingLastPathComponent()))"
-                // The ones in ~/Library/Caches wait for their app to be closed, like any other cache.
-                guard entry.path.hasPrefix("Library/Caches/") else { return .file(entry.url, subtitle: subtitle) }
-                return cacheItem(entry.url, name: entry.url.lastPathComponent, selected: true, subtitle: subtitle, running: running)
+                // Caches wait for their app to be closed.
+                guard let owner = CacheSafety.ownerName(below: entry.path) else { return .file(entry.url, subtitle: subtitle) }
+                return cacheItem(entry.url, name: owner, selected: true, subtitle: subtitle, running: running)
             }
             .filter { ($0.size ?? 0) > 0 }
         return group("ai-junk", String(localized: "AI Junk Files"),

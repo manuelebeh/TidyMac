@@ -105,4 +105,19 @@ extension TidyCoreTests {
         XCTAssertNil(refusal(vault, "leftovers", running: []))
         XCTAssertNotNil(refusal(vault, "leftovers", running: [app("1Password", "com.1password.1password")]))
     }
+
+    func testAIToolCachesInApplicationSupportWaitForTheirApp() async throws {
+        let cache = try write("Library/Application Support/Claude/Cache/blob", 5_000)
+        _ = try write("Library/Application Support/Cursor/logs/blob", 5_000)
+        let running = [app("Claude", "com.anthropic.claudefordesktop")]
+        let items = CleanupEngine.aiClutter(home: tmp, running: running).items
+        XCTAssertEqual(items.first { $0.title == "Cache" }?.selectedByDefault, false)
+        XCTAssertEqual(items.first { $0.title == "Cache" }?.badge, "In Use")
+        XCTAssertEqual(items.first { $0.title == "logs" }?.selectedByDefault, true)
+
+        let report = await Executor.run([.file(cache.deletingLastPathComponent())], home: tmp, processes: { running })
+        XCTAssertEqual(report.failed.map(\.1), ["Claude is open"])
+        XCTAssertTrue(Paths.exists(cache))
+        XCTAssertNil(CacheSafety.folderName(of: tmp.appendingPathComponent("Library/Application Support/Claude/config.json"), home: tmp))
+    }
 }

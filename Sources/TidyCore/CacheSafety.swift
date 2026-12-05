@@ -78,13 +78,23 @@ public enum CacheSafety {
         return app.map { .running($0.name) } ?? .stopped
     }
 
-    /// The folder of `~/Library/Caches` that `url` is or is inside, where it is written or where it really is.
+    /// The app a path below the home folder waits for: the folder of `~/Library/Caches` it is or is inside, or the app
+    /// of an AI tool cache kept in `~/Library/Application Support`.
+    static func ownerName(below relative: String) -> String? {
+        let parts = relative.split(separator: "/").map(String.init)
+        let lower = relative.lowercased() + "/"
+        if lower.hasPrefix("library/caches/") { return parts.count > 2 ? parts[2] : nil }
+        let isAICache = CleanupEngine.aiPaths.contains { $0.0.hasPrefix("Library/Application Support/") && lower.hasPrefix($0.0.lowercased() + "/") }
+        return isAICache ? parts[2] : nil
+    }
+
+    /// `ownerName` for `url`, where it is written or where it really is.
     static func folderName(of url: URL, home: URL) -> String? {
         let literal = url.standardizedFileURL.path, literalHome = home.standardizedFileURL.path
         let pairs = [(literal, literalHome), (RemovalGuard.physicalPath(literal), RemovalGuard.resolved(literalHome))]
         for (path, home) in pairs {
-            let root = home + "/Library/Caches/"
-            if path.lowercased().hasPrefix(root.lowercased()) { return path.dropFirst(root.count).split(separator: "/").first.map(String.init) }
+            guard path.lowercased().hasPrefix(home.lowercased() + "/") else { continue }
+            if let name = ownerName(below: String(path.dropFirst(home.count + 1))) { return name }
         }
         return nil
     }
@@ -93,7 +103,7 @@ public enum CacheSafety {
     /// may still go, but not while its app is open.
     static let pickedByUser: Set<String> = ["leftovers", "space-lens"]
 
-    /// Why this removal must not happen now, or nil. `running` is only read for something under `~/Library/Caches`.
+    /// Why this removal must not happen now, or nil. `running` is only read when an app has to be closed first.
     static func refusal(for url: URL, category: String?, home: URL, running: () -> [AppTerminator.App]?) -> String? {
         guard let name = folderName(of: url, home: home) else { return nil }
         if verdict(name: name) == .never, !pickedByUser.contains(category ?? "") { return String(localized: "Kept: macOS or an app relies on it") }

@@ -12,7 +12,7 @@ public enum Executor {
         var report = ActionReport()
         var adminItems: [(ResultItem, String)] = []
         let home = homeURL.standardizedFileURL.path
-        // Read once, and only if something under ~/Library/Caches is being removed.
+        // Read once, and only if a cache that waits for its app is being removed.
         var seen: [AppTerminator.App]??
         func running() -> [AppTerminator.App]? {
             if let seen { return seen }

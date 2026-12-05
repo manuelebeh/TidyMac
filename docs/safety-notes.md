@@ -24,14 +24,16 @@ leaves under it.
 `CacheSafety` never offers sync, account, password manager, system interface and security agent caches, nor Coursier's
 and PDM's folders. Browser, tool and model caches are offered but not preselected. The cache of an open app, or any
 cache when the running processes cannot be read, is not preselected. `Executor` checks again right before moving
-anything out of `~/Library/Caches`. The Uninstaller, App Leftovers and Space Lens may still remove what the scans never
+anything out of `~/Library/Caches`. The AI tool caches kept in `~/Library/Application Support` wait for their app the
+same way. The Uninstaller, App Leftovers and Space Lens may still remove what the scans never
 offer, since the user picks it, but not while its app is open.
 
 ### What catches it now
 
 `Tests/TidyCoreTests/UserCacheSafetyTests.swift`: `testDangerousCachesAreNeverOffered`,
 `testToolAndBrowserCachesAreNeverPreselected`, `testCacheOfARunningAppIsNotPreselected`,
-`testUnknownProcessListPreselectsNothing` and `testExecutorRefusesACacheThatMustStay`.
+`testUnknownProcessListPreselectsNothing`, `testExecutorRefusesACacheThatMustStay` and
+`testAIToolCachesInApplicationSupportWaitForTheirApp`.
 
 ## 2026-12-04: Automations could delete for good with nobody watching
 
