@@ -1,3 +1,4 @@
+import Darwin
 import Foundation
 
 public enum Executor {
@@ -68,7 +69,7 @@ public enum Executor {
                                 admin: (String) -> Shell.Result = Shell.runAsAdministrator) -> ActionReport {
         var usage: ClutterEngine.ArtifactUsage?
         var report = ActionReport()
-        var adminItems: [(ResultItem, String)] = []
+        var adminItems: [(item: ResultItem, command: String, guarded: String?)] = []
         // Where the plists removed as root are kept, made only when there is one.
         let stamp = Date().formatted(.iso8601.timeSeparator(.omitted)) + "-" + UUID().uuidString.prefix(4)
         let kept = homeURL.appendingPathComponent("Library/Application Support/TidyMac/Removed Launch Items/\(stamp)")
@@ -129,16 +130,16 @@ public enum Executor {
                     if fm.isDeletableFile(atPath: url.path) {
                         try fm.removeItem(at: url)
                     } else {
-                        adminItems.append((item, Command("/bin/rm", "-rf", url.path).shellText)); continue
+                        adminItems.append(try rootRemoval(url, item)); continue
                     }
                 case .adminDelete(let url):
                     try unchanged(url, item, permanent: true)
                     try allow(url, permanent: true)
-                    adminItems.append((item, Command("/bin/rm", "-rf", url.path).shellText)); continue
+                    adminItems.append(try rootRemoval(url, item)); continue
                 case .deleteSnapshot(let uuid, let name):
                     try LocalSnapshotReader.remove(uuid: uuid, name: name)
                 case .run(let command, let admin):
-                    if admin { adminItems.append((item, command.shellText)); continue }
+                    if admin { adminItems.append((item, command.shellText, nil)); continue }
                     let r = Shell.run(command.executable, command.arguments, timeout: nil)
                     if r.status != 0 { throw Failure(r.output.isEmpty ? String(localized: "Exit \(r.status)") : r.output) }
                 case .removeLaunchItem(let url, let admin):
@@ -152,7 +153,9 @@ public enum Executor {
                         try fm.createDirectory(at: folder, withIntermediateDirectories: true)
                         keptFolders.append(folder)
                         let copy = folder.appendingPathComponent(url.lastPathComponent)
-                        adminItems.append((item, launch.removalScript(for: url, domains: domains, copy: copy))); continue
+                        // Checked before the job is stopped: nothing is, if the plist is not the one scanned.
+                        adminItems.append((item, launch.removalScript(for: url, domains: domains, copy: copy), rootGuard(url, item)))
+                        continue
                     }
                     // Checked before the job is stopped, so a refused item is left running as it was.
                     try allowInTrash(url, home: home)
@@ -182,16 +185,17 @@ public enum Executor {
         }
 
         // The item the others depend on was refused before reaching the script: nothing else may run.
-        if gate != nil, adminItems.first?.0.url != gate { adminItems = [] }
+        if gate != nil, adminItems.first?.item.url != gate { adminItems = [] }
 
         if !adminItems.isEmpty {
-            let r = admin(adminScript(adminItems.map(\.1), gate: gate))
+            let r = admin(adminScript(adminItems.map(\.command), guards: adminItems.map(\.guarded), gate: gate))
             let lines = outputLines(r.output)
             for (i, pair) in adminItems.enumerated() {
-                if r.status == 0 && lines.contains("OK:\(i)") { report.succeeded.append(pair.0); continue }
+                if r.status == 0 && lines.contains("OK:\(i)") { report.succeeded.append(pair.item); continue }
+                let changed = r.status == 0 && lines.contains("CHANGED:\(i)")
                 // Behind a gate, an item without its own answer was never attempted.
-                if gate != nil, i > 0, r.status != 0 || !lines.contains("KO:\(i)") { continue }
-                report.failed.append((pair.0, r.status == 0 ? String(localized: "Command failed") : String(localized: "Administrator authorization was cancelled")))
+                if gate != nil, i > 0, !changed, r.status != 0 || !lines.contains("KO:\(i)") { continue }
+                report.failed.append((pair.item, changed ? String(localized: "Changed since the scan") : adminFailure(r)))
             }
         }
         // Nothing was kept after a cancelled prompt or a failure: leave no empty folder behind.
@@ -201,11 +205,49 @@ public enum Executor {
         return report
     }
 
+    private static func rootRemoval(_ url: URL, _ item: ResultItem) throws -> (ResultItem, String, String?) {
+        let path = RemovalGuard.physicalPath(url.standardizedFileURL.path)
+        return (item, Command("/bin/rm", "-rf", path).shellText, rootGuard(url, item))
+    }
+
+    /// The password prompt can stay open for minutes, so the script looks at the item again, as root, right before
+    /// acting: no folder on the way may have become a link, and it must still be what the scan listed. Nothing left
+    /// there is fine.
+    static func rootGuard(_ url: URL, _ item: ResultItem) -> String {
+        let path = RemovalGuard.physicalPath(url.standardizedFileURL.path)
+        let p = quote(path), gone = "[ ! -e \(p) ] && [ ! -L \(p) ]"
+        // Without an identity there was nothing to read, and there must still be nothing.
+        guard let then = item.identities[url.path] else { return gone }
+        var folder = "", checks: [String] = []
+        for name in path.split(separator: "/").dropLast() {
+            folder += "/" + name
+            checks.append("[ ! -L \(quote(folder)) ]")
+        }
+        let isLink = then.type == S_IFLNK
+        checks.append(isLink ? "[ -L \(p) ]" : "[ ! -L \(p) ]")
+        if item.category.map(rewrittenByTheirApp.contains) == true {
+            checks.append("[ \"$(/usr/bin/stat -f %d \(p))\" = '\(then.device)' ]")
+            if !isLink { checks.append(then.type == S_IFDIR ? "[ -d \(p) ]" : "[ ! -d \(p) ]") }
+        } else {
+            checks.append("[ \"$(/usr/bin/stat -f %d:%i \(p))\" = '\(then.device):\(then.inode)' ]")
+        }
+        return "{ \(gone); } || { \(checks.joined(separator: " && ")); }"
+    }
+
+    /// Only error -128 means the user closed the prompt.
+    static func adminFailure(_ r: Shell.Result) -> String {
+        if r.status == 0 { return String(localized: "Command failed") }
+        if r.output.contains("(-128)") { return String(localized: "Administrator authorization was cancelled") }
+        return String(localized: "Administrator command failed: \(r.output)")
+    }
+
     /// Each command reports its own status so one failure does not hide the others. With `gate`, the commands after the
     /// first one run only if nothing is left at that path.
-    static func adminScript(_ commands: [String], gate: URL?) -> String {
+    static func adminScript(_ commands: [String], guards: [String?] = [], gate: URL?) -> String {
         let steps = commands.enumerated().map { i, command in
-            "( \(command) ) >/dev/null 2>&1 && echo OK:\(i) || echo KO:\(i)"
+            let step = "( \(command) ) >/dev/null 2>&1 && echo OK:\(i) || echo KO:\(i)"
+            guard i < guards.count, let check = guards[i] else { return step }
+            return "if \(check); then \(step); else echo CHANGED:\(i); fi"
         }
         guard let gate, steps.count > 1 else { return steps.joined(separator: "; ") }
         let path = quote(gate.path)

@@ -34,11 +34,19 @@ public enum MoveToApplications {
         let destination = applications.appendingPathComponent(bundle.lastPathComponent)
         if let reason = RemovalGuard.refusal(for: destination, permanent: true) { throw Executor.Failure(reason) }
         let r = Shell.runAsAdministrator(administratorScript(from: bundle, to: destination))
-        if r.status != 0 { throw Executor.Failure(r.output) }
+        if r.status != 0 { throw Executor.Failure(Executor.adminFailure(r)) }
+        if Executor.outputLines(r.output).contains("CHANGED") { throw Executor.Failure(String(localized: "Changed since the scan")) }
         return destination
     }
 
+    /// Replaces only what is at the destination now: while the prompt was open, something else may have taken its place.
     static func administratorScript(from bundle: URL, to destination: URL) -> String {
-        Command("/bin/rm", "-rf", destination.path).shellText + " && " + Command("/usr/bin/ditto", bundle.path, destination.path).shellText
+        let path = Executor.quote(destination.path)
+        let unchanged = FileIdentity.read(destination).map {
+            "[ ! -L \(path) ] && [ \"$(/usr/bin/stat -f %d:%i \(path))\" = '\($0.device):\($0.inode)' ]"
+        } ?? "[ ! -e \(path) ] && [ ! -L \(path) ]"
+        let replace = Command("/bin/rm", "-rf", destination.path).shellText + " && "
+            + Command("/usr/bin/ditto", bundle.path, destination.path).shellText
+        return "if \(unchanged); then \(replace); else echo CHANGED; fi"
     }
 }

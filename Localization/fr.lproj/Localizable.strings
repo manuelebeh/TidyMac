@@ -65,6 +65,7 @@
 "Add items to this list directly from TidyMac's detailed scan results: right-click an item and choose Add to Ignore List." = "Ajoutez des éléments à cette liste depuis les résultats détaillés de TidyMac : cliquez sur un élément avec le bouton droit et choisissez Ajouter à la liste d’exclusion.";
 "Add to Ignore List" = "Ajouter à la liste d’exclusion";
 "Add" = "Ajouter";
+"Administrator command failed: %@" = "La commande administrateur a échoué : %@";
 "Administrator authorization was cancelled" = "L’autorisation d’administrateur a été annulée";
 "Agent for all users" = "Agent pour tous les utilisateurs";
 "All Applications" = "Toutes les applications";
