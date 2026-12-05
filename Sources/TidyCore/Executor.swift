@@ -4,17 +4,36 @@ public enum Executor {
     /// Runs the actions of `items`. Every action that needs root is collected into a single
     /// shell script and run through one administrator prompt, so the user authenticates once.
     public static func run(_ items: [ResultItem], fm: FileManager = .default) async -> ActionReport {
+        await run(items, fm: fm, home: Paths.home, processes: RunningProcesses.current)
+    }
+
+    static func run(_ items: [ResultItem], fm: FileManager = .default, home homeURL: URL,
+                    processes: () -> [AppTerminator.App]?) async -> ActionReport {
         var report = ActionReport()
         var adminItems: [(ResultItem, String)] = []
-        let home = Paths.home.standardizedFileURL.path
+        let home = homeURL.standardizedFileURL.path
+        // Read once, and only if a cache that waits for its app is being removed.
+        var seen: [AppTerminator.App]??
+        func running() -> [AppTerminator.App]? {
+            if let seen { return seen }
+            let now = processes()
+            seen = .some(now)
+            return now
+        }
+        /// An app may have been opened since the scan.
+        func checkCache(_ url: URL, _ item: ResultItem) throws {
+            if let reason = CacheSafety.refusal(for: url, category: item.category, home: homeURL, running: running) { throw Failure(reason) }
+        }
 
         for item in items {
             do {
                 switch item.action {
                 case .trash(let url):
+                    try checkCache(url, item)
                     try moveToTrash(url, home: home, fm: fm)
                 case .trashDuplicate(let url, let keep, let digest):
                     try verifyDuplicate(url, of: keep, digest: digest)
+                    try checkCache(url, item)
                     try moveToTrash(url, home: home, fm: fm)
                 case .delete(let url):
                     try allow(url, permanent: true)

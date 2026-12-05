@@ -1,0 +1,159 @@
+import Darwin
+import Foundation
+
+/// What may be done with a folder of `~/Library/Caches`. Not all of them hold something an app rebuilds by itself, and
+/// emptying one under a running app can break it.
+public enum CacheSafety {
+    public enum Verdict: Equatable, Sendable {
+        /// Not offered.
+        case never
+        /// Offered, never preselected: tools, models or downloads that cost something to get back.
+        case review
+        case clean
+    }
+
+    /// Sync, account and identity state, and folders named "caches" that hold installed software. Emptying the account
+    /// ones brings up a series of login keychain prompts.
+    static let neverNames: Set<String> = lowercased([
+        "com.apple.bird", "CloudKit", "com.apple.cloudkit", "com.apple.cloudd", "com.apple.FileProvider",
+        "com.apple.containermanagerd", "FamilyCircle", "com.apple.HomeKit",
+        "com.apple.Safari.SafeBrowsing", "com.apple.akd", "com.apple.ap.adprivacyd", "GeoServices",
+        "com.apple.identityservicesd", "com.apple.itunescloudd", "com.apple.passd",
+        // The JDK installed by `cs setup`, and packages that project environments only link to.
+        "Coursier", "pdm",
+    ])
+    /// Matched anywhere in the name, so a daemon or password manager nobody listed is still left alone.
+    static let neverFragments = [
+        "account", "icloud", "appleid", "keychain", "authkit", "authentication", "passkit", "screentime", "inputmethod",
+        "1password", "agilebits", "bitwarden", "lastpass", "dashlane", "keepass", "authy", "yubico",
+    ]
+    /// System interface, whose panels can stay blank until logout, and security agents, which can report a removal as
+    /// tampering.
+    static let neverPrefixes = [
+        "com.apple.finder", "com.apple.dock", "com.apple.controlcenter", "com.apple.systempreferences",
+        "com.apple.systemsettings", "com.apple.settings", "com.apple.spotlight", "com.apple.fontregistry",
+        "com.crowdstrike.", "com.sentinelone.", "com.sentinel-labs.", "com.eset.", "com.jamf.", "com.jamfsoftware.",
+        "com.paloaltonetworks.", "com.cisco.anyconnect", "com.cisco.secureclient",
+    ]
+    /// Browsers, browsers that test tools launch, models, tool environments and the caches of apps that rely on them.
+    static let reviewNames: Set<String> = lowercased([
+        "Homebrew", "Google", "Chromium", "BraveSoftware", "Microsoft Edge", "Vivaldi", "Arc", "Dia", "com.ardia.browser",
+        "Cypress", "camoufox", "llama.cpp", "Buzz", "JetBrains", "pypoetry", "pnpm", "mbx", "Adobe", "Media Cache Files",
+        "kitty", "com.apple.Safari",
+    ])
+    static let reviewPrefixes = ["company.thebrowser.", "ms-playwright", "com.adobe."]
+
+    /// Bundle IDs behind folders that are not named after one. An entry ending in a dot covers a whole vendor.
+    static let owners: [String: [String]] = [
+        "google": ["com.google.chrome", "com.google.android.studio"], "chromium": ["org.chromium.chromium"],
+        "bravesoftware": ["com.brave.browser"], "microsoft edge": ["com.microsoft.edgemac"],
+        "vivaldi": ["com.vivaldi.vivaldi"], "arc": ["company.thebrowser.browser"], "dia": ["company.thebrowser.dia"], "mozilla": ["org.mozilla."],
+        "firefox": ["org.mozilla.firefox"], "zen": ["app.zen-browser.zen"], "jetbrains": ["com.jetbrains."],
+        "adobe": ["com.adobe."], "kitty": ["net.kovidgoyal.kitty"],
+    ]
+
+    public static func verdict(name: String) -> Verdict {
+        let n = name.lowercased()
+        if neverNames.contains(n) || neverFragments.contains(where: n.contains) || neverPrefixes.contains(where: n.hasPrefix) { return .never }
+        if reviewNames.contains(n) || reviewPrefixes.contains(where: n.hasPrefix) { return .review }
+        return .clean
+    }
+
+    public enum Owner: Equatable, Sendable {
+        case running(String)
+        case stopped
+        /// The running processes could not be read: treated like an open app.
+        case unknown
+    }
+
+    public static func owner(of name: String, among running: [AppTerminator.App]?) -> Owner {
+        guard let running else { return .unknown }
+        let folder = URL(fileURLWithPath: "/Library/Caches").appendingPathComponent(name)
+        if let app = AppTerminator.related(to: [folder], among: running).first { return .running(app.name) }
+        let aliases = owners[name.lowercased()] ?? []
+        let app = running.first { app in
+            guard let id = app.bundleID?.lowercased() else { return false }
+            return aliases.contains { $0.hasSuffix(".") ? id.hasPrefix($0) : id == $0 || id.hasPrefix($0 + ".") }
+        }
+        return app.map { .running($0.name) } ?? .stopped
+    }
+
+    /// The app a path below the home folder waits for: the folder of `~/Library/Caches` it is or is inside, or the app
+    /// of an AI tool cache kept in `~/Library/Application Support`.
+    static func ownerName(below relative: String) -> String? {
+        let parts = relative.split(separator: "/").map(String.init)
+        let lower = relative.lowercased() + "/"
+        if lower.hasPrefix("library/caches/") { return parts.count > 2 ? parts[2] : nil }
+        let isAICache = CleanupEngine.aiPaths.contains { $0.0.hasPrefix("Library/Application Support/") && lower.hasPrefix($0.0.lowercased() + "/") }
+        return isAICache ? parts[2] : nil
+    }
+
+    /// `ownerName` for `url`, where it is written or where it really is.
+    static func folderName(of url: URL, home: URL) -> String? {
+        let literal = url.standardizedFileURL.path, literalHome = home.standardizedFileURL.path
+        let pairs = [(literal, literalHome), (RemovalGuard.physicalPath(literal), RemovalGuard.resolved(literalHome))]
+        for (path, home) in pairs {
+            guard path.lowercased().hasPrefix(home.lowercased() + "/") else { continue }
+            if let name = ownerName(below: String(path.dropFirst(home.count + 1))) { return name }
+        }
+        return nil
+    }
+
+    /// Categories where the user picked these very files, such as an app being uninstalled: what the scans never offer
+    /// may still go, but not while its app is open.
+    static let pickedByUser: Set<String> = ["leftovers", "space-lens"]
+
+    /// Why this removal must not happen now, or nil. `running` is only read when an app has to be closed first.
+    static func refusal(for url: URL, category: String?, home: URL, running: () -> [AppTerminator.App]?) -> String? {
+        guard let name = folderName(of: url, home: home) else { return nil }
+        if verdict(name: name) == .never, !pickedByUser.contains(category ?? "") { return String(localized: "Kept: macOS or an app relies on it") }
+        return switch owner(of: name, among: running()) {
+        case .running(let app): String(localized: "\(app) is open")
+        case .unknown: String(localized: "Could not check whether its app is open")
+        case .stopped: nil
+        }
+    }
+
+    private static func lowercased(_ names: [String]) -> Set<String> { Set(names.map { $0.lowercased() }) }
+}
+
+/// Every process of this Mac that can be read, not only apps with a Dock icon: a menu bar app or a helper holds its
+/// caches just as well.
+public enum RunningProcesses {
+    /// nil when the list cannot be read.
+    public static func current() -> [AppTerminator.App]? {
+        let count = proc_listallpids(nil, 0)
+        guard count > 0 else { return nil }
+        var pids = [pid_t](repeating: 0, count: Int(count) + 64)
+        let found = proc_listallpids(&pids, Int32(pids.count * MemoryLayout<pid_t>.stride))
+        guard found > 0 else { return nil }
+
+        var path = [CChar](repeating: 0, count: 4 * Int(MAXPATHLEN))
+        var ids: [String: String?] = [:]
+        var apps: Set<AppTerminator.App> = []
+        for pid in pids.prefix(Int(found)) where pid > 0 && pid != getpid() {
+            guard proc_pidpath(pid, &path, UInt32(path.count)) > 0 else { continue }
+            let executable = URL(fileURLWithPath: String(cString: path))
+            let bundles = bundles(containing: executable)
+            if bundles.isEmpty {
+                apps.insert(.init(pid: pid, name: executable.lastPathComponent, bundleID: nil, bundleURL: nil))
+            }
+            // A helper inside an app counts for that app too.
+            for bundle in bundles {
+                let id = ids[bundle.path] ?? Bundle(url: bundle)?.bundleIdentifier
+                ids[bundle.path] = id
+                apps.insert(.init(pid: pid, name: bundle.deletingPathExtension().lastPathComponent, bundleID: id, bundleURL: bundle))
+            }
+        }
+        return apps.isEmpty ? nil : Array(apps)
+    }
+
+    static func bundles(containing executable: URL) -> [URL] {
+        var url = executable, out: [URL] = []
+        while url.pathComponents.count > 1 {
+            url.deleteLastPathComponent()
+            if ["app", "appex", "xpc"].contains(url.pathExtension) { out.append(url) }
+        }
+        return out
+    }
+}

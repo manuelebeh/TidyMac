@@ -259,7 +259,7 @@ extension TidyCoreTests {
 
     func testCloudCachesAreNeverOffered() {
         for name in ["com.apple.bird", "CloudKit", "com.apple.cloudkit", "com.apple.cloudd", "com.apple.FileProvider"] {
-            XCTAssertTrue(CleanupEngine.protectedCaches.contains(name), name)
+            XCTAssertEqual(CacheSafety.verdict(name: name), .never, name)
         }
     }
 
