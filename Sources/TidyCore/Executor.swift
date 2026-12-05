@@ -10,6 +10,46 @@ public enum Executor {
     static func run(_ items: [ResultItem], fm: FileManager = .default, home homeURL: URL,
                     processes: () -> [AppTerminator.App]?,
                     artifactUsage: () -> ClutterEngine.ArtifactUsage = ClutterEngine.ArtifactUsage.current) async -> ActionReport {
+        let report = perform(items, fm: fm, home: homeURL, processes: processes, artifactUsage: artifactUsage)
+        History.record(report)
+        return report
+    }
+
+    /// Removes `parent`, then `children` only once it is gone: an app that stays keeps its files. Children never
+    /// attempted are not in the report.
+    public static func run(_ children: [ResultItem], after parent: ResultItem, fm: FileManager = .default) async -> ParentFirstReport {
+        await run(children, after: parent, fm: fm, home: Paths.home, processes: RunningProcesses.current)
+    }
+
+    static func run(_ children: [ResultItem], after parent: ResultItem, fm: FileManager = .default, home homeURL: URL,
+                    processes: () -> [AppTerminator.App]?,
+                    admin: (String) -> Shell.Result = Shell.runAsAdministrator) async -> ParentFirstReport {
+        // When the parent needs root, what else needs it goes in the same script, so the password is asked once.
+        var rootChildren: [ResultItem] = [], later = children
+        var gate: URL?
+        if case .adminDelete(let url) = parent.action {
+            gate = url
+            rootChildren = children.filter { needsRoot($0.action) }
+            later = children.filter { !needsRoot($0.action) }
+        }
+        var report = perform([parent] + rootChildren, fm: fm, home: homeURL, processes: processes, gate: gate, admin: admin)
+        let removed = report.succeeded.contains { $0.id == parent.id } && parent.url.map(isGone) == true
+        if removed {
+            let rest = perform(later, fm: fm, home: homeURL, processes: processes, admin: admin)
+            report.succeeded += rest.succeeded
+            report.failed += rest.failed
+            report.needsAccess += rest.needsAccess
+        }
+        History.record(report)
+        return ParentFirstReport(report: report, parentRemoved: removed)
+    }
+
+    /// With `gate`, the first item is the one the others depend on: they are only removed once `gate` is gone.
+    private static func perform(_ items: [ResultItem], fm: FileManager, home homeURL: URL,
+                                processes: () -> [AppTerminator.App]?,
+                                artifactUsage: () -> ClutterEngine.ArtifactUsage = ClutterEngine.ArtifactUsage.current,
+                                gate: URL? = nil,
+                                admin: (String) -> Shell.Result = Shell.runAsAdministrator) -> ActionReport {
         var usage: ClutterEngine.ArtifactUsage?
         var report = ActionReport()
         var adminItems: [(ResultItem, String)] = []
@@ -103,20 +143,45 @@ public enum Executor {
             _ = Shell.run("/usr/bin/killall", ["sharedfilelistd"], timeout: 10)
         }
 
+        // The item the others depend on was refused before reaching the script: nothing else may run.
+        if gate != nil, adminItems.first?.0.url != gate { adminItems = [] }
+
         if !adminItems.isEmpty {
-            // Each command reports its own status so one failure does not hide the others.
-            let script = adminItems.enumerated().map { i, pair in
-                "( \(pair.1) ) >/dev/null 2>&1 && echo OK:\(i) || echo KO:\(i)"
-            }.joined(separator: "; ")
-            let r = Shell.runAsAdministrator(script)
+            let r = admin(adminScript(adminItems.map(\.1), gate: gate))
             let lines = outputLines(r.output)
             for (i, pair) in adminItems.enumerated() {
-                if r.status == 0 && lines.contains("OK:\(i)") { report.succeeded.append(pair.0) }
-                else { report.failed.append((pair.0, r.status == 0 ? String(localized: "Command failed") : String(localized: "Administrator authorization was cancelled"))) }
+                if r.status == 0 && lines.contains("OK:\(i)") { report.succeeded.append(pair.0); continue }
+                // Behind a gate, an item without its own answer was never attempted.
+                if gate != nil, i > 0, r.status != 0 || !lines.contains("KO:\(i)") { continue }
+                report.failed.append((pair.0, r.status == 0 ? String(localized: "Command failed") : String(localized: "Administrator authorization was cancelled")))
             }
         }
-        History.record(report)
         return report
+    }
+
+    /// Each command reports its own status so one failure does not hide the others. With `gate`, the commands after the
+    /// first one run only if nothing is left at that path.
+    static func adminScript(_ commands: [String], gate: URL?) -> String {
+        let steps = commands.enumerated().map { i, command in
+            "( \(command) ) >/dev/null 2>&1 && echo OK:\(i) || echo KO:\(i)"
+        }
+        guard let gate, steps.count > 1 else { return steps.joined(separator: "; ") }
+        let path = quote(gate.path)
+        return "\(steps[0]); if [ ! -e \(path) ] && [ ! -L \(path) ]; then \(steps.dropFirst().joined(separator: "; ")); fi"
+    }
+
+    static func needsRoot(_ action: ItemAction) -> Bool {
+        switch action {
+        case .adminDelete: true
+        case .run(_, let admin), .removeLaunchItem(_, let admin): admin
+        case .trash, .trashFiles, .trashDuplicate, .delete, .deleteSnapshot, .removeLoginItem, .open: false
+        }
+    }
+
+    /// Nothing at that path, not even a broken link. A path that cannot be read does not count as gone.
+    static func isGone(_ url: URL) -> Bool {
+        var info = stat()
+        return lstat(url.path, &info) != 0 && errno == ENOENT
     }
 
     /// Whether a shared file list is now gone. Failed items count too: a grouped row can fail after removing some.

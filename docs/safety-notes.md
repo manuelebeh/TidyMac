@@ -3,6 +3,30 @@
 Every time TidyMac removed, or could have removed, something it should not have. Each entry names the test that would
 catch it again. A lesson that is only written down is not done.
 
+## 2026-12-05: A cancelled uninstall left the app without its files
+
+Found in an internal review, no report. **Affected:** 1.0.0-rc.1 and 1.0.0-rc.2.
+
+### What happened
+
+The app and its leftovers were removed in one pass. An app needing an administrator waited for the password prompt,
+while its files in the home folder went to the Trash at once.
+
+### What could be lost
+
+Settings, containers and support files of an app that stayed installed, when the prompt was cancelled or the app could
+not be moved. The files went to the Trash.
+
+### What changed
+
+The app is removed first, and its files only once nothing is left at its path. The administrator script checks the
+same before touching system files, with a single password prompt.
+
+### What catches it now
+
+`Tests/TidyCoreTests/UninstallerOrderTests.swift`: `testCancelledPasswordKeepsEverything`,
+`testLeftoversWaitForTheApp` and `testRootScriptSkipsLeftoversWhileAppIsThere`.
+
 ## 2026-12-05: Uninstalling an app took other apps' data
 
 Found in an internal review, no report. **Affected:** 1.0.0-rc.1 and 1.0.0-rc.2.

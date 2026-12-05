@@ -115,6 +115,13 @@ public struct ActionReport: Sendable {
     }
 }
 
+/// What happened to an item and to those that were only to be removed after it.
+public struct ParentFirstReport: Sendable {
+    public var report: ActionReport
+    /// False means the item is still there and the others were left alone.
+    public var parentRemoved: Bool
+}
+
 /// A module's scanner. `progress` receives the location currently being looked at.
 public protocol ScanEngine: Sendable {
     func scan(progress: @escaping @Sendable (String) -> Void) async -> [ResultGroup]

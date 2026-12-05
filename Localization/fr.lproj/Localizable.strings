@@ -17,6 +17,7 @@
 "%@ is not responding. Force quit it from TidyMac's menu, or wait until it responds." = "%@ ne répond pas. Forcez cette app à quitter depuis le menu de TidyMac ou attendez qu’elle réponde.";
 "%@ is not responding. Force quit or wait until it responds." = "%@ ne répond pas. Forcez cette app à quitter ou attendez qu’elle réponde.";
 "%@ is open" = "%@ est ouverte";
+"%@ is still installed, so its files were not touched. %@" = "%1$@ est toujours installée, ses fichiers n’ont donc pas été touchés. %2$@";
 "%@ is ready to be updated. Get the latest features and security fixes." = "%@ peut être mise à jour. Profitez des dernières fonctionnalités et corrections de sécurité.";
 "%@ of %@ used" = "%1$@ utilisés sur %2$@";
 "%@ of junk cleaned." = "%@ de fichiers inutiles nettoyés.";
