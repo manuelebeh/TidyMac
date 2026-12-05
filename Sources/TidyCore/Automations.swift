@@ -190,8 +190,8 @@ public enum Automations {
         // `Executor` falls back to an administrator prompt for Trash items it cannot delete.
         case .delete(let url): fm.isDeletableFile(atPath: url.path)
         case .run(_, let admin), .removeLaunchItem(_, let admin): !admin
-        // A snapshot cannot be put back: someone has to pick it.
-        case .adminDelete, .deleteSnapshot, .homebrewUninstall, .open: false
+        // A snapshot or a pruned package cannot be put back: someone has to pick it.
+        case .adminDelete, .deleteSnapshot, .homebrewUninstall, .prune, .open: false
         }
     }
 }

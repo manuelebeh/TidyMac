@@ -153,8 +153,7 @@ final class ModuleController: ObservableObject {
     }
 
     func toggle(_ group: ResultGroup) {
-        let ids = Set(group.items.map(\.id))
-        if ids.isSubset(of: selected) { selected.subtract(ids) } else { selected.formUnion(ids) }
+        selected = ResultItem.clickingBox(group.items, selected: selected)
     }
 
     func selectedSize(of g: ResultGroup) -> Int64 { g.items.filter { selected.contains($0.id) }.reduce(0) { $0 + ($1.size ?? 0) } }
@@ -461,18 +460,12 @@ struct GroupCard: View {
     let items: [ResultItem]
     @ObservedObject var controller: ModuleController
 
-    private var state: Bool? {
-        let n = items.filter { controller.selected.contains($0.id) }.count
-        return n == 0 ? false : n == items.count ? true : nil
-    }
+    private var state: Bool? { ResultItem.boxState(items, selected: controller.selected) }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 12) {
-                CheckBox(state: state) {
-                    let ids = Set(items.map(\.id))
-                    if state == true { controller.selected.subtract(ids) } else { controller.selected.formUnion(ids) }
-                }
+                CheckBox(state: state) { controller.selected = ResultItem.clickingBox(items, selected: controller.selected) }
                 IconChip(symbol: group.symbol, tint: controller.module.tint, size: 30)
                 VStack(alignment: .leading, spacing: 1) {
                     Text(group.title).font(.system(size: 14, weight: .semibold))
@@ -537,14 +530,15 @@ struct DoneView: View {
     @ObservedObject private var access = FullDiskAccessWatcher.shared
     var body: some View {
         let r = controller.report ?? ActionReport()
-        let ok = r.failed.isEmpty
+        let ok = r.failed.isEmpty && r.busy.isEmpty
         // Centred like the intro and the empty results; scrolls only when a long list of failures needs the room.
         GeometryReader { geo in
         ScrollView {
             VStack(spacing: DS.Space.item) {
                 IconChip(symbol: ok ? "checkmark.circle.fill" : "exclamationmark.triangle.fill", tint: ok ? DS.safe : DS.caution, size: 56)
                     .appear(scale: 0.8)
-                Text(ok ? String(localized: "Well done!") : String(localized: "Some items were not processed"))
+                Text(ok ? String(localized: "Well done!")
+                     : r.failed.isEmpty ? String(localized: "Some items were left for later") : String(localized: "Some items were not processed"))
                     .font(.system(size: 20, weight: .semibold))
                 VStack(spacing: 4) {
                     Text(String(localized: "\(r.succeeded.count) items done"))
@@ -562,9 +556,9 @@ struct DoneView: View {
                     FullDiskAccessBanner(message: String(localized: "macOS blocked \(r.needsAccess.count) of these items. Stay on this screen and grant Full Disk Access: they will be removed as soon as you do."))
                         .frame(maxWidth: 640)
                 }
-                if !r.failed.isEmpty {
+                if !ok {
                     VStack(alignment: .leading, spacing: 6) {
-                        ForEach(Array(r.failed.enumerated()), id: \.offset) { _, f in
+                        ForEach(Array((r.failed + r.busy).enumerated()), id: \.offset) { _, f in
                             Text("\(f.0.title): \(f.1)").font(.system(size: 12)).foregroundStyle(.secondary)
                         }
                     }

@@ -41,8 +41,13 @@ struct VolumeSpace: Sendable {
     func reclaimed(since before: [(url: URL, reading: Reading)], removed: [ResultItem],
                    onMeasure: @Sendable () -> Void = {}) async -> Int64? {
         let gone = removed.filter { $0.removal == .delete }
-        // A snapshot has no size of its own: only the volume can tell.
-        let unsized = gone.contains { if case .deleteSnapshot = $0.action { true } else { false } }
+        // A snapshot or a pruned cache has no size of its own: only the volume can tell.
+        let unsized = gone.contains {
+            switch $0.action {
+            case .deleteSnapshot, .prune: true
+            default: false
+            }
+        }
         guard !gone.isEmpty, unsized || gone.reduce(0, { $0 + ($1.size ?? 0) }) >= Self.noiseFloor else { return nil }
         onMeasure()
         var gains: [Int64: Int64] = [:]
