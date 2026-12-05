@@ -3,6 +3,36 @@
 Every time TidyMac removed, or could have removed, something it should not have. Each entry names the test that would
 catch it again. A lesson that is only written down is not done.
 
+## 2026-12-05: Almost every cache was preselected, even under open apps
+
+Found in an internal review, no report. **Affected:** 1.0.0-rc.1 and 1.0.0-rc.2.
+
+### What happened
+
+User Cache Files preselected every folder of `~/Library/Caches` but 12. Full Scan and automations took that selection.
+Nothing checked whether the app that owns a cache was open, at the scan or at removal.
+
+### What could be lost
+
+Tools and models kept in folders called caches (the JDK installed by Coursier, PDM's packages, test browsers, local
+models), which have to be installed or downloaded again, and project environments that link to them would break.
+Emptying the account and identity caches brings up login keychain prompts. A running app can misbehave when its cache
+leaves under it.
+
+### What changed
+
+`CacheSafety` never offers sync, account, password manager, system interface and security agent caches, nor Coursier's
+and PDM's folders. Browser, tool and model caches are offered but not preselected. The cache of an open app, or any
+cache when the running processes cannot be read, is not preselected. `Executor` checks again right before moving
+anything out of `~/Library/Caches`. The Uninstaller, App Leftovers and Space Lens may still remove what the scans never
+offer, since the user picks it, but not while its app is open.
+
+### What catches it now
+
+`Tests/TidyCoreTests/UserCacheSafetyTests.swift`: `testDangerousCachesAreNeverOffered`,
+`testToolAndBrowserCachesAreNeverPreselected`, `testCacheOfARunningAppIsNotPreselected`,
+`testUnknownProcessListPreselectsNothing` and `testExecutorRefusesACacheThatMustStay`.
+
 ## 2026-12-04: Automations could delete for good with nobody watching
 
 Found in an internal review, no report. **Affected:** 1.0.0-rc.1 and 1.0.0-rc.2.

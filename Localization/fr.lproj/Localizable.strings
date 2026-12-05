@@ -16,6 +16,7 @@
 "%@ is not an application TidyMac can uninstall." = "%@ n’est pas une application que TidyMac peut désinstaller.";
 "%@ is not responding. Force quit it from TidyMac's menu, or wait until it responds." = "%@ ne répond pas. Forcez cette app à quitter depuis le menu de TidyMac ou attendez qu’elle réponde.";
 "%@ is not responding. Force quit or wait until it responds." = "%@ ne répond pas. Forcez cette app à quitter ou attendez qu’elle réponde.";
+"%@ is open" = "%@ est ouverte";
 "%@ is ready to be updated. Get the latest features and security fixes." = "%@ peut être mise à jour. Profitez des dernières fonctionnalités et corrections de sécurité.";
 "%@ of %@ used" = "%1$@ utilisés sur %2$@";
 "%@ of junk cleaned." = "%@ de fichiers inutiles nettoyés.";
@@ -177,6 +178,7 @@
 "Copies of attachments you opened in Mail. One you edited and saved there may be the only copy." = "Copies des pièces jointes ouvertes dans Mail. Une pièce jointe modifiée et enregistrée là est peut-être le seul exemplaire.";
 "Copy of %@" = "Copie de %@";
 "Correctly remove entire applications with all of the related files." = "Supprimez correctement des applications entières et tous les fichiers associés.";
+"Could not check whether its app is open" = "Impossible de vérifier si son app est ouverte";
 "Could not reach GitHub. Try again later." = "Impossible de joindre GitHub. Réessayez plus tard.";
 "Crashes" = "Plantages";
 "Critical battery health" = "État critique de la batterie";
@@ -296,6 +298,7 @@
 "Ignore and Continue" = "Ignorer et continuer";
 "Ignore for a Day" = "Ignorer pendant un jour";
 "Ignore" = "Ignorer";
+"In Use" = "En cours d’utilisation";
 "Incoming connections are not filtered. Turn it on in Network › Firewall." = "Les connexions entrantes ne sont pas filtrées. Activez cette protection dans Réseau › Coupe-feu.";
 "Indexing %@" = "Indexation de %@";
 "Input Monitoring" = "Surveillance de l’entrée";
@@ -320,6 +323,7 @@
 "Keep icon in Dock when TidyMac is not open" = "Garder l’icône dans le Dock lorsque TidyMac n’est pas ouvert";
 "Keep your Mac clean inside and out with Screen Cleaning Mode." = "Gardez votre Mac propre à l’intérieur comme à l’extérieur avec le mode Nettoyage de l’écran.";
 "Keep your Mac in top shape with recommended maintenance." = "Gardez votre Mac en pleine forme grâce à l’entretien recommandé.";
+"Kept: macOS or an app relies on it" = "Conservé : macOS ou une app en dépend";
 "Large & Old Files" = "Fichiers volumineux et anciens";
 "Large Files Removed" = "Fichiers volumineux supprimés";
 "Large Folders Overview" = "Aperçu des dossiers volumineux";
@@ -341,6 +345,7 @@
 "Limit" = "Limite";
 "Load" = "Charge";
 "macOS removes these on its own after a day or when space runs low. Removing one is permanent. The newest and those kept for a backup disk stay." = "macOS les supprime de lui-même au bout d’un jour ou quand l’espace manque. La suppression est définitive. Le plus récent et ceux gardés pour un disque de sauvegarde restent.";
+"Not Checked" = "Non vérifié";
 "Processor" = "Processeur";
 "Quick Actions" = "Actions rapides";
 "Purgeable Space" = "Espace purgeable";
@@ -409,6 +414,7 @@
 "Music streaming" = "Musique en streaming";
 "History" = "Historique";
 "Declutter" = "Désencombrer";
+"Temporary data apps keep to load faster. Caches of open apps, browsers and developer tools are left for you to check." = "Données temporaires conservées par les apps pour se charger plus vite. Les caches des apps ouvertes, des navigateurs et des outils de développement sont à vérifier par vous.";
 "The list of snapshots could not be read" = "Impossible de lire la liste des instantanés";
 "This snapshot is gone or has to be kept now" = "Cet instantané a disparu ou doit désormais être conservé";
 "Time Machine is backing up" = "Time Machine est en train de sauvegarder";
@@ -637,7 +643,6 @@
 "System" = "Système";
 "Take control of your applications. Uninstall, update or remove old application leftovers." = "Gardez le contrôle de vos applications : désinstallez-les, mettez-les à jour ou supprimez leurs anciens résidus.";
 "Temperature" = "Température";
-"Temporary data apps keep to load faster. It is rebuilt automatically." = "Données temporaires conservées par les apps pour se charger plus vite. Elles sont recréées automatiquement.";
 "Test Speed" = "Tester le débit";
 "Test Your Connection" = "Testez votre connexion";
 "Test again" = "Tester de nouveau";

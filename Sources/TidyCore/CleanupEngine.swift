@@ -54,20 +54,27 @@ public struct CleanupEngine: ScanEngine {
 
     // MARK: System Junk
 
-    /// Caches whose removal breaks sync or account state rather than just costing a rebuild.
-    static let protectedCaches: Set<String> = [
-        "com.apple.bird", "CloudKit", "com.apple.cloudkit", "com.apple.cloudd", "com.apple.FileProvider",
-        "com.apple.containermanagerd", "FamilyCircle", "com.apple.HomeKit",
-        "com.apple.Safari.SafeBrowsing", "com.apple.akd", "com.apple.ap.adprivacyd", "GeoServices",
-    ]
+    @Sendable static func userCache() -> ResultGroup { userCache(library: Paths.library, running: RunningProcesses.current()) }
 
-    @Sendable static func userCache() -> ResultGroup {
+    /// What `CacheSafety` never offers is left out; the rest is preselected only when it is safe and its app is closed.
+    static func userCache(library: URL, running: [AppTerminator.App]?) -> ResultGroup {
         let ownID = Bundle.main.bundleIdentifier ?? BundleMigration.bundleID
-        let items = Paths.children(Paths.library.appendingPathComponent("Caches"))
-            .filter { !protectedCaches.contains($0.lastPathComponent) && $0.lastPathComponent != ownID }
-            .map { ResultItem.file($0) }
+        let items = Paths.children(library.appendingPathComponent("Caches")).compactMap { url -> ResultItem? in
+            let name = url.lastPathComponent
+            let verdict = CacheSafety.verdict(name: name)
+            guard verdict != .never, name != ownID else { return nil }
+            return cacheItem(url, name: name, selected: verdict == .clean, running: running)
+        }
         return group("user-cache", String(localized: "User Cache Files"),
-                     String(localized: "Temporary data apps keep to load faster. It is rebuilt automatically."), "archivebox", items)
+                     String(localized: "Temporary data apps keep to load faster. Caches of open apps, browsers and developer tools are left for you to check."), "archivebox", items)
+    }
+
+    static func cacheItem(_ url: URL, name: String, selected: Bool, subtitle: String? = nil, running: [AppTerminator.App]?) -> ResultItem {
+        switch CacheSafety.owner(of: name, among: running) {
+        case .running: .file(url, subtitle: subtitle, selected: false, badge: String(localized: "In Use"))
+        case .unknown: .file(url, subtitle: subtitle, selected: false, badge: String(localized: "Not Checked"))
+        case .stopped: .file(url, subtitle: subtitle, selected: selected)
+        }
     }
 
     @Sendable static func systemCache() -> ResultGroup {
@@ -296,8 +303,14 @@ public struct CleanupEngine: ScanEngine {
     ]
 
     @Sendable static func aiClutter() -> ResultGroup {
-        let items = aiPaths.map { (Paths.home($0.0), $0.1) }.filter { Paths.exists($0.0) }
-            .map { ResultItem.file($0.0, subtitle: "\($0.1) · \(Paths.abbreviate($0.0.deletingLastPathComponent()))") }
+        let running = RunningProcesses.current()
+        let items = aiPaths.map { (path: $0.0, url: Paths.home($0.0), tool: $0.1) }.filter { Paths.exists($0.url) }
+            .map { entry -> ResultItem in
+                let subtitle = "\(entry.tool) · \(Paths.abbreviate(entry.url.deletingLastPathComponent()))"
+                // The ones in ~/Library/Caches wait for their app to be closed, like any other cache.
+                guard entry.path.hasPrefix("Library/Caches/") else { return .file(entry.url, subtitle: subtitle) }
+                return cacheItem(entry.url, name: entry.url.lastPathComponent, selected: true, subtitle: subtitle, running: running)
+            }
             .filter { ($0.size ?? 0) > 0 }
         return group("ai-junk", String(localized: "AI Junk Files"),
                      String(localized: "Caches, logs and temporary files created by AI tools such as Claude, Codex, Gemini and Cursor."),
