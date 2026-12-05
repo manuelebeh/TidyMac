@@ -289,6 +289,7 @@ struct RootView: View {
         }
         .background(DS.window)
         .ignoresSafeArea()
+        .overlay(alignment: .bottomTrailing) { UpdateCard() }
         .animation(Motion.animation(.easeInOut(duration: 0.2)), value: app.module)
         .animation(Motion.animation(.easeInOut(duration: 0.2)), value: app.showSettings)
         .onAppear {

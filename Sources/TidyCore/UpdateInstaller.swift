@@ -55,6 +55,11 @@ public enum UpdateInstaller {
               Shell.run("/usr/sbin/spctl", ["--assess", "--type", "execute", app.path]).status == 0 else { throw Failure.damaged }
     }
 
+    /// Whether this copy can replace itself: it needs a developer to compare with and a folder it can write to.
+    public static func canInstall(bundle: URL = Bundle.main.bundleURL, fm: FileManager = .default) -> Bool {
+        requirement(of: bundle) != nil && fm.isWritableFile(atPath: bundle.deletingLastPathComponent().path)
+    }
+
     /// A version names a folder of the staging root, so it cannot be a path.
     static func isPlainVersion(_ version: String) -> Bool {
         version.range(of: "[0-9]+(\\.[0-9]+)*(-[0-9A-Za-z.]+)?", options: .regularExpression) == version.startIndex..<version.endIndex
