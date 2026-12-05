@@ -130,6 +130,28 @@ unticked too.
 
 `Tests/TidyCoreTests/UninstallerSiblingTests.swift`: `testChromeLeavesBetaAndCanary` and `testSteamLibraryNeverOffered`.
 
+## 2026-12-05: Privacy offered Firefox bookmarks as browsing history
+
+Found in an internal review, no report. **Affected:** 1.0.0-rc.1 and 1.0.0-rc.2.
+
+### What happened
+
+Privacy listed Firefox's `places.sqlite` as "Browsing History". That file also holds the bookmarks, their tags and
+keywords, and the list of downloads. Nothing was preselected, but the label did not say so.
+
+### What could be lost
+
+Bookmarks added since Firefox's last bookmark backup, and all tags and keywords, for anyone who selected it. The file
+went to the Trash.
+
+### What changed
+
+`places.sqlite` is no longer offered. A row opens Firefox, which can clear history and keep bookmarks.
+
+### What catches it now
+
+`Tests/TidyCoreTests/PrivacyItemsTests.swift`: `testFirefoxHistoryIsNeverOffered`.
+
 ## 2026-12-05: Privacy offered the Finder sidebar favorites as recent items
 
 Found in an internal review, no report. **Affected:** 1.0.0-rc.1 and 1.0.0-rc.2.
