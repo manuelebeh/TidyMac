@@ -3,6 +3,29 @@
 Every time TidyMac removed, or could have removed, something it should not have. Each entry names the test that would
 catch it again. A lesson that is only written down is not done.
 
+## 2026-12-05: Privacy offered the Finder sidebar favorites as recent items
+
+Found in an internal review, no report. **Affected:** 1.0.0-rc.1 and 1.0.0-rc.2.
+
+### What happened
+
+Privacy listed every `.sfl` file of `com.apple.sharedfilelist` as "Recent Items Lists". That folder also keeps the
+Finder sidebar favorites, favorite volumes, tags and iCloud items. Nothing was preselected, but the label did not say
+which file was which.
+
+### What could be lost
+
+The Finder sidebar, favorite volumes and tags, for anyone who selected the whole list. The files went to the Trash.
+
+### What changed
+
+Only the recent applications, documents, servers and hosts lists are offered, plus each app's recent documents. Links
+are skipped.
+
+### What catches it now
+
+`Tests/TidyCoreTests/RecentItemsTests.swift`: `testOnlyRecentListsAreOffered` and `testLinkedListsAreNotOffered`.
+
 ## 2026-12-05: Menu bar apps and Storage Map were never asked to quit
 
 Found in an internal review, no report. **Affected:** 1.0.0-rc.1 and 1.0.0-rc.2.
