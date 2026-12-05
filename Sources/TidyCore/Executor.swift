@@ -51,6 +51,8 @@ public enum Executor {
         var report = perform([parent] + rootChildren, fm: fm, home: homeURL, processes: processes, gate: gate, launch: launch, admin: admin)
         let removed = report.succeeded.contains { $0.id == parent.id } && parent.url.map(isGone) == true
         if removed {
+            // The cask's own uninstall steps may have taken some of the files already.
+            if case .homebrewUninstall = parent.action { later = later.filter { $0.url.map(isGone) != true } }
             let rest = perform(later, fm: fm, home: homeURL, processes: processes, launch: launch, admin: admin)
             report.succeeded += rest.succeeded
             report.failed += rest.failed
@@ -153,6 +155,18 @@ public enum Executor {
                     adminItems.append(try rootRemoval(url, item)); continue
                 case .deleteSnapshot(let uuid, let name):
                     try LocalSnapshotReader.remove(uuid: uuid, name: name)
+                case .homebrewUninstall(let url, let cask):
+                    try unchanged(url, item, permanent: true)
+                    if let reason = RemovalGuard.refusal(for: url, permanent: true, home: homeURL) { throw Failure(reason) }
+                    guard HomebrewCask.owner(of: url, prefixes: [cask.prefix], fm: fm) == cask else {
+                        throw Failure(String(localized: "Homebrew no longer lists this app"))
+                    }
+                    let r = cask.uninstall()
+                    // The last lines say why. A success that leaves the app there is not one.
+                    if r.status != 0 || !isGone(url) {
+                        let why = r.output.split(separator: "\n").suffix(3).joined(separator: "\n")
+                        throw Failure(why.isEmpty ? String(localized: "Exit \(r.status)") : why)
+                    }
                 case .run(let command, let admin):
                     if admin { adminItems.append((item, command.shellText, nil)); continue }
                     let r = Shell.run(command.executable, command.arguments, timeout: nil)
@@ -279,7 +293,7 @@ public enum Executor {
         switch action {
         case .adminDelete: true
         case .run(_, let admin), .removeLaunchItem(_, let admin): admin
-        case .trash, .trashFiles, .trashDuplicate, .delete, .deleteSnapshot, .removeLoginItem, .open: false
+        case .trash, .trashFiles, .trashDuplicate, .delete, .deleteSnapshot, .removeLoginItem, .open, .homebrewUninstall: false
         }
     }
 

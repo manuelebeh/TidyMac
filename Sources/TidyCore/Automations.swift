@@ -191,7 +191,7 @@ public enum Automations {
         case .delete(let url): fm.isDeletableFile(atPath: url.path)
         case .run(_, let admin), .removeLaunchItem(_, let admin): !admin
         // A snapshot cannot be put back: someone has to pick it.
-        case .adminDelete, .deleteSnapshot, .open: false
+        case .adminDelete, .deleteSnapshot, .homebrewUninstall, .open: false
         }
     }
 }

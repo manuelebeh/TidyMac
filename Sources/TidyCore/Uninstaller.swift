@@ -183,9 +183,10 @@ public enum Uninstaller {
         return movable && fm.isDeletableFile(atPath: p) ? .trash(app.url) : .adminDelete(app.url)
     }
 
-    /// Removes the app, then `leftovers` only once it is gone.
-    public static func uninstall(_ app: InstalledApp, leftovers: [Leftover]) async -> ParentFirstReport {
-        var bundle = ResultItem.file(app.url, size: app.size, action: removalAction(for: app))
+    /// Removes the app, then `leftovers` only once it is gone. With `cask`, Homebrew removes the app.
+    public static func uninstall(_ app: InstalledApp, leftovers: [Leftover], cask: HomebrewCask? = nil) async -> ParentFirstReport {
+        let action = cask.map { ItemAction.homebrewUninstall(app: app.url, cask: $0) } ?? removalAction(for: app)
+        var bundle = ResultItem.file(app.url, size: app.size, action: action)
         bundle.category = "uninstalled"
         let files = leftovers.map { leftover -> ResultItem in
             var item = ResultItem.file(leftover.url, size: leftover.size, action: leftover.action)

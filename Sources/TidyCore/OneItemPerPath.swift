@@ -7,7 +7,8 @@ extension ResultItem {
     /// nil when the action removes no single path.
     private var removedPath: String? {
         switch action {
-        case .trash(let url), .trashDuplicate(let url, _, _), .delete(let url), .adminDelete(let url), .removeLaunchItem(let url, _):
+        case .trash(let url), .trashDuplicate(let url, _, _), .delete(let url), .adminDelete(let url), .removeLaunchItem(let url, _),
+             .homebrewUninstall(let url, _):
             RemovalGuard.resolved(url.deletingLastPathComponent().path) + "/" + url.lastPathComponent
         case .trashFiles, .deleteSnapshot, .run, .removeLoginItem, .open: nil
         }
