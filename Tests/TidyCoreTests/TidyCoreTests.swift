@@ -102,15 +102,15 @@ final class TidyCoreTests: XCTestCase {
 
     func testActivitySummaryTotals() {
         let now = Date()
-        let old = History.Entry(date: now.addingTimeInterval(-60 * 86_400), items: 2, freed: 1_000,
+        let old = History.Entry(date: now.addingTimeInterval(-60 * 86_400), items: 2, trashed: 1_000,
                                 categories: ["systemJunk": .init(items: 2, bytes: 1_000)])
-        let recent = History.Entry(date: now, items: 1, freed: 500, categories: ["duplicates": .init(items: 1, bytes: 500)])
-        let scan = History.Entry(date: now, items: 0, freed: 0, categories: ["malwares": .init(items: 0, bytes: 0)], scanned: 12, threats: 1)
+        let recent = History.Entry(date: now, items: 1, deleted: 500, categories: ["duplicates": .init(items: 1, bytes: 500)])
+        let scan = History.Entry(date: now, items: 0, categories: ["malwares": .init(items: 0, bytes: 0)], scanned: 12, threats: 1)
         let s = ActivitySummary([old, recent, scan], now: now)
-        XCTAssertEqual(s.freed, 1_500)
-        XCTAssertEqual(s.freedThisMonth, 500)
-        XCTAssertEqual(s.freedBy.first { $0.0 == .systemJunk }?.1, 1_000)
-        XCTAssertEqual(s.freedBy.first { $0.0 == .personalFiles }?.1, 500)
+        XCTAssertEqual(s.removed, 1_500)
+        XCTAssertEqual(s.removedThisMonth, 500)
+        XCTAssertEqual(s.removedBy.first { $0.0 == .systemJunk }?.1, 1_000)
+        XCTAssertEqual(s.removedBy.first { $0.0 == .personalFiles }?.1, 500)
         XCTAssertEqual(s.minutesSaved, 10.4 + 10.5 + 15, accuracy: 0.001)
         XCTAssertEqual(s.malwareScans, 1)
         XCTAssertEqual(s.itemsScanned, 12)

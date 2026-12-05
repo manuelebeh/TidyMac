@@ -114,12 +114,62 @@ public enum History {
     public struct Entry: Codable, Sendable {
         public let date: Date
         public let items: Int
-        public let freed: Int64
+        /// Bytes moved to a Trash, and bytes deleted for good.
+        public let trashed: Int64
+        public let deleted: Int64
+        /// The measured gain in disk space; nil when it was not measured or could not be told.
+        public let reclaimed: Int64?
+        /// The total of an entry saved before the two were told apart.
+        public let unsplit: Int64
         /// Per `ActivityCategory` raw value; missing in entries saved before categories existed.
         public var categories: [String: Stat]?
         /// Malware scans: how many items were checked and how many looked suspicious.
         public var scanned: Int?
         public var threats: Int?
+
+        public var removed: Int64 { trashed + deleted + unsplit }
+
+        init(date: Date, items: Int, trashed: Int64 = 0, deleted: Int64 = 0, reclaimed: Int64? = nil, unsplit: Int64 = 0,
+             categories: [String: Stat]? = nil, scanned: Int? = nil, threats: Int? = nil) {
+            self.date = date; self.items = items
+            self.trashed = trashed; self.deleted = deleted; self.reclaimed = reclaimed; self.unsplit = unsplit
+            self.categories = categories; self.scanned = scanned; self.threats = threats
+        }
+
+        private enum CodingKeys: String, CodingKey {
+            case date, items, trashed, deleted, reclaimed, unsplit, categories, scanned, threats
+        }
+        /// The one total older versions saved. It is still written, so that going back to one keeps the history.
+        private enum LegacyKeys: String, CodingKey { case total = "freed" }
+
+        public init(from decoder: Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            let split = c.contains(.trashed)
+            let old = split ? nil : try decoder.container(keyedBy: LegacyKeys.self).decode(Int64.self, forKey: .total)
+            self.init(date: try c.decode(Date.self, forKey: .date), items: try c.decode(Int.self, forKey: .items),
+                      trashed: try c.decodeIfPresent(Int64.self, forKey: .trashed) ?? 0,
+                      deleted: try c.decodeIfPresent(Int64.self, forKey: .deleted) ?? 0,
+                      reclaimed: try c.decodeIfPresent(Int64.self, forKey: .reclaimed),
+                      unsplit: try old ?? c.decodeIfPresent(Int64.self, forKey: .unsplit) ?? 0,
+                      categories: try c.decodeIfPresent([String: Stat].self, forKey: .categories),
+                      scanned: try c.decodeIfPresent(Int.self, forKey: .scanned),
+                      threats: try c.decodeIfPresent(Int.self, forKey: .threats))
+        }
+
+        public func encode(to encoder: Encoder) throws {
+            var c = encoder.container(keyedBy: CodingKeys.self)
+            try c.encode(date, forKey: .date)
+            try c.encode(items, forKey: .items)
+            try c.encode(trashed, forKey: .trashed)
+            try c.encode(deleted, forKey: .deleted)
+            try c.encodeIfPresent(reclaimed, forKey: .reclaimed)
+            try c.encode(unsplit, forKey: .unsplit)
+            try c.encodeIfPresent(categories, forKey: .categories)
+            try c.encodeIfPresent(scanned, forKey: .scanned)
+            try c.encodeIfPresent(threats, forKey: .threats)
+            var legacy = encoder.container(keyedBy: LegacyKeys.self)
+            try legacy.encode(removed, forKey: .total)
+        }
 
         public var minutesSaved: Double {
             (categories ?? [:]).reduce(0) { sum, kv in
@@ -135,13 +185,14 @@ public enum History {
             // A moved Downloads duplicate counts as a duplicate; anything unknown is still counted in the totals.
             guard let c = item.category.flatMap(ActivityCategory.init(group:)) else { continue }
             cats[c.rawValue, default: Stat(items: 0, bytes: 0)].items += 1
-            cats[c.rawValue]!.bytes += item.size ?? 0
+            if item.removal != .none { cats[c.rawValue]!.bytes += item.size ?? 0 }
         }
-        append(Entry(date: Date(), items: r.succeeded.count, freed: r.freed, categories: cats))
+        append(Entry(date: Date(), items: r.succeeded.count, trashed: r.trashed, deleted: r.deleted,
+                     reclaimed: r.reclaimed, categories: cats))
     }
 
     public static func recordMalwareScan(scanned: Int, threats: Int) {
-        append(Entry(date: Date(), items: 0, freed: 0, categories: [ActivityCategory.malwares.rawValue: Stat(items: 0, bytes: 0)],
+        append(Entry(date: Date(), items: 0, categories: [ActivityCategory.malwares.rawValue: Stat(items: 0, bytes: 0)],
                      scanned: scanned, threats: threats))
     }
 
@@ -160,9 +211,15 @@ public enum History {
 /// The figures on the History dashboard, computed from `History` entries.
 public struct ActivitySummary: Sendable {
     public let since: Date?
-    public let freed: Int64
-    public let freedThisMonth: Int64
-    public let freedBy: [(ActivityCategory.Storage, Int64)]
+    /// Everything removed, wherever it went: the sum of `trashed`, `deleted` and `unsplit`.
+    public let removed: Int64
+    public let removedThisMonth: Int64
+    public let removedBy: [(ActivityCategory.Storage, Int64)]
+    public let trashed: Int64
+    public let deleted: Int64
+    public let unsplit: Int64
+    /// The sum of the gains that could be measured.
+    public let reclaimed: Int64
     public let minutesSaved: Double
     public let minutesThisMonth: Double
     public let savedBy: [(ActivityCategory, Double)]
@@ -175,8 +232,12 @@ public struct ActivitySummary: Sendable {
     public init(_ entries: [Entry] = History.entries, now: Date = Date()) {
         let monthStart = Calendar.current.dateInterval(of: .month, for: now)?.start ?? now
         since = entries.first?.date
-        freed = entries.reduce(0) { $0 + $1.freed }
-        freedThisMonth = entries.filter { $0.date >= monthStart }.reduce(0) { $0 + $1.freed }
+        removed = entries.reduce(0) { $0 + $1.removed }
+        removedThisMonth = entries.filter { $0.date >= monthStart }.reduce(0) { $0 + $1.removed }
+        trashed = entries.reduce(0) { $0 + $1.trashed }
+        deleted = entries.reduce(0) { $0 + $1.deleted }
+        unsplit = entries.reduce(0) { $0 + $1.unsplit }
+        reclaimed = entries.reduce(0) { $0 + ($1.reclaimed ?? 0) }
         var storage: [ActivityCategory.Storage: Int64] = [:], minutes: [ActivityCategory: Double] = [:]
         for e in entries {
             for (k, v) in e.categories ?? [:] {
@@ -185,7 +246,7 @@ public struct ActivitySummary: Sendable {
                 minutes[c, default: 0] += c.minutesSaved(items: v.items)
             }
         }
-        freedBy = ActivityCategory.Storage.allCases.map { ($0, storage[$0] ?? 0) }
+        removedBy = ActivityCategory.Storage.allCases.map { ($0, storage[$0] ?? 0) }
         minutesSaved = entries.reduce(0) { $0 + $1.minutesSaved }
         minutesThisMonth = entries.filter { $0.date >= monthStart }.reduce(0) { $0 + $1.minutesSaved }
         savedBy = minutes.sorted { $0.value > $1.value }.map { ($0.key, $0.value) }
@@ -291,7 +352,7 @@ public struct MacHealth: Sendable {
             out.append(Recommendation(id: "fda", title: String(localized: "Allow Full Disk Access"),
                                       detail: String(localized: "TidyMac needs it to scan protected folders without repeated prompts."), target: .fullDiskAccess, severe: false))
         }
-        let cleanups = entries.filter { $0.freed > 0 }
+        let cleanups = entries.filter { $0.removed > 0 }
         if cleanups.isEmpty {
             out.append(Recommendation(id: "smartcare-first", title: String(localized: "Run Full Scan for the first time ever."),
                                       detail: String(localized: "Quick maintenance that takes care of the essentials."), target: .smartCare, severe: false))

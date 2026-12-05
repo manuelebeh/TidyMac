@@ -103,10 +103,15 @@ struct UninstallerSheet: View {
                 }
                 .fixedSize()
                 Spacer()
-                if let message { Text(message).foregroundStyle(.secondary).lineLimit(1).help(message) }
                 if !embedded { Button("Done") { dismiss() }.keyboardShortcut(.defaultAction) }
             }
             .padding(.horizontal, embedded ? DS.Space.page : 16).padding(.vertical, embedded ? 8 : 16)
+            // On its own line: beside the filters there is no room for it.
+            if let message {
+                Text(message).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, embedded ? DS.Space.page : 16).padding(.bottom, 8)
+            }
             Divider()
             HSplitView {
                 List(shown, selection: Binding(get: { selected?.id }, set: { id in select(apps.first { $0.id == id }) })) { a in
@@ -252,7 +257,8 @@ struct UninstallerSheet: View {
                 message = String(localized: "\(a.name) is still installed, so its files were not touched. \(reason)")
                 return
             }
-            message = r.failed.isEmpty ? String(localized: "\(a.name) removed, \(formatSize(r.freed)) freed") : String(localized: "\(r.failed.count) items could not be removed")
+            let done = r.summary.isEmpty ? String(localized: "\(a.name) removed") : String(localized: "\(a.name) removed: \(r.summary)")
+            message = r.failed.isEmpty ? done : String(localized: "\(r.failed.count) items could not be removed")
             apps.removeAll { $0.id == a.id }; select(nil)
             // TidyMac removed itself: nothing is left to keep running.
             if a.url.standardizedFileURL == Bundle.main.bundleURL.standardizedFileURL {

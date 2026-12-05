@@ -185,7 +185,7 @@ extension TidyCoreTests {
         XCTAssertEqual(merged.succeeded.map(\.title), ["done", "blocked"])
         XCTAssertEqual(Set(merged.failed.map(\.0.title)), ["still-blocked", "in-use"])
         XCTAssertTrue(merged.needsAccess.isEmpty)
-        XCTAssertEqual(merged.freed, 20)
+        XCTAssertEqual(merged.deleted, 20)
     }
 
     // MARK: Catalog

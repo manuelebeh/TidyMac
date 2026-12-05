@@ -176,14 +176,14 @@ final class MonitorModel: ObservableObject {
                 // "Clean up junk automatically on ejection": the drive's own Trash, which would otherwise stay on it.
                 if clean, !d.isDiskImage {
                     let junk = await Task.detached { SystemMonitor.driveTrash(d) }.value
-                    if !junk.isEmpty { cleaned += await Task.detached { await Executor.run(junk) }.value.freed }
+                    if !junk.isEmpty { cleaned += await Task.detached { await Executor.run(junk, measure: false) }.value.deleted }
                 }
                 let ok = await Task.detached { (try? NSWorkspace.shared.unmountAndEjectDevice(at: d.url)) != nil }.value
                 if !ok { failed.append(d.name) }
                 ejecting.remove(d.id)
             }
             ejectMessage = failed.isEmpty ? String(localized: "Successfully ejected!") : String(localized: "\(failed.joined(separator: ", ")) could not be ejected.")
-            if cleaned > 0 { ejectMessage! += String(localized: " \(FileSize.format(cleaned)) of junk cleaned.") }
+            if cleaned > 0 { ejectMessage! += String(localized: " \(FileSize.format(cleaned)) deleted from the drive’s Trash.") }
             drives = await Task.detached { SystemMonitor.externalDrives() }.value
             updateIssues()
         }

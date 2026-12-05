@@ -87,9 +87,14 @@ final class ModuleController: ObservableObject {
     }
 
     private func execute(_ items: [ResultItem]) {
-        phase = .running
+        // The scan's last location must not pass for what is being worked on.
+        phase = .running; current = ""
         Task {
-            var r = await Task.detached { await Executor.run(items) }.value
+            var r = await Task.detached {
+                await Executor.run(items, onMeasure: {
+                    Task { @MainActor in self.current = String(localized: "Measuring the space freed...") }
+                })
+            }.value
             PerformanceEngine.markRun(r.succeeded)
             // With access already there, it cannot be what is missing.
             if Permissions.hasFullDiskAccess { r.needsAccess = [] }
@@ -104,7 +109,7 @@ final class ModuleController: ObservableObject {
     private func rememberWhatIsLeft(after r: ActionReport) {
         guard tool == nil else { return }
         let count = groups.flatMap(\.items).count
-        ScanMemory.save(module, date: scannedAt, size: max(totalSize - r.freed, 0), items: max(count - r.succeeded.count, 0))
+        ScanMemory.save(module, date: scannedAt, size: max(totalSize - r.removed, 0), items: max(count - r.succeeded.count, 0))
     }
 
     /// Finishes what macOS blocked, once access is granted: the user already confirmed these items.
@@ -528,8 +533,13 @@ struct DoneView: View {
                     .appear(scale: 0.8)
                 Text(ok ? String(localized: "Well done!") : String(localized: "Some items were not processed"))
                     .font(.system(size: 20, weight: .semibold))
-                Text(r.freed > 0 ? String(localized: "\(formatSize(r.freed)) freed · \(r.succeeded.count) items") : String(localized: "\(r.succeeded.count) items done"))
-                    .font(.system(size: 14)).foregroundStyle(.secondary)
+                VStack(spacing: 4) {
+                    Text(String(localized: "\(r.succeeded.count) items done"))
+                    if !r.summary.isEmpty { Text(r.summary) }
+                    if let reclaimed = r.reclaimed { Text("\(formatSize(reclaimed)) of disk space freed") }
+                    if r.trashed > 0 { Text("What is in the Trash takes up space until you empty it.").font(.system(size: 12)) }
+                }
+                .font(.system(size: 14)).foregroundStyle(.secondary).multilineTextAlignment(.center)
                 if !r.needsAccess.isEmpty && !access.granted {
                     FullDiskAccessBanner(message: String(localized: "macOS blocked \(r.needsAccess.count) of these items. Stay on this screen and grant Full Disk Access: they will be removed as soon as you do."))
                         .frame(maxWidth: 640)
