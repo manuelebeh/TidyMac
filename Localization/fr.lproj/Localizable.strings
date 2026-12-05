@@ -250,6 +250,7 @@
 "Force Quit All" = "Tout forcer à quitter";
 "Force Quit" = "Forcer à quitter";
 "Forever" = "Toujours";
+"Found %@, but the notification could not be sent, so TidyMac cannot ask you. Nothing was cleaned." = "%@ trouvés, mais la notification n’a pas pu être envoyée : TidyMac ne peut pas vous demander. Rien n’a été nettoyé.";
 "Found %@, but notifications are off, so TidyMac cannot ask you. Nothing was cleaned." = "%@ trouvés, mais les notifications sont désactivées : TidyMac ne peut pas vous demander votre accord. Rien n’a été nettoyé.";
 "Found %@. Waiting for you to clean it from the notification." = "%@ trouvés. En attente de votre nettoyage depuis la notification.";
 "Free Space Is Below" = "L’espace libre passe sous";

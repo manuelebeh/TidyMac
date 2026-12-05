@@ -31,9 +31,12 @@ final class AutomationRunner {
             if let center, await center.notificationSettings().authorizationStatus == .denied {
                 return String(localized: "Found \(found), but notifications are off, so TidyMac cannot ask you. Nothing was cleaned.")
             }
+            // macOS can also refuse a notification without anyone having turned them off.
+            guard await post(id: "automation:\(rule.id)", title: rule.name, body: String(localized: "\(found) of junk is ready to clean."),
+                             category: "automation", info: ["rule": rule.id.uuidString]) else {
+                return String(localized: "Found \(found), but the notification could not be sent, so TidyMac cannot ask you. Nothing was cleaned.")
+            }
             announced[rule.id] = ids
-            post(id: "automation:\(rule.id)", title: rule.name, body: String(localized: "\(found) of junk is ready to clean."),
-                 category: "automation", info: ["rule": rule.id.uuidString])
             return String(localized: "Found \(found). Waiting for you to clean it from the notification.")
         case .clean(let confirmedItems):
             toClean = confirmedItems
@@ -43,18 +46,25 @@ final class AutomationRunner {
         var body = String(localized: "\(FileSize.format(report.freed)) of junk cleaned.")
         if !report.failed.isEmpty { body += String(localized: " \(report.failed.count) items could not be removed.") }
         // Clicking the result opens History, which counts the run.
-        post(id: "automation:\(rule.id)", title: rule.name, body: body, category: nil, info: ["key": "automation", "target": "activity"])
+        await post(id: "automation:\(rule.id)", title: rule.name, body: body, category: nil, info: ["key": "automation", "target": "activity"])
         return body
     }
 
-    private func post(id: String, title: String, body: String, category: String?, info: [String: String]) {
-        guard let center else { print("automation: \(title) - \(body)"); return }
+    /// False when macOS did not take the notification.
+    @discardableResult
+    private func post(id: String, title: String, body: String, category: String?, info: [String: String]) async -> Bool {
+        guard let center else { print("automation: \(title) - \(body)"); return true }
         let content = UNMutableNotificationContent()
         content.title = title
         content.body = body
         content.sound = .default
         if let category { content.categoryIdentifier = category }
         content.userInfo = info
-        center.add(UNNotificationRequest(identifier: id, content: content, trigger: nil))
+        do {
+            try await center.add(UNNotificationRequest(identifier: id, content: content, trigger: nil))
+            return true
+        } catch {
+            return false
+        }
     }
 }

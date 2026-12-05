@@ -32,7 +32,7 @@ struct AutomationSettingsView: View {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(rule.name)
                             Text(rule.summary).font(.caption).foregroundStyle(.secondary)
-                            if let r = results[rule.id] { Text(r).font(.caption) }
+                            if let r = results[rule.id] { Text(r).font(.caption).fixedSize(horizontal: false, vertical: true) }
                         }
                         Spacer()
                         Button(String(localized: "Run Now")) { runNow(rule) }.disabled(results[rule.id] == String(localized: "Running..."))
