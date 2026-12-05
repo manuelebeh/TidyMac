@@ -364,10 +364,12 @@ public struct MacHealth: Sendable {
     ///   - driveHealth: nil while it has not been read; reading it runs `diskutil`.
     ///   - apps: the last update check's findings (`AppFacts`).
     ///   - skipped: recommendations put aside for today; they do not count towards the state either.
+    ///   - trash: nil without Full Disk Access.
     public static func current(entries: [History.Entry] = History.entries, now: Date = Date(),
                                hasFullDiskAccess: Bool, screenCleaningDue: Bool,
                                uptime: TimeInterval = SystemMonitor.uptime(), driveHealth: SystemMonitor.DriveHealth? = nil,
-                               apps: AppFacts? = AppFacts.load(), skipped: SkippedRecommendations = .load()) -> MacHealth {
+                               apps: AppFacts? = AppFacts.load(), skipped: SkippedRecommendations = .load(),
+                               trash: TrashSize.Reading? = TrashSize.shared.read()) -> MacHealth {
         var out = assistant(uptime: uptime, driveHealth: driveHealth, apps: apps)
         let week: TimeInterval = 7 * 86_400
         let storage = SystemMonitor.storage()
@@ -398,7 +400,7 @@ public struct MacHealth: Sendable {
             out.append(Recommendation(id: "malware", title: String(localized: "Check your security settings and background items."),
                                       detail: lastScan == nil ? String(localized: "No scans yet.") : String(localized: "Last scan was over a week ago."), target: .protection, severe: false))
         }
-        if let t = SystemMonitor.trash(), t.size > 1_000_000_000 {
+        if let t = trash, t.size > 1_000_000_000 {
             out.append(Recommendation(id: "trash", title: String(localized: "Empty the contents of your Trash Bins."),
                                       detail: String(localized: "Your Trash holds \(FileSize.format(t.size))."), target: .cleanup, severe: false))
         }

@@ -21,7 +21,7 @@ final class MonitorModel: ObservableObject {
     @Published var machine = "Mac"
     @Published var downloadHistory: [Double] = []
     @Published var uploadHistory: [Double] = []
-    @Published var trash: (size: Int64, apps: Int)?
+    @Published var trash: TrashSize.Reading?
     @Published var health: MacHealth?
     @Published var hungApps: [NSRunningApplication] = []
     /// The apps named in the pending "Force Quit" confirmation.
@@ -100,8 +100,7 @@ final class MonitorModel: ObservableObject {
         }
     }
 
-    /// The expensive readings, once a minute even while the menu is closed: Trash size (walks the whole Trash),
-    /// drives, Bluetooth, drive health, frozen apps and Mac Health.
+    /// The expensive readings, once a minute even while the menu is closed: Trash size, drives, Bluetooth, drive health, frozen apps and Mac Health.
     func refreshSlow() {
         guard !slowRunning else { return }
         slowRunning = true
@@ -112,8 +111,9 @@ final class MonitorModel: ObservableObject {
         Task {
             let r = await Task.detached {
                 let drive = known ?? SystemMonitor.driveHealth()
-                return (SystemMonitor.trash(), SystemMonitor.externalDrives(), SystemMonitor.bluetoothDevices(), drive,
-                        MacHealth.current(hasFullDiskAccess: fda, screenCleaningDue: screenDue, driveHealth: drive))
+                let trash = TrashSize.shared.read()
+                return (trash, SystemMonitor.externalDrives(), SystemMonitor.bluetoothDevices(), drive,
+                        MacHealth.current(hasFullDiskAccess: fda, screenCleaningDue: screenDue, driveHealth: drive, trash: trash))
             }.value
             trash = r.0; drives = r.1; bluetooth = r.2; driveHealth = r.3; health = r.4
             if fastTimer == nil { storage = SystemMonitor.storage(); memory = SystemMonitor.memory() }
@@ -138,10 +138,10 @@ final class MonitorModel: ObservableObject {
     func loadAllNow() {
         for _ in 0..<12 { refreshFast(); usleep(150_000) }
         consumers = SystemMonitor.consumers(); bluetooth = SystemMonitor.bluetoothDevices(); driveHealth = SystemMonitor.driveHealth()
-        drives = SystemMonitor.externalDrives(); networkInfo = SystemMonitor.networkInfo(); trash = SystemMonitor.trash()
+        drives = SystemMonitor.externalDrives(); networkInfo = SystemMonitor.networkInfo(); trash = TrashSize.shared.read()
         hungApps = HungApps.current(); machine = SystemMonitor.machineName()
         health = MacHealth.current(hasFullDiskAccess: Permissions.hasFullDiskAccess, screenCleaningDue: ScreenCleaningSession.reminderDue,
-                                   driveHealth: driveHealth)
+                                   driveHealth: driveHealth, trash: trash)
         updateIssues()
     }
 

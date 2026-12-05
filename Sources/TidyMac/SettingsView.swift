@@ -177,7 +177,7 @@ struct NotificationSettingsView: View {
             SettingsSection("Disk Space") {
                 limitRow(String(localized: "Warn when free space is less than"), isOn: $lowDisk, limit: $freeSpaceLimit, options: freeSpaceOptions)
                 limitRow(String(localized: "Notify if Trash size exceeds"), isOn: $trashSize, limit: $trashLimit, options: trashOptions)
-                if trashSize, SystemMonitor.trash() == nil {
+                if trashSize, !TrashSize.shared.isReadable {
                     Text("Allow Full Disk Access to analyze Trash contents.").font(.caption).foregroundStyle(.secondary)
                 }
                 Toggle("Suggest to clean up overfilled external drives", isOn: $externalDrives)

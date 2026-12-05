@@ -156,7 +156,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if args.contains("--health-check") {
             Task.detached {
                 let memory = SystemMonitor.memory()
-                let r = HealthAlerts.Readings(storage: SystemMonitor.storage(), memory: memory, trashSize: SystemMonitor.trash()?.size,
+                let r = HealthAlerts.Readings(storage: SystemMonitor.storage(), memory: memory, trashSize: TrashSize.shared.read()?.size,
                                               batteryHealth: SystemMonitor.battery()?.healthPercent, threats: HealthAlerts.currentThreats(),
                                               topConsumer: HealthAlerts.topMemoryConsumer())
                 print("free: \(FileSize.format(r.storage.available)), memory pressure: \(memory.pressureLevel), trash: \(r.trashSize.map(FileSize.format) ?? "no access"), battery health: \(r.batteryHealth.map { "\($0)%" } ?? "n/a"), threats: \(r.threats?.count ?? 0), top: \(r.topConsumer.map { "\($0.name) \(FileSize.format($0.bytes))" } ?? "-")")

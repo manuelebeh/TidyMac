@@ -11,14 +11,11 @@ final class HealthMonitor: NSObject, UNUserNotificationCenterDelegate {
 
     private var timer: Timer?
     private var lastThreatCheck = Date.distantPast
-    private var lastTrashCheck = Date.distantPast
-    private var trashSize: Int64?
     /// Notifications need a bundle id; `swift run` has none, so alerts are only printed there.
     private var center: UNUserNotificationCenter? { Bundle.main.bundleIdentifier == nil ? nil : .current() }
 
     static let checkInterval: TimeInterval = 60
     static let threatInterval: TimeInterval = 15 * 60
-    static let trashInterval: TimeInterval = 5 * 60
 
     func start() {
         guard timer == nil else { return }
@@ -53,10 +50,8 @@ final class HealthMonitor: NSObject, UNUserNotificationCenterDelegate {
         let rules = Automations.load()
         let needs = Automations.needs(rules)
         let wantThreats = settings.threats && now.timeIntervalSince(lastThreatCheck) >= Self.threatInterval
-        let wantTrash = (settings.trashSize || needs.trash) && now.timeIntervalSince(lastTrashCheck) >= Self.trashInterval
+        let wantTrash = settings.trashSize || needs.trash
         if wantThreats { lastThreatCheck = now }
-        if wantTrash { lastTrashCheck = now }
-        let previousTrash = trashSize
         let hungTargets = settings.hungApps ? HungApps.current().compactMap(ForceQuit.Target.init) : []
         let hung = hungTargets.map(\.name)
         let lastCleanup = History.entries.last { $0.removed > 0 }?.date
@@ -64,7 +59,7 @@ final class HealthMonitor: NSObject, UNUserNotificationCenterDelegate {
             let memory = SystemMonitor.memory()
             return HealthAlerts.Readings(
                 storage: SystemMonitor.storage(), memory: memory,
-                trashSize: wantTrash ? SystemMonitor.trash()?.size : previousTrash,
+                trashSize: wantTrash ? TrashSize.shared.read()?.size : nil,
                 batteryHealth: SystemMonitor.battery()?.healthPercent,
                 threats: wantThreats ? HealthAlerts.currentThreats() : nil,
                 topConsumer: memory.pressureLevel >= 2 ? HealthAlerts.topMemoryConsumer() : nil,
@@ -75,7 +70,6 @@ final class HealthMonitor: NSObject, UNUserNotificationCenterDelegate {
                 // Listed even with the setting off, so turning it on does not announce every app already there.
                 trashedApps: SystemMonitor.trashedApps(), lastCleanup: lastCleanup)
         }.value
-        trashSize = readings.trashSize
 
         var state = HealthAlerts.State.load()
         let due = HealthAlerts.evaluate(readings, settings: settings, state: &state, now: now)

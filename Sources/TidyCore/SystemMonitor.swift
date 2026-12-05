@@ -259,12 +259,6 @@ public enum SystemMonitor {
         }
     }
 
-    /// Trash contents need Full Disk Access; without it this returns nil rather than prompting.
-    public static func trash() -> (size: Int64, apps: Int)? {
-        let t = Paths.home(".Trash")
-        guard let kids = try? FileManager.default.contentsOfDirectory(at: t, includingPropertiesForKeys: nil) else { return nil }
-        return (kids.reduce(0) { $0 + FileSize.allocated($1) }, kids.filter { $0.pathExtension == "app" }.count)
-    }
 }
 
 extension SystemMonitor {
