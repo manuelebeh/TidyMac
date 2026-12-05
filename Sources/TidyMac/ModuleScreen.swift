@@ -444,7 +444,7 @@ struct ResultsView: View {
                 if controller.selectedSize > 0 { Text("·").foregroundStyle(.tertiary); Text(formatSize(controller.selectedSize)).monospacedDigit() }
             }
             Spacer()
-            Button(module.actionTitle) { controller.run() }
+            Button(controller.selectedItems.onlyOpens ? String(localized: "Open") : module.actionTitle) { controller.run() }
                 .buttonStyle(PrimaryButtonStyle()).disabled(controller.selected.isEmpty)
         }
         .font(.system(size: 13))

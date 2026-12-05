@@ -29,12 +29,29 @@ public enum AppTerminator {
         }
     }
 
+    /// Browser data that Privacy removes, by where it is kept: the folder names do not match the apps' names.
+    static let browserData: [(path: String, ids: [String])] = [
+        ("/library/application support/google/chrome/", ["com.google.chrome"]),
+        ("/library/application support/firefox/profiles/", ProtectionEngine.firefoxBundleIDs),
+        ("/library/safari/history.db", ["com.apple.safari"]),
+        ("/library/cookies/cookies.binarycookies", ["com.apple.safari"]),
+    ]
+
+    /// The running browsers whose data `url` is part of.
+    static func browsers(using url: URL, among running: [App]) -> [App] {
+        let path = url.standardizedFileURL.path.lowercased()
+        let ids = Set(browserData.filter { path.contains($0.path) }.flatMap(\.ids).map { $0.lowercased() })
+        return running.filter { app in app.bundleID.map { ids.contains($0.lowercased()) } == true }
+    }
+
     /// An app is related to a file when the file is its bundle or inside it, when a path component is named after
     /// its bundle ID (`Caches/<id>`, `Preferences/<id>.plist`, `Group Containers/<team>.<id>`, `<id>.savedState`),
     /// or when a component under a Library folder carries the app's name (`Application Support/<name>`).
     public static func related(to urls: [URL], among running: [App]) -> [App] {
         let paths = urls.map { $0.standardizedFileURL.path }
+        let browsing = Set(urls.flatMap { browsers(using: $0, among: running) })
         return running.filter { app in
+            if browsing.contains(app) { return true }
             let bundle = app.bundleURL?.standardizedFileURL.path
             let id = app.bundleID?.lowercased()
             let name = app.name.lowercased()

@@ -137,6 +137,13 @@ public struct ResultItem: Identifiable, Hashable, Sendable {
     }
 }
 
+extension Collection where Element == ResultItem {
+    /// Nothing here removes or changes anything: every item only opens something.
+    public var onlyOpens: Bool {
+        !isEmpty && allSatisfy { if case .open = $0.action { true } else { false } }
+    }
+}
+
 public struct ResultGroup: Identifiable, Sendable {
     public let id: String
     public let title: String
