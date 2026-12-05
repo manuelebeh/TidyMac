@@ -38,6 +38,9 @@ public enum ItemAction: Hashable, Sendable {
     /// Permanently delete what needs root and has no Trash to go to, batched into one admin prompt.
     /// `RemovalGuard` limits it to a fixed list of folders.
     case adminDelete(URL)
+    /// Have Homebrew uninstall the cask that put this app there, once the cask is confirmed to still own it. Homebrew
+    /// deletes for good.
+    case homebrewUninstall(app: URL, cask: HomebrewCask)
     /// Permanently delete one local Time Machine snapshot, checked again by `LocalSnapshotReader` right before.
     case deleteSnapshot(uuid: String, name: String)
     /// Run a command, optionally as administrator (batched into one prompt).
@@ -52,7 +55,8 @@ public enum ItemAction: Hashable, Sendable {
     /// The files and folders the action removes.
     var paths: [URL] {
         switch self {
-        case .trash(let u), .trashDuplicate(let u, _, _), .delete(let u), .adminDelete(let u), .removeLaunchItem(let u, _): [u]
+        case .trash(let u), .trashDuplicate(let u, _, _), .delete(let u), .adminDelete(let u), .removeLaunchItem(let u, _),
+             .homebrewUninstall(let u, _): [u]
         case .trashFiles(let urls): urls
         case .deleteSnapshot, .run, .removeLoginItem, .open: []
         }
@@ -86,7 +90,7 @@ public struct ResultItem: Identifiable, Hashable, Sendable {
     public var removal: Removal {
         switch action {
         case .trash, .trashFiles, .trashDuplicate: .trash
-        case .delete, .adminDelete, .deleteSnapshot: .delete
+        case .delete, .adminDelete, .deleteSnapshot, .homebrewUninstall: .delete
         // A root plist is copied aside before it goes, so its bytes stay.
         case .removeLaunchItem(_, let admin): admin ? .none : .trash
         // A command with a size removes what it was measured on: a simulator runtime, a model.

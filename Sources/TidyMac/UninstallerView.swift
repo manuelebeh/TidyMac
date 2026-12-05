@@ -52,6 +52,8 @@ struct UninstallerSheet: View {
     /// Leftovers left on the Mac: unticked by the user, or not preselected. The rest is removed with the app.
     @State private var kept: Set<URL> = []
     @State private var loadingLeftovers = false
+    /// The Homebrew cask that installed the selected app.
+    @State private var cask: HomebrewCask?
     @State private var search = ""
     @State private var filter: UninstallerFilter = .all
     @State private var sort: UninstallerSort = .name
@@ -60,7 +62,7 @@ struct UninstallerSheet: View {
     @State private var moved: [TrashMove] = []
     @State private var putBackResult: PutBackReport?
     /// The app waiting to be uninstalled and the running apps to quit first.
-    @State private var pending: (app: InstalledApp, running: [NSRunningApplication])?
+    @State private var pending: (app: InstalledApp, cask: HomebrewCask?, running: [NSRunningApplication])?
 
     /// The app to open on, from Finder's "Uninstall with TidyMac" or a `tidymac://uninstall` link.
     private let target: URL?
@@ -147,7 +149,7 @@ struct UninstallerSheet: View {
         .frame(maxWidth: embedded ? .infinity : nil, maxHeight: embedded ? .infinity : nil)
         .sheet(isPresented: Binding(get: { pending != nil }, set: { if !$0 { pending = nil } })) {
             if let p = pending {
-                QuitAppsSheet(apps: p.running, onContinue: { pending = nil; remove(p.app) }, onCancel: { pending = nil })
+                QuitAppsSheet(apps: p.running, onContinue: { pending = nil; remove(p.app, cask: p.cask) }, onCancel: { pending = nil })
             }
         }
         .task {
@@ -182,7 +184,8 @@ struct UninstallerSheet: View {
                     Image(nsImage: NSWorkspace.shared.icon(forFile: a.url.path)).resizable().frame(width: 48, height: 48)
                     VStack(alignment: .leading) {
                         Text(a.name).font(.title2.bold())
-                        Text([a.bundleID ?? String(localized: "no bundle id"), a.store == .other ? nil : a.store.title].compactMap { $0 }.joined(separator: " · "))
+                        Text([a.bundleID ?? String(localized: "no bundle id"), a.store == .other ? nil : a.store.title,
+                              cask.map { "Homebrew: \($0.token)" }].compactMap { $0 }.joined(separator: " · "))
                             .foregroundStyle(.secondary)
                     }
                 }
@@ -209,7 +212,17 @@ struct UninstallerSheet: View {
                         }
                     }
                 }
-                Button("Uninstall \(a.name)") { uninstall(a) }.buttonStyle(.borderedProminent).disabled(loadingLeftovers)
+                if let cask {
+                    HStack {
+                        Button("Uninstall with Homebrew") { uninstall(a, cask: cask) }.buttonStyle(.borderedProminent)
+                        Button("Move to Trash") { uninstall(a) }
+                    }
+                    .disabled(loadingLeftovers)
+                    Text("Homebrew deletes the app for good: it cannot be put back. Its other files still go to the Trash.")
+                        .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                } else {
+                    Button("Uninstall \(a.name)") { uninstall(a) }.buttonStyle(.borderedProminent).disabled(loadingLeftovers)
+                }
             }
         } else {
             Text("Select an app to see everything it leaves on your Mac.").foregroundStyle(.secondary)
@@ -244,13 +257,16 @@ struct UninstallerSheet: View {
 
     /// Leftover search reads many folders and sizes them, so it runs off the main thread.
     private func select(_ a: InstalledApp?) {
-        selected = a; leftovers = []; kept = []
+        selected = a; leftovers = []; kept = []; cask = nil
         guard let a else { return }
         loadingLeftovers = true
         let installed = apps
         Task {
-            let found = await Task.detached { Uninstaller.leftovers(for: a, installed: installed) }.value
+            let (found, owner) = await Task.detached {
+                (Uninstaller.leftovers(for: a, installed: installed), HomebrewCask.owner(of: a.url))
+            }.value
             guard selected?.id == a.id else { return }
+            cask = owner
             leftovers = found; kept = Set(found.filter { !$0.selected }.map(\.url)); loadingLeftovers = false
         }
     }
@@ -266,15 +282,15 @@ struct UninstallerSheet: View {
     }
 
     /// Asks to quit the app (and anything holding its files) first.
-    func uninstall(_ a: InstalledApp) {
+    func uninstall(_ a: InstalledApp, cask: HomebrewCask? = nil) {
         let apps = RunningApps.related(to: [a.url] + leftovers.map(\.url))
-        if apps.isEmpty { remove(a) } else { pending = (a, apps) }
+        if apps.isEmpty { remove(a, cask: cask) } else { pending = (a, cask, apps) }
     }
 
-    func remove(_ a: InstalledApp) {
+    func remove(_ a: InstalledApp, cask: HomebrewCask?) {
         let chosen = leftovers.filter { !kept.contains($0.url) }
         Task {
-            let result = await Task.detached { await Uninstaller.uninstall(a, leftovers: chosen) }.value
+            let result = await Task.detached { await Uninstaller.uninstall(a, leftovers: chosen, cask: cask) }.value
             let r = result.report
             moved = r.moved; putBackResult = nil
             // The app is still there: the selection stays, to try again.

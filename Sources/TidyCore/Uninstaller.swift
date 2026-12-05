@@ -183,9 +183,10 @@ public enum Uninstaller {
         return movable && fm.isDeletableFile(atPath: p) ? .trash(app.url) : .adminDelete(app.url)
     }
 
-    /// Removes the app, then `leftovers` only once it is gone.
-    public static func uninstall(_ app: InstalledApp, leftovers: [Leftover]) async -> ParentFirstReport {
-        var bundle = ResultItem.file(app.url, size: app.size, action: removalAction(for: app))
+    /// Removes the app, then `leftovers` only once it is gone. With `cask`, Homebrew removes the app.
+    public static func uninstall(_ app: InstalledApp, leftovers: [Leftover], cask: HomebrewCask? = nil) async -> ParentFirstReport {
+        let action = cask.map { ItemAction.homebrewUninstall(app: app.url, cask: $0) } ?? removalAction(for: app)
+        var bundle = ResultItem.file(app.url, size: app.size, action: action)
         bundle.category = "uninstalled"
         let files = leftovers.map { leftover -> ResultItem in
             var item = ResultItem.file(leftover.url, size: leftover.size, action: leftover.action)
@@ -203,9 +204,11 @@ public enum Uninstaller {
 
     /// Everything an app leaves behind: matched by its bundle ID or its helpers', by an ID that extends one of those
     /// (`<id>.*`), or, in support, cache and log folders, by the app's exact name. `installed` is every app on the Mac,
-    /// so what belongs to another one stays. `system` is the root of /Library and /var/db; tests point it elsewhere.
+    /// so what belongs to another one stays. `system` is the root of /Library and /var/db; tests point it elsewhere,
+    /// as they do `appGroups`, the app groups an installed app declares.
     public static func leftovers(for app: InstalledApp, installed: [InstalledApp], home: URL = Paths.home,
-                                 system: URL = URL(fileURLWithPath: "/"), fm: FileManager = .default) -> [Leftover] {
+                                 system: URL = URL(fileURLWithPath: "/"), fm: FileManager = .default,
+                                 appGroups: ((URL) -> Set<String>)? = nil) -> [Leftover] {
         guard let bid = app.bundleID?.lowercased(), !bid.hasPrefix("com.apple.") else { return [] }
         let real = { (u: URL) in u.resolvingSymlinksInPath().standardizedFileURL.path }
         let appPath = real(app.url)
@@ -215,9 +218,19 @@ public enum Uninstaller {
         let ids = Set([bid]).union(helperIDs(app, fm: fm).subtracting(otherIDs))
         let names = nameVariants(app).subtracting(others.flatMap { nameVariants($0) })
         let homePath = home.standardizedFileURL.path
-        let userData = keepsUserLibraries(app)
+        let userData = isListed(app, in: userLibraryApps), runsMachines = isListed(app, in: virtualMachineApps)
         // Another copy of the app uses the same files: only what points into this bundle goes with it.
         let hasCopy = otherIDs.contains(bid)
+        let otherVendors = Set(otherIDs.filter { $0 != bid }.compactMap(vendorPart))
+        // Read only when a group container matched: it means opening the signature of every other app.
+        var claimed: Set<String>?
+        func claimedGroups() -> Set<String> {
+            if let claimed { return claimed }
+            let read = appGroups ?? { declaredAppGroups(of: $0, fm: fm) }
+            let all = others.reduce(into: Set<String>()) { all, other in all.formUnion(read(other.url).map { $0.lowercased() }) }
+            claimed = all
+            return all
+        }
         var out: [Leftover] = []
 
         // A helper ID that does not extend the app's own may serve the vendor's other apps too.
@@ -238,18 +251,22 @@ public enum Uninstaller {
 
         func add(_ u: URL, _ kind: Leftover.Kind, _ match: Match, _ action: ItemAction, size: Int64? = nil,
                  inBundle: Bool = false) {
-            // Application Support/Steam holds the whole game library, and a folder holding another app is not ours.
-            guard !(u.lastPathComponent.lowercased() == "steam"
-                    && u.deletingLastPathComponent().lastPathComponent == "Application Support") else { return }
+            // A folder holding another app is not ours.
+            guard !neverOffered(u, home: home, system: system),
+                  !isVendorFolder(u, of: otherVendors) else { return }
             let path = real(u) + "/"
             guard !otherPaths.contains(where: { $0.hasPrefix(path) }) else { return }
             var item = Leftover(url: u, size: size ?? FileSize.allocated(u), kind: kind, action: action)
+            let holdsData = kind == .supportingFiles || kind == .container
             if hasCopy && !inBundle {
                 item.selected = false
                 item.note = String(localized: "Another copy of this app is installed and may use it.")
-            } else if userData && (kind == .supportingFiles || kind == .container) {
+            } else if kind == .container || u.path.contains("/Application Support/"), runsMachines || holdsDiskImage(u, fm: fm) {
                 item.selected = false
-                item.note = String(localized: "May hold games, virtual machines or browser profiles.")
+                item.note = String(localized: "May hold virtual machine disks.")
+            } else if holdsData && userData {
+                item.selected = false
+                item.note = String(localized: "May hold games or browser profiles.")
             } else if match != .exact {
                 item.selected = false
                 item.note = match == .name ? String(localized: "Found by name. Check it belongs to this app.")
@@ -268,7 +285,7 @@ public enum Uninstaller {
         // Some vendors nest per-version folders under their name: Application Support/Google/AndroidStudio2025.1,
         // Caches/JetBrains/IntelliJIdea2025.2. Inside the folder named after the ID's vendor part, a child named
         // after the app (spaces removed), alone or followed by a version, belongs to the app. "Chrome Beta" does not.
-        let vendor = bid.split(separator: ".").dropFirst().first.map(String.init)
+        let vendor = vendorPart(bid)
         func vendorScan(_ dir: URL, _ kind: Leftover.Kind) {
             guard let vendor, vendor.count >= 3 else { return }
             for v in (try? fm.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil)) ?? [] where v.lastPathComponent.lowercased() == vendor {
@@ -315,7 +332,8 @@ public enum Uninstaller {
         // Group containers are named "<team ID>.<group ID>"; the group ID usually starts with the app's ID.
         scan(lib.appendingPathComponent("Group Containers"), .container) { n in
             let parts = n.split(separator: ".", maxSplits: 1)
-            return parts.count == 2 ? byID(String(parts[1])) : nil
+            guard parts.count == 2, let found = byID(String(parts[1])), !claimedGroups().contains(n) else { return nil }
+            return found
         }
         scan(lib.appendingPathComponent("Logs"), .logs, byIDOrName)
         vendorScan(lib.appendingPathComponent("Application Support"), .supportingFiles)
@@ -373,16 +391,38 @@ public enum Uninstaller {
     /// The next part of an ID that names another release channel: `com.google.Chrome.canary` is not Chrome's data.
     static let channelWords: Set<String> = ["beta", "canary", "dev", "nightly", "preview", "insiders", "alpha", "next", "edge", "stable"]
 
-    /// Apps whose own folders hold what the user made or collected: games, virtual machines, browser profiles.
-    static func keepsUserLibraries(_ app: InstalledApp) -> Bool {
+    /// Whether the app's ID or one of its names is in `list`.
+    static func isListed(_ app: InstalledApp, in list: Set<String>) -> Bool {
         let names = [app.name, Bundle(url: app.url)?.infoDictionary?["CFBundleName"] as? String].compactMap { $0?.lowercased() }
-        return userLibraryApps.contains(app.bundleID?.lowercased() ?? "") || names.contains(where: userLibraryApps.contains)
+        return list.contains(app.bundleID?.lowercased() ?? "") || names.contains(where: list.contains)
     }
 
-    /// Bundle IDs and names, lowercased.
+    /// Apps that keep virtual machines or their disks in their own folders. Bundle IDs and names, lowercased.
+    static let virtualMachineApps: Set<String> = [
+        "utm", "com.utmapp.utm", "virtualbuddy", "codes.rambo.virtualbuddy",
+        "docker", "docker desktop", "com.docker.docker", "com.electron.dockerdesktop",
+        "orbstack", "dev.kdrag0n.macvirt", "rancher desktop", "io.rancherdesktop.app",
+        "podman desktop", "io.podmandesktop.podmandesktop", "parallels desktop", "com.parallels.desktop.console",
+        "vmware fusion", "com.vmware.fusion", "virtualbox", "org.virtualbox.app.virtualbox"]
+
+    /// A virtual machine or its disk a few levels inside a folder, whichever app it belongs to.
+    static func holdsDiskImage(_ folder: URL, fm: FileManager) -> Bool {
+        guard let walk = fm.enumerator(at: folder, includingPropertiesForKeys: nil) else { return false }
+        for case let u as URL in walk {
+            let name = u.lastPathComponent.lowercased()
+            if diskImageExtensions.contains(u.pathExtension.lowercased()) || name == "docker.raw" || name == "data.img" { return true }
+            // Docker's disk sits five levels into its container.
+            if walk.level >= 5 { walk.skipDescendants() }
+        }
+        return false
+    }
+
+    static let diskImageExtensions: Set<String> = ["utm", "vbvm", "pvm", "vmwarevm", "vbox", "vdi", "vmdk", "qcow2"]
+
+    /// Apps whose own folders hold what the user made or collected: games, browser profiles. Bundle IDs and names,
+    /// lowercased.
     static let userLibraryApps: Set<String> = [
         "crossover", "whisky", "openemu", "dolphin", "pcsx2", "retroarch", "minecraft", "prism launcher", "prismlauncher",
-        "utm", "com.utmapp.utm", "virtualbuddy",
         "google chrome", "com.google.chrome", "google chrome beta", "com.google.chrome.beta", "google chrome canary",
         "com.google.chrome.canary", "chromium", "firefox", "org.mozilla.firefox", "firefox developer edition", "firefox nightly",
         "brave browser", "com.brave.browser", "microsoft edge", "com.microsoft.edgemac", "arc", "company.thebrowser.browser",
