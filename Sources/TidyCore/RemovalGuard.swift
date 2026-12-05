@@ -85,6 +85,19 @@ public enum RemovalGuard {
         return allowed(literal, home: home) && allowed(physicalPath(literal), home: resolved(home))
     }
 
+    /// True when a folder between the home folder and `url` is a symbolic link, so that the path no longer names what
+    /// it seems to. A link at the end is only itself, and the home folder may be reached through one.
+    static func linkOnTheWay(_ url: URL, home: URL) -> Bool {
+        let path = url.standardizedFileURL.path, root = home.standardizedFileURL.path
+        guard path.hasPrefix(root + "/") else { return false }
+        var folder = root
+        return path.dropFirst(root.count + 1).split(separator: "/").dropLast().contains { name in
+            folder += "/" + name
+            var info = stat()
+            return lstat(folder, &info) == 0 && info.st_mode & S_IFMT == S_IFLNK
+        }
+    }
+
     /// True for SIP-protected or locked items, which even an administrator cannot delete: BSD flags carry
     /// SF_RESTRICTED, SF_IMMUTABLE or UF_IMMUTABLE, or the item has the `com.apple.rootless` attribute.
     public static func isProtectedByMacOS(_ url: URL) -> Bool {

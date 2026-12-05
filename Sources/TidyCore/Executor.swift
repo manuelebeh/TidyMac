@@ -89,6 +89,10 @@ public enum Executor {
                 usage = current
                 if let reason = current.refusal(for: url, shown: item.badge) { throw Failure(reason) }
             }
+            // A Mail attachment saved over since the scan may be the only copy. One already marked was ticked knowingly.
+            if item.category == "mail", item.badge != String(localized: "Modified"), CleanupEngine.mailCopy(url).state == .modified {
+                throw Failure(String(localized: "Changed since the scan"))
+            }
             if let reason = CacheSafety.refusal(for: url, category: item.category, home: homeURL, running: running) { throw Failure(reason) }
         }
 
@@ -97,6 +101,7 @@ public enum Executor {
             do {
                 switch item.action {
                 case .trash(let url):
+                    try unchanged(url, item)
                     try checkCache(url, item)
                     try moveToTrash(url, home: home, fm: fm)
                 case .trashFiles(let urls):
@@ -104,16 +109,20 @@ public enum Executor {
                     var firstError: Error?
                     for url in urls where fm.fileExists(atPath: url.path) {
                         do {
+                            try unchanged(url, item)
                             try checkCache(url, item)
                             try moveToTrash(url, home: home, fm: fm)
                         } catch { firstError = firstError ?? error }
                     }
                     if let firstError { throw firstError }
                 case .trashDuplicate(let url, let keep, let digest):
+                    try unchanged(url, item)
                     try verifyDuplicate(url, of: keep, digest: digest)
                     try checkCache(url, item)
                     try moveToTrash(url, home: home, fm: fm)
                 case .delete(let url):
+                    try unchanged(url, item, permanent: true)
+                    try allowNoLinkOnTheWay(url, home: homeURL)
                     try allow(url, permanent: true)
                     // Only items already inside a Trash bin are deleted permanently.
                     guard RemovalGuard.isInsideTrash(url) else { throw Failure(String(localized: "Refusing permanent delete outside a Trash")) }
@@ -123,6 +132,7 @@ public enum Executor {
                         adminItems.append((item, Command("/bin/rm", "-rf", url.path).shellText)); continue
                     }
                 case .adminDelete(let url):
+                    try unchanged(url, item, permanent: true)
                     try allow(url, permanent: true)
                     adminItems.append((item, Command("/bin/rm", "-rf", url.path).shellText)); continue
                 case .deleteSnapshot(let uuid, let name):
@@ -132,6 +142,8 @@ public enum Executor {
                     let r = Shell.run(command.executable, command.arguments, timeout: nil)
                     if r.status != 0 { throw Failure(r.output.isEmpty ? String(localized: "Exit \(r.status)") : r.output) }
                 case .removeLaunchItem(let url, let admin):
+                    // Before the job is stopped, so a refused item is left running as it was.
+                    try unchanged(url, item, permanent: admin)
                     if admin {
                         try allow(url, permanent: true)
                         guard let domains = launch.domains(for: url) else { throw Failure(String(localized: "Not a launch item folder")) }
@@ -245,6 +257,30 @@ public enum Executor {
     static func allowInTrash(_ url: URL, home: String) throws {
         try allow(url, permanent: false)
         guard RemovalGuard.isTrashable(url, home: home) else { throw Failure(String(localized: "Outside home folder")) }
+        try allowNoLinkOnTheWay(url, home: URL(fileURLWithPath: home))
+    }
+
+    static func allowNoLinkOnTheWay(_ url: URL, home: URL) throws {
+        if RemovalGuard.linkOnTheWay(url, home: home) { throw Failure(String(localized: "A folder on the way is a link")) }
+    }
+
+    /// Categories of files their app keeps rewriting, often as it quits just before the removal: browser history,
+    /// recent items, preferences, logs. For these, something of the same kind at the same place is enough.
+    static let rewrittenByTheirApp: Set<String> = ["privacy", "uninstalled", "leftovers", "user-logs", "system-logs"]
+
+    /// What is at `url` must still be what the scan listed. Without a Trash to go back to, an item the scan could not
+    /// read is refused too.
+    static func unchanged(_ url: URL, _ item: ResultItem, permanent: Bool = false) throws {
+        // Nothing there: the action itself says so.
+        if isGone(url) { return }
+        let now = FileIdentity.read(url), then = item.identities[url.path]
+        let same: Bool
+        if let then, let now {
+            same = item.category.map(rewrittenByTheirApp.contains) == true ? now.isSameKind(as: then) : now == then
+        } else {
+            same = then == nil && !permanent
+        }
+        guard same else { throw Failure(String(localized: "Changed since the scan")) }
     }
 
     /// Time passes between a scan and a cleanup. Both files are read again, so the copy being kept is known to still
