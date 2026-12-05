@@ -23,6 +23,7 @@ public enum Executor {
         var report = perform(items, fm: fm, home: homeURL, processes: processes, artifactUsage: artifactUsage,
                              launch: launch, admin: admin)
         report.reclaimed = await space?.reclaimed(since: before, removed: report.succeeded, onMeasure: onMeasure)
+        keep(&report, home: homeURL)
         History.record(report)
         return report
     }
@@ -54,10 +55,20 @@ public enum Executor {
             report.succeeded += rest.succeeded
             report.failed += rest.failed
             report.needsAccess += rest.needsAccess
+            report.moved += rest.moved.map { var m = $0; m.receipt = report.receipt; return m }
         }
         report.reclaimed = await space?.reclaimed(since: before, removed: report.succeeded)
+        keep(&report, home: homeURL)
         History.record(report)
         return ParentFirstReport(report: report, parentRemoved: removed)
+    }
+
+    private static func keep(_ report: inout ActionReport, home: URL) {
+        let done = Set(report.succeeded.map(\.id))
+        for i in report.moved.indices { report.moved[i].counted = done.contains(report.moved[i].itemID) }
+        let deleted = report.succeeded.filter { $0.removal == .delete }.map { $0.url?.path ?? $0.title }
+        guard !report.moved.isEmpty || !deleted.isEmpty else { return }
+        Receipts.save(Receipt(id: report.receipt, date: Date(), moves: report.moved, deleted: deleted), home: home)
     }
 
     /// With `gate`, the first item is the one the others depend on: they are only removed once `gate` is gone.
@@ -97,6 +108,10 @@ public enum Executor {
             if let reason = CacheSafety.refusal(for: url, category: item.category, home: homeURL, running: running) { throw Failure(reason) }
         }
 
+        func trash(_ url: URL, _ item: ResultItem) throws {
+            try trashAndNote(url, item, in: &report) { try moveToTrash(url, home: home, fm: fm) }
+        }
+
         // The same file twice, or a file along with its folder, would fail the second time.
         for item in ResultItem.distinct(items) {
             do {
@@ -104,7 +119,7 @@ public enum Executor {
                 case .trash(let url):
                     try unchanged(url, item)
                     try checkCache(url, item)
-                    try moveToTrash(url, home: home, fm: fm)
+                    try trash(url, item)
                 case .trashFiles(let urls):
                     // One refused file does not keep the others. A list macOS has already dropped is not a failure.
                     var firstError: Error?
@@ -112,7 +127,7 @@ public enum Executor {
                         do {
                             try unchanged(url, item)
                             try checkCache(url, item)
-                            try moveToTrash(url, home: home, fm: fm)
+                            try trash(url, item)
                         } catch { firstError = firstError ?? error }
                     }
                     if let firstError { throw firstError }
@@ -120,7 +135,7 @@ public enum Executor {
                     try unchanged(url, item)
                     try verifyDuplicate(url, of: keep, digest: digest)
                     try checkCache(url, item)
-                    try moveToTrash(url, home: home, fm: fm)
+                    try trash(url, item)
                 case .delete(let url):
                     try unchanged(url, item, permanent: true)
                     try allowNoLinkOnTheWay(url, home: homeURL)
@@ -159,8 +174,14 @@ public enum Executor {
                     }
                     // Checked before the job is stopped, so a refused item is left running as it was.
                     try allowInTrash(url, home: home)
+                    let loaded = launch.loadedDomains(url)
                     try launch.stop(url)
-                    try fm.trashItem(at: url, resultingItemURL: nil)
+                    try trashAndNote(url, item, in: &report) {
+                        var to: NSURL?
+                        try fm.trashItem(at: url, resultingItemURL: &to)
+                        return to as URL?
+                    }
+                    if report.moved.last?.itemID == item.id { report.moved[report.moved.count - 1].loadedIn = loaded }
                 case .removeLoginItem(let name):
                     let r = Shell.osascript("tell application \"System Events\" to delete login item \(Shell.appleScriptString(name))", timeout: nil)
                     if r.status != 0 { throw Failure(r.output) }
@@ -291,9 +312,24 @@ public enum Executor {
         if let reason = RemovalGuard.refusal(for: url, permanent: permanent) { throw Failure(reason) }
     }
 
-    static func moveToTrash(_ url: URL, home: String, fm: FileManager) throws {
+    /// Returns where the item now is, when macOS says.
+    @discardableResult
+    static func moveToTrash(_ url: URL, home: String, fm: FileManager) throws -> URL? {
         try allowInTrash(url, home: home)
-        try fm.trashItem(at: url, resultingItemURL: nil)
+        var to: NSURL?
+        try fm.trashItem(at: url, resultingItemURL: &to)
+        return to as URL?
+    }
+
+    /// Runs `move` and records what Put Back will need. Without it, the item is only in the Trash, as before.
+    private static func trashAndNote(_ url: URL, _ item: ResultItem, in report: inout ActionReport, move: () throws -> URL?) throws {
+        let original = RemovalGuard.physicalPath(url.standardizedFileURL.path)
+        let folder = TrashMove.folderKey((original as NSString).deletingLastPathComponent)
+        let bytes = item.action.paths.count > 1 ? FileSize.allocated(url) : item.size ?? 0
+        guard let to = try move(), let folder, let identity = FileIdentity.read(to) else { return }
+        report.moved.append(TrashMove(receipt: report.receipt, itemID: item.id, title: item.action.paths.count > 1 ? url.lastPathComponent : item.title,
+                                      original: original, trashed: RemovalGuard.physicalPath(to.path), identity: identity,
+                                      folder: folder, bytes: bytes, category: item.category))
     }
 
     static func allowInTrash(_ url: URL, home: String) throws {

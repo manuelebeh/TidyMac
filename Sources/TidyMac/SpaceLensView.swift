@@ -12,6 +12,8 @@ struct SpaceLensScreen: View {
     @State private var selected: [URL: Int64] = [:]
     @State private var hovered: URL?
     @State private var message: String?
+    @State private var moved: [TrashMove] = []
+    @State private var putBackResult: PutBackReport?
     @State private var reviewing = false
     /// Chosen in the review sheet, removed once it has closed so that the quit sheet can open.
     @State private var reviewed: [URL] = []
@@ -29,7 +31,7 @@ struct SpaceLensScreen: View {
                     .headerPadding()
                 Spacer(minLength: 0)
                 EmptyState(symbol: module.symbol, tint: module.tint, title: nil, message: module.tagline,
-                           actionTitle: String(localized: "Scan")) { selected = [:]; message = nil; path = [Paths.home] } extra: {
+                           actionTitle: String(localized: "Scan")) { selected = [:]; message = nil; moved = []; putBackResult = nil; path = [Paths.home] } extra: {
                     FeaturePills(features: module.features, tint: module.tint)
                 }
                 Spacer(minLength: 0)
@@ -85,6 +87,8 @@ struct SpaceLensScreen: View {
             HStack {
                 Button("View Log") { showLog = true }.buttonStyle(.plain).foregroundStyle(.primary.opacity(0.8))
                 if let message { Text(message).foregroundStyle(.primary.opacity(0.8)) }
+                if !moved.isEmpty { Button("Put Back") { putBack() } }
+                if let putBackResult { PutBackSummary(result: putBackResult) }
                 Spacer()
                 let size = selected.values.reduce(0, +)
                 Button("Review and Remove \(selected.count) (\(formatSize(size)))") { reviewing = true }
@@ -187,6 +191,15 @@ struct SpaceLensScreen: View {
         if apps.isEmpty { trash(urls) } else { pending = PendingRemoval(urls: urls, apps: apps) }
     }
 
+    private func putBack() {
+        let moves = moved
+        Task {
+            let result = await Task.detached { PutBack.run(moves) }.value
+            moved = []; message = nil; putBackResult = result
+            refresh += 1
+        }
+    }
+
     /// Moves the reviewed items to the Trash through the executor, which also refuses anything outside the home folder.
     func trash(_ urls: [URL]) {
         let items = urls.map { u -> ResultItem in
@@ -197,6 +210,7 @@ struct SpaceLensScreen: View {
         Task {
             let report = await Task.detached { await Executor.run(items) }.value
             RemovalLog.record(report)
+            moved = report.moved; putBackResult = nil
             for item in report.succeeded { if let u = item.url { selected[u] = nil } }
             message = report.failed.isEmpty
                 ? String(localized: "Removal complete! \(report.succeeded.count) items successfully removed.")

@@ -21,6 +21,7 @@ extension TidyCoreTests {
         cd \(dir)
         echo "$@" >> log
         if [ "$1" = print ]; then [ -e loaded ] && exit 0; exit 113; fi
+        if [ "$1" = bootstrap ]; then [ -e broken ] && exit 5; touch loaded; exit 0; fi
         [ -e stuck ] || rm -f loaded
         exit 5
         """.write(to: tool, atomically: true, encoding: .utf8)
@@ -28,6 +29,28 @@ extension TidyCoreTests {
         try write("fake/loaded", 0)
         // No `sudo` in tests: the copy is written by the user running them.
         return LaunchJobs(launchctl: tool.path, users: { users }, asUser: [], checks: 1, pause: 0)
+    }
+
+    func testALaunchItemPutBackIsLoadedAgain() async throws {
+        for broken in [false, true] {
+            let jobs = try fakeLaunchctl()
+            if broken { try write("fake/broken", 0) }
+            let plist = try agent("Library/LaunchAgents/com.acme.\(broken).plist", label: "com.acme.agent")
+            let moves = try await trashedAgent(plist, jobs)
+            let result = PutBack.run(moves, home: tmp, launch: jobs)
+            XCTAssertEqual(result.restored.count, 1, "\(result.failed.map(\.1))")
+            XCTAssertTrue(FileManager.default.fileExists(atPath: plist.path))
+            XCTAssertTrue(launchLog.contains { $0.hasPrefix("bootstrap gui/\(getuid()) ") })
+            XCTAssertEqual(result.notLoaded.count, broken ? 1 : 0)
+        }
+    }
+
+    private func trashedAgent(_ plist: URL, _ jobs: LaunchJobs) async throws -> [TrashMove] {
+        let fm = MovingTrash()
+        fm.trash = tmp.appendingPathComponent(".Trash")
+        let r = await Executor.run([launchResult(plist, admin: false)], fm: fm, home: tmp, processes: { [] }, launch: jobs, space: nil)
+        XCTAssertTrue(r.failed.isEmpty, "\(r.failed.map(\.1))")
+        return r.moved
     }
 
     private var launchLog: [String] {

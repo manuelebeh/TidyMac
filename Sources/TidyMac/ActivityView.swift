@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 import TidyCore
 
@@ -7,6 +8,8 @@ struct ActivityScreen: View {
     @ObservedObject var app: AppState
     @State private var summary = ActivitySummary()
     @State private var recent: [History.Entry] = []
+    @State private var receipts: [Receipt] = []
+    @State private var putBackResult: PutBackReport?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -17,6 +20,7 @@ struct ActivityScreen: View {
                 VStack(alignment: .leading, spacing: DS.Space.section) {
                     row { storageCard; timeCard }
                     row { malwareCard; recentCard }
+                    if !receipts.isEmpty { receiptsCard }
                 }
                 .pagePadding()
             }
@@ -32,6 +36,50 @@ struct ActivityScreen: View {
     private func reload() {
         summary = ActivitySummary()
         recent = Array(History.entries.suffix(6).reversed())
+        receipts = Array(Receipts.all().prefix(6))
+    }
+
+    private var receiptsCard: some View {
+        HistoryCard(title: String(localized: "Receipts"), symbol: "doc.text",
+                    info: String(localized: "What your latest runs removed. What is still in the Trash can be put back; what was deleted cannot.")) {
+            VStack(spacing: 0) {
+                ForEach(Array(receipts.enumerated()), id: \.element.id) { i, receipt in
+                    receiptRow(receipt)
+                    if i < receipts.count - 1 { Divider().padding(.vertical, 10) }
+                }
+                if let putBackResult { PutBackSummary(result: putBackResult).padding(.top, 10) }
+            }
+        }
+    }
+
+    private func receiptRow(_ receipt: Receipt) -> some View {
+        let names = receipt.moves.map(\.title) + receipt.deleted.map { ($0 as NSString).lastPathComponent }
+        return HStack(spacing: 12) {
+            VStack(alignment: .leading, spacing: 1) {
+                Text(receipt.date.formatted(date: .abbreviated, time: .shortened)).font(.system(size: 13, weight: .medium))
+                Text(names.prefix(3).joined(separator: ", ")).font(.system(size: 11.5)).foregroundStyle(.secondary).lineLimit(1)
+            }
+            Spacer(minLength: 8)
+            if !receipt.waiting.isEmpty {
+                Button("Put Back") { putBack(receipt) }.help(receipt.waiting.map(\.original).prefix(10).joined(separator: "\n"))
+            }
+            Button("Export...") { export(receipt) }
+        }
+    }
+
+    private func putBack(_ receipt: Receipt) {
+        let moves = receipt.waiting
+        Task {
+            putBackResult = await Task.detached { PutBack.run(moves) }.value
+            reload()
+        }
+    }
+
+    private func export(_ receipt: Receipt) {
+        let panel = NSSavePanel()
+        panel.nameFieldStringValue = "TidyMac-\(receipt.date.formatted(.iso8601.year().month().day())).json"
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        do { try Receipts.export(receipt, to: url) } catch { NSAlert(error: error).runModal() }
     }
 
     // MARK: Row 1: storage and time

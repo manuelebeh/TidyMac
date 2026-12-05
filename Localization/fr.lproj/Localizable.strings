@@ -922,3 +922,14 @@
 "iOS Software Updates" = "Mises à jour iOS";
 "Update files your Mac downloaded for an iPhone or iPad. They are downloaded again if needed." = "Fichiers de mise à jour que votre Mac a téléchargés pour un iPhone ou un iPad. Ils sont retéléchargés si besoin.";
 "A folder on the way is a link" = "Un dossier du chemin est un lien";
+"Put Back" = "Remettre";
+"Moves what went to the Trash back to where it was. What was deleted cannot come back." = "Replace là où c’était ce qui est parti à la Corbeille. Ce qui a été supprimé ne peut pas revenir.";
+"Receipts" = "Reçus";
+"What your latest runs removed. What is still in the Trash can be put back; what was deleted cannot." = "Ce que vos dernières exécutions ont retiré. Ce qui est encore à la Corbeille peut être remis ; ce qui a été supprimé, non.";
+"Export..." = "Exporter...";
+"No longer in the Trash" = "N’est plus dans la Corbeille";
+"Changed since it was moved to the Trash" = "Modifié depuis la mise à la Corbeille";
+"The original folder is missing or has changed" = "Le dossier d’origine a disparu ou a changé";
+"Something else is at the original place" = "Autre chose occupe l’emplacement d’origine";
+"macOS blocked it. Grant Full Disk Access, or put it back from the Finder." = "macOS l’a bloqué. Accordez l’Accès complet au disque, ou remettez-le depuis le Finder.";
+"%@: back, and loaded again at your next login" = "%@ : remis, et rechargé à votre prochaine ouverture de session";
