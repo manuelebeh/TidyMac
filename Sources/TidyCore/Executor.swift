@@ -38,6 +38,16 @@ public enum Executor {
                 case .trash(let url):
                     try checkCache(url, item)
                     try moveToTrash(url, home: home, fm: fm)
+                case .trashFiles(let urls):
+                    // One refused file does not keep the others. A list macOS has already dropped is not a failure.
+                    var firstError: Error?
+                    for url in urls where fm.fileExists(atPath: url.path) {
+                        do {
+                            try checkCache(url, item)
+                            try moveToTrash(url, home: home, fm: fm)
+                        } catch { firstError = firstError ?? error }
+                    }
+                    if let firstError { throw firstError }
                 case .trashDuplicate(let url, let keep, let digest):
                     try verifyDuplicate(url, of: keep, digest: digest)
                     try checkCache(url, item)

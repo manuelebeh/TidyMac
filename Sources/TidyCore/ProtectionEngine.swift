@@ -155,10 +155,13 @@ public struct ProtectionEngine: ScanEngine {
         let perApp = folder.appendingPathComponent("com.apple.LSSharedFileList.ApplicationRecentDocuments")
         // A linked folder would reach files outside this one.
         guard (try? perApp.resourceValues(forKeys: [.isSymbolicLinkKey]))?.isSymbolicLink == false else { return system }
-        return system + lists(in: perApp).map {
-            .file($0, subtitle: String(localized: "Recent Documents of an App"), selected: false)
-                .with(title: $0.deletingPathExtension().lastPathComponent)
-        }
+        // One row for all of them: dozens of bundle identifiers would bury the rest.
+        let files = lists(in: perApp)
+        guard !files.isEmpty else { return system }
+        return system + [ResultItem(id: perApp.path, title: String(localized: "Recent Documents of Apps"),
+                                    subtitle: String(localized: "\(files.count) apps"),
+                                    size: files.reduce(0) { $0 + FileSize.allocated($1) }, url: perApp,
+                                    action: .trashFiles(files), selectedByDefault: false)]
     }
 
     /// TCC service → user-facing name, from the Application Permissions strings.

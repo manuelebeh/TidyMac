@@ -19,8 +19,8 @@ The Finder sidebar, favorite volumes and tags, for anyone who selected the whole
 
 ### What changed
 
-Only the recent applications, documents, servers and hosts lists are offered, plus each app's recent documents. Links
-are skipped.
+Only the recent applications, documents, servers and hosts lists are offered, plus one row for the apps' recent
+documents. Links are skipped.
 
 ### What catches it now
 

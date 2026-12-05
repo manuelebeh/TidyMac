@@ -515,7 +515,7 @@
 "Rebuilds the Spotlight index for the startup disk." = "Reconstruit l’index Spotlight du disque de démarrage.";
 "Recent Applications" = "Apps récentes";
 "Recent Documents" = "Documents récents";
-"Recent Documents of an App" = "Documents récents d’une app";
+"Recent Documents of Apps" = "Documents récents des apps";
 "Recent Hosts" = "Hôtes récents";
 "Recent Saves" = "Gains récents";
 "Recent Servers" = "Serveurs récents";

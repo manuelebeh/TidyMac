@@ -186,7 +186,7 @@ public enum Automations {
 
     static func runsUnattended(_ a: ItemAction, fm: FileManager = .default) -> Bool {
         switch a {
-        case .trash, .trashDuplicate, .removeLoginItem: true
+        case .trash, .trashFiles, .trashDuplicate, .removeLoginItem: true
         // `Executor` falls back to an administrator prompt for Trash items it cannot delete.
         case .delete(let url): fm.isDeletableFile(atPath: url.path)
         case .run(_, let admin), .removeLaunchItem(_, let admin): !admin

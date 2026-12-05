@@ -22,14 +22,28 @@ extension TidyCoreTests {
         XCTAssertTrue(items.allSatisfy { !$0.selectedByDefault })
     }
 
-    func testAppRecentDocumentsAreOffered() throws {
+    func testAppRecentDocumentsShareOneRow() throws {
         let folder = "\(sharedLists)/com.apple.LSSharedFileList.ApplicationRecentDocuments"
-        _ = try write("\(folder)/com.acme.app.sfl3", 100)
+        let one = try write("\(folder)/com.acme.app.sfl3", 100)
+        let two = try write("\(folder)/com.other.app.sfl4", 100)
         _ = try write("\(folder)/com.acme.app.plist", 100)
         _ = try write("\(folder)/nested.sfl3/blob", 100)
         let items = offeredLists()
-        XCTAssertEqual(items.map(\.title), ["com.acme.app"])
+        XCTAssertEqual(items.count, 1)
         XCTAssertEqual(items.first?.selectedByDefault, false)
+        guard case .trashFiles(let files)? = items.first?.action else { return XCTFail("expected the lists themselves") }
+        XCTAssertEqual(files.map(\.lastPathComponent), [one.lastPathComponent, two.lastPathComponent])
+        XCTAssertEqual(AppTerminator.removedURLs(items), files, "the quit sheet sees every file")
+    }
+
+    func testEveryFileOfAGroupedRowIsChecked() async throws {
+        let outside = try write("outside/kept.sfl3", 100)
+        let home = tmp.appendingPathComponent("home")
+        let gone = home.appendingPathComponent("gone.sfl3")
+        let item = ResultItem(title: "lists", action: .trashFiles([gone, outside]), selectedByDefault: false)
+        let report = await Executor.run([item], home: home, processes: { [] })
+        XCTAssertEqual(report.failed.count, 1)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: outside.path))
     }
 
     func testLinkedListsAreNotOffered() throws {
