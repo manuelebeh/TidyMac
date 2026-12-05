@@ -32,7 +32,7 @@ public struct ToolEngine: ScanEngine {
     public func scan(progress: @escaping @Sendable (String) -> Void) async -> [ResultGroup] {
         guard case .scan(let build) = tool.kind else { return [] }
         progress(tool.title)
-        return await Toolbox.$root.withValue(root) { await build() }.filter { !$0.isEmpty }
+        return ResultGroup.claimOnce(await Toolbox.$root.withValue(root) { await build() })
     }
 }
 

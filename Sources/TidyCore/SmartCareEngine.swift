@@ -37,6 +37,6 @@ public struct SmartCareEngine: ScanEngine {
         let files = ClutterEngine.index(Paths.home("Downloads"))
         let dups = ClutterEngine.duplicates(files).items
         let large = ClutterEngine.largeAndOld(files, minSize: 500_000_000).items
-        return dups + large
+        return ResultItem.distinct(dups + large)
     }
 }

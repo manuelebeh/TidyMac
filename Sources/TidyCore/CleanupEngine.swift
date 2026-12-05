@@ -48,7 +48,7 @@ public struct CleanupEngine: ScanEngine {
             }
             var out: [(Int, ResultGroup)] = []
             for await (i, g) in tg { if let g { out.append((i, g)) } }
-            return out.sorted { $0.0 < $1.0 }.map(\.1).filter { !$0.isEmpty }
+            return ResultGroup.claimOnce(out.sorted { $0.0 < $1.0 }.map(\.1))
         }
     }
 

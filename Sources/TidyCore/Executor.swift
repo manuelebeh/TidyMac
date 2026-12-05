@@ -72,7 +72,8 @@ public enum Executor {
             if let reason = CacheSafety.refusal(for: url, category: item.category, home: homeURL, running: running) { throw Failure(reason) }
         }
 
-        for item in items {
+        // The same file twice, or a file along with its folder, would fail the second time.
+        for item in ResultItem.distinct(items) {
             do {
                 switch item.action {
                 case .trash(let url):
