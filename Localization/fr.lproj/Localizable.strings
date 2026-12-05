@@ -351,6 +351,7 @@
 "Load" = "Charge";
 "macOS removes these on its own after a day or when space runs low. Removing one is permanent. The newest and those kept for a backup disk stay." = "macOS les supprime de lui-même au bout d’un jour ou quand l’espace manque. La suppression est définitive. Le plus récent et ceux gardés pour un disque de sauvegarde restent.";
 "May hold games, virtual machines or browser profiles." = "Peut contenir des jeux, des machines virtuelles ou des profils de navigateur.";
+"Not a launch item folder" = "Pas un dossier d’éléments de lancement";
 "Not Checked" = "Non vérifié";
 "Now in use or changed since the scan: %@" = "Désormais utilisé ou modifié depuis l’analyse : %@";
 "Processor" = "Processeur";
@@ -421,6 +422,7 @@
 "Music streaming" = "Musique en streaming";
 "History" = "Historique";
 "Declutter" = "Désencombrer";
+"Still running after being stopped" = "Toujours en cours d’exécution après l’arrêt";
 "Temporary data apps keep to load faster. Caches of open apps, browsers and developer tools are left for you to check." = "Données temporaires conservées par les apps pour se charger plus vite. Les caches des apps ouvertes, des navigateurs et des outils de développement sont à vérifier par vous.";
 "The list of snapshots could not be read" = "Impossible de lire la liste des instantanés";
 "This snapshot is gone or has to be kept now" = "Cet instantané a disparu ou doit désormais être conservé";

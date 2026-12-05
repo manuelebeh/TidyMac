@@ -3,6 +3,31 @@
 Every time TidyMac removed, or could have removed, something it should not have. Each entry names the test that would
 catch it again. A lesson that is only written down is not done.
 
+## 2026-12-05: A removed system agent kept running
+
+Found in an internal review, no report. **Affected:** 1.0.0-rc.1 and 1.0.0-rc.2.
+
+### What happened
+
+Every launch item needing an administrator was stopped in the `system` domain, while an agent of
+`/Library/LaunchAgents` lives in the domains of the logged-in users. The error was hidden and the plist removed with
+`rm -f`. Removing a user agent did not check that it had stopped either.
+
+### What could be lost
+
+The plist of an item the user removed, for good. The job itself kept running until logout.
+
+### What changed
+
+The domain follows the folder, the job has to be gone from `launchctl print` before anything is removed, and a plist
+removed as root is first copied to `~/Library/Application Support/TidyMac/Removed Launch Items`.
+
+### What catches it now
+
+`Tests/TidyCoreTests/LaunchItemRemovalTests.swift`: `testDomainFollowsTheFolder`,
+`testRootScriptKeepsTheAgentThatStillRuns`, `testUserAgentThatStillRunsIsNotTrashed` and
+`testRealAgentIsStoppedBeforeItsPlistGoes`.
+
 ## 2026-12-05: A cancelled uninstall left the app without its files
 
 Found in an internal review, no report. **Affected:** 1.0.0-rc.1 and 1.0.0-rc.2.

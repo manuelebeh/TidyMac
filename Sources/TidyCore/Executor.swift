@@ -9,8 +9,11 @@ public enum Executor {
 
     static func run(_ items: [ResultItem], fm: FileManager = .default, home homeURL: URL,
                     processes: () -> [AppTerminator.App]?,
-                    artifactUsage: () -> ClutterEngine.ArtifactUsage = ClutterEngine.ArtifactUsage.current) async -> ActionReport {
-        let report = perform(items, fm: fm, home: homeURL, processes: processes, artifactUsage: artifactUsage)
+                    artifactUsage: () -> ClutterEngine.ArtifactUsage = ClutterEngine.ArtifactUsage.current,
+                    launch: LaunchJobs = LaunchJobs(),
+                    admin: (String) -> Shell.Result = Shell.runAsAdministrator) async -> ActionReport {
+        let report = perform(items, fm: fm, home: homeURL, processes: processes, artifactUsage: artifactUsage,
+                             launch: launch, admin: admin)
         History.record(report)
         return report
     }
@@ -23,6 +26,7 @@ public enum Executor {
 
     static func run(_ children: [ResultItem], after parent: ResultItem, fm: FileManager = .default, home homeURL: URL,
                     processes: () -> [AppTerminator.App]?,
+                    launch: LaunchJobs = LaunchJobs(),
                     admin: (String) -> Shell.Result = Shell.runAsAdministrator) async -> ParentFirstReport {
         // When the parent needs root, what else needs it goes in the same script, so the password is asked once.
         var rootChildren: [ResultItem] = [], later = children
@@ -32,10 +36,10 @@ public enum Executor {
             rootChildren = children.filter { needsRoot($0.action) }
             later = children.filter { !needsRoot($0.action) }
         }
-        var report = perform([parent] + rootChildren, fm: fm, home: homeURL, processes: processes, gate: gate, admin: admin)
+        var report = perform([parent] + rootChildren, fm: fm, home: homeURL, processes: processes, gate: gate, launch: launch, admin: admin)
         let removed = report.succeeded.contains { $0.id == parent.id } && parent.url.map(isGone) == true
         if removed {
-            let rest = perform(later, fm: fm, home: homeURL, processes: processes, admin: admin)
+            let rest = perform(later, fm: fm, home: homeURL, processes: processes, launch: launch, admin: admin)
             report.succeeded += rest.succeeded
             report.failed += rest.failed
             report.needsAccess += rest.needsAccess
@@ -49,10 +53,15 @@ public enum Executor {
                                 processes: () -> [AppTerminator.App]?,
                                 artifactUsage: () -> ClutterEngine.ArtifactUsage = ClutterEngine.ArtifactUsage.current,
                                 gate: URL? = nil,
+                                launch: LaunchJobs = LaunchJobs(),
                                 admin: (String) -> Shell.Result = Shell.runAsAdministrator) -> ActionReport {
         var usage: ClutterEngine.ArtifactUsage?
         var report = ActionReport()
         var adminItems: [(ResultItem, String)] = []
+        // Where the plists removed as root are kept, made only when there is one.
+        let stamp = Date().formatted(.iso8601.timeSeparator(.omitted)) + "-" + UUID().uuidString.prefix(4)
+        let kept = homeURL.appendingPathComponent("Library/Application Support/TidyMac/Removed Launch Items/\(stamp)")
+        var keptFolders: [URL] = []
         let home = homeURL.standardizedFileURL.path
         // Read once, and only if a cache that waits for its app is being removed.
         var seen: [AppTerminator.App]??
@@ -114,12 +123,17 @@ public enum Executor {
                 case .removeLaunchItem(let url, let admin):
                     if admin {
                         try allow(url, permanent: true)
-                        let bootout = Command("/bin/launchctl", "bootout", "system", url.path).shellText
-                        adminItems.append((item, "\(bootout) 2>/dev/null; \(Command("/bin/rm", "-f", url.path).shellText)")); continue
+                        guard let domains = launch.domains(for: url) else { throw Failure(String(localized: "Not a launch item folder")) }
+                        // Agents and daemons may share a file name.
+                        let folder = kept.appendingPathComponent(url.deletingLastPathComponent().lastPathComponent)
+                        try fm.createDirectory(at: folder, withIntermediateDirectories: true)
+                        keptFolders.append(folder)
+                        let copy = folder.appendingPathComponent(url.lastPathComponent)
+                        adminItems.append((item, launch.removalScript(for: url, domains: domains, copy: copy))); continue
                     }
                     // Checked before the job is stopped, so a refused item is left running as it was.
                     try allowInTrash(url, home: home)
-                    _ = Shell.run("/bin/launchctl", ["bootout", "gui/\(getuid())", url.path], timeout: 30)
+                    try launch.stop(url)
                     try fm.trashItem(at: url, resultingItemURL: nil)
                 case .removeLoginItem(let name):
                     let r = Shell.osascript("tell application \"System Events\" to delete login item \(Shell.appleScriptString(name))", timeout: nil)
@@ -156,6 +170,10 @@ public enum Executor {
                 if gate != nil, i > 0, r.status != 0 || !lines.contains("KO:\(i)") { continue }
                 report.failed.append((pair.0, r.status == 0 ? String(localized: "Command failed") : String(localized: "Administrator authorization was cancelled")))
             }
+        }
+        // Nothing was kept after a cancelled prompt or a failure: leave no empty folder behind.
+        for folder in keptFolders + [kept] where (try? fm.contentsOfDirectory(atPath: folder.path))?.isEmpty == true {
+            try? fm.removeItem(at: folder)
         }
         return report
     }
