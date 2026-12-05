@@ -260,7 +260,7 @@ public enum Uninstaller {
             if hasCopy && !inBundle {
                 item.selected = false
                 item.note = String(localized: "Another copy of this app is installed and may use it.")
-            } else if holdsData && (runsMachines || holdsDiskImage(u, fm: fm)) {
+            } else if kind == .container || u.path.contains("/Application Support/"), runsMachines || holdsDiskImage(u, fm: fm) {
                 item.selected = false
                 item.note = String(localized: "May hold virtual machine disks.")
             } else if holdsData && userData {

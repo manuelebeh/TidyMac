@@ -17,6 +17,12 @@ extension TidyCoreTests {
         XCTAssertEqual(found.first { $0.kind == .preferences }?.selected, true)
     }
 
+    func testOnlyFoldersThatCanHoldADiskAreConcerned() throws {
+        let found = try vmLeftovers("Docker", id: "com.docker.docker",
+                                    files: ["Application Scripts/com.docker.docker/s", "HTTPStorages/com.docker.docker.binarycookies"])
+        XCTAssertEqual(found.map(\.selected), [true, true])
+    }
+
     func testFolderHoldingAVirtualMachineIsNotPreselected() throws {
         for (i, disk) in ["Data/Documents/Linux.utm/config", "Data/vms/0/data/Docker.raw", "disk.qcow2"].enumerated() {
             let id = "com.acme.runner\(i)"
