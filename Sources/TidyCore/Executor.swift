@@ -4,8 +4,11 @@ public enum Executor {
     /// Runs the actions of `items`. Every action that needs root is collected into a single
     /// shell script and run through one administrator prompt, so the user authenticates once.
     /// With `measure`, a deletion is followed by a few seconds spent reading what the disk gained.
-    public static func run(_ items: [ResultItem], fm: FileManager = .default, measure: Bool = true) async -> ActionReport {
-        await run(items, fm: fm, home: Paths.home, processes: RunningProcesses.current, space: measure ? .live : nil)
+    /// `onMeasure` is called when that reading starts.
+    public static func run(_ items: [ResultItem], fm: FileManager = .default, measure: Bool = true,
+                           onMeasure: @Sendable () -> Void = {}) async -> ActionReport {
+        await run(items, fm: fm, home: Paths.home, processes: RunningProcesses.current, space: measure ? .live : nil,
+                  onMeasure: onMeasure)
     }
 
     static func run(_ items: [ResultItem], fm: FileManager = .default, home homeURL: URL,
@@ -13,11 +16,12 @@ public enum Executor {
                     artifactUsage: () -> ClutterEngine.ArtifactUsage = ClutterEngine.ArtifactUsage.current,
                     launch: LaunchJobs = LaunchJobs(),
                     admin: (String) -> Shell.Result = Shell.runAsAdministrator,
-                    space: VolumeSpace? = .live) async -> ActionReport {
+                    space: VolumeSpace? = .live,
+                    onMeasure: @Sendable () -> Void = {}) async -> ActionReport {
         let before = space?.before(items, home: homeURL) ?? []
         var report = perform(items, fm: fm, home: homeURL, processes: processes, artifactUsage: artifactUsage,
                              launch: launch, admin: admin)
-        report.reclaimed = await space?.reclaimed(since: before, removed: report.succeeded)
+        report.reclaimed = await space?.reclaimed(since: before, removed: report.succeeded, onMeasure: onMeasure)
         History.record(report)
         return report
     }

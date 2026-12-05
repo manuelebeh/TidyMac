@@ -103,10 +103,15 @@ struct UninstallerSheet: View {
                 }
                 .fixedSize()
                 Spacer()
-                if let message { Text(message).foregroundStyle(.secondary).lineLimit(1).help(message) }
                 if !embedded { Button("Done") { dismiss() }.keyboardShortcut(.defaultAction) }
             }
             .padding(.horizontal, embedded ? DS.Space.page : 16).padding(.vertical, embedded ? 8 : 16)
+            // On its own line: beside the filters there is no room for it.
+            if let message {
+                Text(message).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, embedded ? DS.Space.page : 16).padding(.bottom, 8)
+            }
             Divider()
             HSplitView {
                 List(shown, selection: Binding(get: { selected?.id }, set: { id in select(apps.first { $0.id == id }) })) { a in

@@ -38,11 +38,13 @@ struct VolumeSpace: Sendable {
 
     /// What was gained since `before`, once what was removed is large enough to show. Volumes of one size may share
     /// their free space, so only the largest of their gains counts.
-    func reclaimed(since before: [(url: URL, reading: Reading)], removed: [ResultItem]) async -> Int64? {
+    func reclaimed(since before: [(url: URL, reading: Reading)], removed: [ResultItem],
+                   onMeasure: @Sendable () -> Void = {}) async -> Int64? {
         let gone = removed.filter { $0.removal == .delete }
         // A snapshot has no size of its own: only the volume can tell.
         let unsized = gone.contains { if case .deleteSnapshot = $0.action { true } else { false } }
         guard !gone.isEmpty, unsized || gone.reduce(0, { $0 + ($1.size ?? 0) }) >= Self.noiseFloor else { return nil }
+        onMeasure()
         var gains: [Int64: Int64] = [:]
         for volume in before {
             guard let gain = await settledGain(volume.url, since: volume.reading.free) else { continue }
