@@ -71,11 +71,13 @@ extension TidyCoreTests {
 
     func testFilesTheirAppRewritesStillGo() async throws {
         let history = try write("History", 10), prefs = try write("com.acme.plist", 10), log = try write("acme.log", 10)
-        let found = [item(history, category: "privacy"), item(prefs, category: "leftovers"), item(log, category: "user-logs")]
-        for url in [history, prefs, log] { try replace(url) }
+        let cache = try write("com.acme.usercache", 10)
+        let found = [item(history, category: "privacy"), item(prefs, category: "leftovers"), item(log, category: "user-logs"),
+                     item(cache, category: "user-cache")]
+        for url in [history, prefs, log, cache] { try replace(url) }
         let (r, trashed) = await removing(found)
         XCTAssertTrue(r.failed.isEmpty)
-        XCTAssertEqual(trashed, ["History", "com.acme.plist", "acme.log"])
+        XCTAssertEqual(trashed, ["History", "com.acme.plist", "acme.log", "com.acme.usercache"])
     }
 
     func testAFolderInPlaceOfARewrittenFileStays() async throws {

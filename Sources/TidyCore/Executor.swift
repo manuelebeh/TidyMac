@@ -265,8 +265,8 @@ public enum Executor {
     }
 
     /// Categories of files their app keeps rewriting, often as it quits just before the removal: browser history,
-    /// recent items, preferences, logs. For these, something of the same kind at the same place is enough.
-    static let rewrittenByTheirApp: Set<String> = ["privacy", "uninstalled", "leftovers", "user-logs", "system-logs"]
+    /// recent items, preferences, logs, caches. For these, something of the same kind at the same place is enough.
+    static let rewrittenByTheirApp: Set<String> = ["privacy", "uninstalled", "leftovers", "user-logs", "system-logs", "user-cache", "system-cache"]
 
     /// What is at `url` must still be what the scan listed. Without a Trash to go back to, an item the scan could not
     /// read is refused too.
