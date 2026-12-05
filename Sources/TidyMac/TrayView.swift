@@ -24,6 +24,8 @@ final class MonitorModel: ObservableObject {
     @Published var trash: (size: Int64, apps: Int)?
     @Published var health: MacHealth?
     @Published var hungApps: [NSRunningApplication] = []
+    /// The apps named in the pending "Force Quit" confirmation.
+    @Published var confirmingForceQuit: [ForceQuit.Target]?
     @Published var issues: [SystemMonitor.Issue] = []
     @Published var ignored = SystemMonitor.IgnoredIssues.load()
     @Published var freeingMemory = false
@@ -66,7 +68,7 @@ final class MonitorModel: ObservableObject {
         fastTimer = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { _ in Task { @MainActor in self.refreshFast() } }
     }
 
-    func stop() { fastTimer?.invalidate(); fastTimer = nil }
+    func stop() { fastTimer?.invalidate(); fastTimer = nil; confirmingForceQuit = nil }
 
     /// Cheap readings, every 2 s while the menu is open. Drives, Bluetooth and the connection info follow every 10 s,
     /// off the main thread: `system_profiler` and CoreWLAN take tens to hundreds of milliseconds.
@@ -104,6 +106,7 @@ final class MonitorModel: ObservableObject {
         guard !slowRunning else { return }
         slowRunning = true
         hungApps = HungApps.current()
+        if hungApps.isEmpty { confirmingForceQuit = nil }
         let known = driveHealth
         let fda = Permissions.hasFullDiskAccess, screenDue = ScreenCleaningSession.reminderDue
         Task {
@@ -159,9 +162,19 @@ final class MonitorModel: ObservableObject {
         Task { try? await Task.sleep(for: .seconds(1.5)); loadConsumers() }
     }
 
-    /// "Force Quit All" on the Non-responsive applications issue.
-    func forceQuitHungApps() {
-        for app in hungApps { app.forceTerminate() }
+    /// "Force Quit All" on the Non-responsive applications issue. `hungApps` can be a minute old, so it is read again
+    /// and the apps still hung are named for confirmation.
+    func askToForceQuitHungApps() {
+        hungApps = HungApps.current()
+        let targets = hungApps.compactMap(ForceQuit.Target.init)
+        confirmingForceQuit = targets.isEmpty ? nil : targets
+        updateIssues()
+    }
+
+    func forceQuitConfirmed() {
+        guard let confirmed = confirmingForceQuit else { return }
+        confirmingForceQuit = nil
+        HungApps.forceQuit(confirmed)
         Task { try? await Task.sleep(for: .seconds(1.5)); refreshSlow() }
     }
 
@@ -249,6 +262,21 @@ enum HungApps {
             var psn = ProcessSerialNumber()
             return processForPID(app.processIdentifier, &psn) == noErr && check(connection, &psn)
         }
+    }
+
+    /// Force quits those of `confirmed` that are still not responding.
+    @MainActor static func forceQuit(_ confirmed: [ForceQuit.Target]) {
+        let hung = current()
+        let pids = Set(ForceQuit.stillHung(confirmed: confirmed, now: hung.compactMap(ForceQuit.Target.init)).map(\.pid))
+        for app in hung where pids.contains(app.processIdentifier) { app.forceTerminate() }
+    }
+}
+
+extension ForceQuit.Target {
+    /// Nil for an app with no name: it could not be named to the user.
+    init?(_ app: NSRunningApplication) {
+        guard let name = app.localizedName else { return nil }
+        self.init(pid: app.processIdentifier, name: name, bundleID: app.bundleIdentifier, launched: app.launchDate)
     }
 }
 
@@ -530,23 +558,44 @@ struct TrayView: View {
                     VStack(alignment: .leading, spacing: 4) {
                         Text(issue.title).font(.system(size: 13, weight: .semibold))
                         Text(issue.detail).font(.system(size: 13)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-                        HStack(spacing: 14) {
-                            Spacer()
-                            Menu(String(localized: "Ignore")) {
-                                ForEach(SystemMonitor.IgnoreOption.allCases, id: \.self) { o in
-                                    Button(o.title) { monitor.ignore(issue.kind, o) }
+                        if issue.kind == .hungApps, let targets = monitor.confirmingForceQuit {
+                            forceQuitConfirmation(targets)
+                        } else {
+                            HStack(spacing: 14) {
+                                Spacer()
+                                Menu(String(localized: "Ignore")) {
+                                    ForEach(SystemMonitor.IgnoreOption.allCases, id: \.self) { o in
+                                        Button(o.title) { monitor.ignore(issue.kind, o) }
+                                    }
                                 }
+                                .menuStyle(.borderlessButton).fixedSize().font(.system(size: 12))
+                                Button(look.action) { fix(issue) }.buttonStyle(TrayButtonStyle())
                             }
-                            .menuStyle(.borderlessButton).fixedSize().font(.system(size: 12))
-                            Button(look.action) { fix(issue) }.buttonStyle(TrayButtonStyle())
+                            .padding(.top, 8)
                         }
-                        .padding(.top, 8)
                     }
                 }
                 .padding(16)
                 .trayCard(radius: 12)
             }
         }
+    }
+
+    /// Asked inside the card: an alert would take the focus and close the menu.
+    @ViewBuilder
+    func forceQuitConfirmation(_ targets: [ForceQuit.Target]) -> some View {
+        let names = targets.map(\.name).joined(separator: ", ")
+        Text(targets.count == 1
+             ? String(localized: "Force quit \(names)? Unsaved changes in it will be lost.")
+             : String(localized: "Force quit \(names)? Unsaved changes in them will be lost."))
+            .font(.system(size: 13, weight: .semibold)).foregroundStyle(TrayStyle.warning)
+            .fixedSize(horizontal: false, vertical: true).padding(.top, 8)
+        HStack(spacing: 14) {
+            Spacer()
+            Button("Cancel", role: .cancel) { monitor.confirmingForceQuit = nil }.buttonStyle(TrayButtonStyle())
+            Button("Force Quit", role: .destructive) { monitor.forceQuitConfirmed() }.buttonStyle(TrayButtonStyle())
+        }
+        .padding(.top, 8)
     }
 
     /// Icon, module colour and button for each issue.
@@ -569,7 +618,7 @@ struct TrayView: View {
         case .trashSize: detail = .storage
         case .trashedApps: open(.applications)
         case .heavyMemory: monitor.freeUpMemory()
-        case .hungApps: monitor.forceQuitHungApps()
+        case .hungApps: monitor.askToForceQuitHungApps()
         case .bluetoothLow: detail = .devices
         case .externalFull: open(.spaceLens)
         case .screenCleaning: TrayController.shared?.close(); app.screenCleaning.start()
