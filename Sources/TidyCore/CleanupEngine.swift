@@ -54,20 +54,28 @@ public struct CleanupEngine: ScanEngine {
 
     // MARK: System Junk
 
-    /// Caches whose removal breaks sync or account state rather than just costing a rebuild.
-    static let protectedCaches: Set<String> = [
-        "com.apple.bird", "CloudKit", "com.apple.cloudkit", "com.apple.cloudd", "com.apple.FileProvider",
-        "com.apple.containermanagerd", "FamilyCircle", "com.apple.HomeKit",
-        "com.apple.Safari.SafeBrowsing", "com.apple.akd", "com.apple.ap.adprivacyd", "GeoServices",
-    ]
+    @Sendable static func userCache() -> ResultGroup { userCache(library: Paths.library, running: RunningProcesses.current()) }
 
-    @Sendable static func userCache() -> ResultGroup {
+    /// What `CacheSafety` never offers is left out; the rest is preselected only when it is safe and its app is closed.
+    static func userCache(library: URL, running: [AppTerminator.App]?) -> ResultGroup {
         let ownID = Bundle.main.bundleIdentifier ?? BundleMigration.bundleID
-        let items = Paths.children(Paths.library.appendingPathComponent("Caches"))
-            .filter { !protectedCaches.contains($0.lastPathComponent) && $0.lastPathComponent != ownID }
-            .map { ResultItem.file($0) }
+        let items = Paths.children(library.appendingPathComponent("Caches")).compactMap { url -> ResultItem? in
+            let name = url.lastPathComponent
+            let verdict = CacheSafety.verdict(name: name)
+            guard verdict != .never, name != ownID else { return nil }
+            return cacheItem(url, name: name, selected: verdict == .clean, running: running)
+        }
         return group("user-cache", String(localized: "User Cache Files"),
-                     String(localized: "Temporary data apps keep to load faster. It is rebuilt automatically."), "archivebox", items)
+                     String(localized: "Temporary data apps keep to load faster. Caches of open apps, browsers and developer tools are left for you to check."), "archivebox", items)
+    }
+
+    static func cacheItem(_ url: URL, name: String, selected: Bool, size: Int64? = nil, subtitle: String? = nil,
+                          badge: String? = nil, running: [AppTerminator.App]?) -> ResultItem {
+        switch CacheSafety.owner(of: name, among: running) {
+        case .running: .file(url, size: size, subtitle: subtitle, selected: false, badge: String(localized: "In Use"))
+        case .unknown: .file(url, size: size, subtitle: subtitle, selected: false, badge: String(localized: "Not Checked"))
+        case .stopped: .file(url, size: size, subtitle: subtitle, selected: selected, badge: badge)
+        }
     }
 
     @Sendable static func systemCache() -> ResultGroup {
@@ -97,18 +105,27 @@ public struct CleanupEngine: ScanEngine {
                      "doc.text.magnifyingglass", items)
     }
 
-    @Sendable static func xcodeJunk() -> ResultGroup {
-        let dev = Paths.library.appendingPathComponent("Developer")
+    @Sendable static func xcodeJunk() -> ResultGroup { xcodeJunk(library: Paths.library, running: RunningProcesses.current()) }
+
+    static func xcodeJunk(library: URL, running: [AppTerminator.App]?) -> ResultGroup {
+        let dev = library.appendingPathComponent("Developer")
         let xcode = dev.appendingPathComponent("Xcode")
         var items: [ResultItem] = []
         for d in ["DerivedData", "iOS DeviceSupport", "watchOS DeviceSupport", "tvOS DeviceSupport",
                   "macOS DeviceSupport", "iOS Device Logs"] {
-            items += Paths.children(xcode.appendingPathComponent(d)).map { ResultItem.file($0, subtitle: "Xcode › \(d)") }
+            let children = Paths.children(xcode.appendingPathComponent(d))
+            // Without the latest version's files, the next debugging session on a device copies them all again.
+            let latest = d.hasSuffix("DeviceSupport") ? latestDeviceSupport(children.map(\.lastPathComponent)) : []
+            items += children.map { url in
+                let keep = latest.contains(url.lastPathComponent)
+                return cacheItem(url, name: "Xcode", selected: !keep, subtitle: "Xcode › \(d)",
+                                 badge: keep ? String(localized: "Latest") : nil, running: running)
+            }
         }
         items += Paths.children(xcode.appendingPathComponent("Archives"))
             .map { ResultItem.file($0, subtitle: "Xcode › Archives", selected: false) }
         items += Paths.children(dev.appendingPathComponent("CoreSimulator/Caches"))
-            .map { ResultItem.file($0, subtitle: "CoreSimulator › Caches") }
+            .map { cacheItem($0, name: "Xcode", selected: true, subtitle: "CoreSimulator › Caches", running: running) }
         if Paths.exists(URL(fileURLWithPath: "/usr/bin/xcrun")) {
             items.append(ResultItem(id: "simctl-unavailable", title: String(localized: "Unavailable Simulators"),
                                     subtitle: String(localized: "Simulators for runtimes that are no longer installed"),
@@ -119,18 +136,30 @@ public struct CleanupEngine: ScanEngine {
                      "hammer", items.filter { ($0.size ?? 1) > 0 })
     }
 
+    /// Of folders named like "iPhone15,2 17.4 (21E219)", those of the highest version, and any whose version is not read.
+    static func latestDeviceSupport(_ names: [String]) -> Set<String> {
+        let versions = names.map { name -> (String, Version?) in
+            let words = name.split(separator: " ")
+            let number = words.first { $0.first?.isNumber == true && $0.contains(".") }
+            return (name, number.map { Version(String($0)) })
+        }
+        let highest = versions.compactMap(\.1).max()
+        return Set(versions.filter { $0.1 == nil || !($0.1! < highest!) }.map(\.0))
+    }
+
     /// Download and build caches kept outside ~/Library/Caches, which User Cache Files already covers. Only what a tool
-    /// fetches again by itself is preselected. Not preselected: pnpm's store, which projects share files with, so removing
+    /// fetches again by itself is preselected. Not preselected: Yarn's global cache and Cargo's Git
+    /// checkouts, which builds read directly; pnpm's store, which projects share files with, so removing
     /// it may free little; Maven and NuGet folders, which can hold local packages; and browser and model downloads, which
     /// have to be requested again.
     static let devCaches: [(path: String, tool: String, selected: Bool)] = [
         (".npm/_cacache", "npm", true), (".npm/_logs", "npm", true),
-        (".cache/yarn", "Yarn", true), (".yarn/berry/cache", "Yarn", true),
+        (".cache/yarn", "Yarn", true), (".yarn/berry/cache", "Yarn", false),
         ("Library/pnpm/store", "pnpm", false), (".pnpm-store", "pnpm", false), (".cache/pnpm", "pnpm", false),
         (".bun/install/cache", "Bun", true), (".cache/node-gyp", "node-gyp", true), (".cache/deno", "Deno", true),
         (".cache/pip", "pip", true), (".cache/pypoetry", "Poetry", true), (".cache/uv", "uv", true),
         (".cargo/registry/cache", "Cargo", true), (".cargo/registry/index", "Cargo", true),
-        (".cargo/git/db", "Cargo", true), (".cargo/git/checkouts", "Cargo", true),
+        (".cargo/git/db", "Cargo", false), (".cargo/git/checkouts", "Cargo", false),
         ("go/pkg/mod/cache", "Go", true), (".cache/mise", "mise", true),
         (".gradle/caches", "Gradle", true), (".gradle/wrapper/dists", "Gradle", true),
         // Only downloads: the rest of ~/.pub-cache holds globally activated tools.
@@ -142,13 +171,18 @@ public struct CleanupEngine: ScanEngine {
         (".cache/huggingface/hub", "Hugging Face", false), (".cache/huggingface/datasets", "Hugging Face", false),
     ]
 
-    static func devToolCaches(home: URL = Paths.home) -> ResultGroup {
+    static func devToolCaches(home: URL = Paths.home, running: [AppTerminator.App]? = RunningProcesses.current()) -> ResultGroup {
         let found = devCaches.map { (url: home.appendingPathComponent($0.path), tool: $0.tool, selected: $0.selected) }
             .filter { Paths.exists($0.url) }
         let sizes = FileSize.allocated(all: found.map(\.url))
         let items = found.indices.map { i in
-            ResultItem.file(found[i].url, size: sizes[i], selected: found[i].selected)
-                .with(title: "\(found[i].tool): \(found[i].url.lastPathComponent)")
+            let url = found[i].url
+            // Those an editor keeps in Application Support wait for it to be closed.
+            let relative = String(url.path.dropFirst(home.path.count + 1))
+            let item = CacheSafety.ownerName(below: relative).map {
+                cacheItem(url, name: $0, selected: found[i].selected, size: sizes[i], running: running)
+            } ?? .file(url, size: sizes[i], selected: found[i].selected)
+            return item.with(title: "\(found[i].tool): \(url.lastPathComponent)")
         }
         return group("dev-tools", String(localized: "Developer Tool Caches"),
                      String(localized: "Packages and build files kept by npm, pnpm, Cargo, Gradle and similar tools. They are downloaded again when a project needs them."),
@@ -167,12 +201,15 @@ public struct CleanupEngine: ScanEngine {
                      "iphone.gen3", items)
     }
 
-    /// Entries of `xcrun simctl runtime list -j` that simctl says can be deleted. Never preselected.
+    /// Entries of `xcrun simctl runtime list -j` that are ready and that simctl says can be deleted. Never preselected.
     static func simulatorRuntimeItems(json: Data, now: Date = Date()) -> [ResultItem] {
         guard let all = (try? JSONSerialization.jsonObject(with: json)) as? [String: [String: Any]] else { return [] }
         let platforms = ["iphone": "iOS", "watch": "watchOS", "appletv": "tvOS", "xr": "visionOS"]
+        // Two images under one runtime identifier: which one simulators use cannot be told.
+        let images = Dictionary(grouping: all.values.compactMap { $0["runtimeIdentifier"] as? String }) { $0 }
         return all.compactMap { id, r -> ResultItem? in
-            guard UUID(uuidString: id) != nil, r["deletable"] as? Bool == true else { return nil }
+            guard UUID(uuidString: id) != nil, r["deletable"] as? Bool == true, r["state"] as? String == "Ready",
+                  images[r["runtimeIdentifier"] as? String ?? ""]?.count ?? 1 == 1 else { return nil }
             let platform = r["platformIdentifier"] as? String ?? ""
             let name = platforms.first { platform.contains($0.key + "simulator") }?.value ?? String(localized: "Simulator")
             let used = (r["lastUsedAt"] as? String).flatMap { ISO8601DateFormatter().date(from: $0) }
@@ -295,9 +332,19 @@ public struct CleanupEngine: ScanEngine {
         (".cache/huggingface/xet", "Hugging Face"),
     ]
 
-    @Sendable static func aiClutter() -> ResultGroup {
-        let items = aiPaths.map { (Paths.home($0.0), $0.1) }.filter { Paths.exists($0.0) }
-            .map { ResultItem.file($0.0, subtitle: "\($0.1) · \(Paths.abbreviate($0.0.deletingLastPathComponent()))") }
+    @Sendable static func aiClutter() -> ResultGroup { aiClutter(home: Paths.home, running: RunningProcesses.current()) }
+
+    static func aiClutter(home: URL, running: [AppTerminator.App]?) -> ResultGroup {
+        let items = aiPaths.map { (path: $0.0, url: home.appendingPathComponent($0.0), tool: $0.1) }.filter { Paths.exists($0.url) }
+            .map { entry -> ResultItem in
+                let subtitle = "\(entry.tool) · \(Paths.abbreviate(entry.url.deletingLastPathComponent()))"
+                // Caches wait for their app to be closed.
+                guard let owner = CacheSafety.ownerName(below: entry.path) else {
+                    // Model tools keep Hugging Face's folder out of bulk removals: it is for the user to decide.
+                    return .file(entry.url, subtitle: subtitle, selected: !entry.path.hasPrefix(".cache/huggingface/"))
+                }
+                return cacheItem(entry.url, name: owner, selected: true, subtitle: subtitle, running: running)
+            }
             .filter { ($0.size ?? 0) > 0 }
         return group("ai-junk", String(localized: "AI Junk Files"),
                      String(localized: "Caches, logs and temporary files created by AI tools such as Claude, Codex, Gemini and Cursor."),

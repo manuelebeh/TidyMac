@@ -10,7 +10,7 @@ extension TidyCoreTests {
           "857A3F94-58AF-4EBD-AA4C-418526F656D5": {"build": "24B8117", "deletable": true, "lastUsedAt": "2026-11-05T01:27:42Z",
             "platformIdentifier": "com.apple.platform.iphonesimulator", "sizeBytes": 8315434484, "state": "Ready", "version": "27.2"},
           "C99E494F-4EE0-4AF3-B0B2-63BAB8AB47B3": {"build": "24B91016s", "deletable": true,
-            "platformIdentifier": "com.apple.platform.watchsimulator", "sizeBytes": 3000000000, "version": "11.0"},
+            "platformIdentifier": "com.apple.platform.watchsimulator", "sizeBytes": 3000000000, "state": "Ready", "version": "11.0"},
           "11111111-2222-3333-4444-555555555555": {"build": "X", "deletable": false,
             "platformIdentifier": "com.apple.platform.iphonesimulator", "sizeBytes": 1, "version": "1.0"},
           "not-a-uuid; rm -rf ~": {"build": "X", "deletable": true, "sizeBytes": 1, "version": "1.0"}
