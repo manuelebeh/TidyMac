@@ -583,6 +583,7 @@ struct PutBackSummary: View {
     var body: some View {
         VStack(spacing: 4) {
             if !result.restored.isEmpty { Text("\(result.restored.count) items put back") }
+            ForEach(result.notLoaded) { Text("\($0.title): back, and loaded again at your next login") }
             ForEach(Array(result.failed.prefix(8).enumerated()), id: \.offset) { _, f in Text("\(f.0.title): \(f.1)") }
         }
         .font(.system(size: 12)).foregroundStyle(.secondary).multilineTextAlignment(.center)

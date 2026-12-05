@@ -57,6 +57,21 @@ struct LaunchJobs {
         }
     }
 
+    /// The current user's domains the job of `plist` is loaded in.
+    func loadedDomains(_ plist: URL) -> [String] {
+        let label = Self.label(of: plist)
+        return Self.domains(of: getuid()).filter { Shell.run(launchctl, ["print", "\($0)/\(label)"], timeout: 30).status == 0 }
+    }
+
+    /// Loads the job again where it was. False when it is not running in one of them afterwards.
+    func start(_ plist: URL, domains: [String]) -> Bool {
+        let label = Self.label(of: plist)
+        return domains.map { domain in
+            _ = Shell.run(launchctl, ["bootstrap", domain, plist.path], timeout: 30)
+            return Shell.run(launchctl, ["print", "\(domain)/\(label)"], timeout: 30).status == 0
+        }.allSatisfy { $0 }
+    }
+
     /// The root script that stops the job, keeps a copy of `plist` at `copy` and only then removes it. It fails, with
     /// the plist in place, while the job is still loaded or when the copy could not be made.
     func removalScript(for plist: URL, domains: [String], copy: URL) -> String {

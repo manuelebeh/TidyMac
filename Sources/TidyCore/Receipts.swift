@@ -19,6 +19,8 @@ public struct TrashMove: Codable, Sendable, Identifiable, Hashable {
     public internal(set) var restored = false
     /// Whether History counted its item: one of several files may have gone while the item as a whole failed.
     var counted = false
+    /// For a launch item, where its job was loaded, so that Put Back can load it again.
+    var loadedIn: [String]?
 
     static func folderKey(_ path: String) -> String? {
         var info = stat()
@@ -76,11 +78,17 @@ public enum Receipts {
 public struct PutBackReport: Sendable {
     public var restored: [TrashMove] = []
     public var failed: [(TrashMove, String)] = []
+    /// Launch items that are back but could not be loaded: they will be at the next login.
+    public var notLoaded: [TrashMove] = []
 }
 
 /// Moves things from a Trash back to where they were, only when both ends are still what the receipt says.
 public enum PutBack {
     public static func run(_ moves: [TrashMove], home: URL = Paths.home) -> PutBackReport {
+        run(moves, home: home, launch: LaunchJobs())
+    }
+
+    static func run(_ moves: [TrashMove], home: URL, launch: LaunchJobs) -> PutBackReport {
         var report = PutBackReport()
         // Folders before what was taken out of them earlier.
         for move in moves.sorted(by: { $0.original.count < $1.original.count }) where !move.restored {
@@ -89,6 +97,8 @@ public enum PutBack {
                 var done = move
                 done.restored = true
                 report.restored.append(done)
+                if let domains = move.loadedIn, !domains.isEmpty,
+                   !launch.start(URL(fileURLWithPath: move.original), domains: domains) { report.notLoaded.append(done) }
             } catch { report.failed.append((move, error.localizedDescription)) }
         }
         let ids = Set(report.restored.map(\.id))

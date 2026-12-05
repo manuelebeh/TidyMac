@@ -56,6 +56,9 @@ struct UninstallerSheet: View {
     @State private var filter: UninstallerFilter = .all
     @State private var sort: UninstallerSort = .name
     @State private var message: String?
+    /// What the last uninstall moved to the Trash, and what putting it back said.
+    @State private var moved: [TrashMove] = []
+    @State private var putBackResult: PutBackReport?
     /// The app waiting to be uninstalled and the running apps to quit first.
     @State private var pending: (app: InstalledApp, running: [NSRunningApplication])?
 
@@ -112,6 +115,14 @@ struct UninstallerSheet: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.horizontal, embedded ? DS.Space.page : 16).padding(.bottom, 8)
             }
+            if !moved.isEmpty || putBackResult != nil {
+                HStack(spacing: 12) {
+                    if !moved.isEmpty { Button("Put Back") { putBack() } }
+                    if let putBackResult { PutBackSummary(result: putBackResult) }
+                    Spacer()
+                }
+                .padding(.horizontal, embedded ? DS.Space.page : 16).padding(.bottom, 8)
+            }
             Divider()
             HSplitView {
                 List(shown, selection: Binding(get: { selected?.id }, set: { id in select(apps.first { $0.id == id }) })) { a in
@@ -152,11 +163,15 @@ struct UninstallerSheet: View {
                     message = String(localized: "\(target.lastPathComponent) is not an application TidyMac can uninstall.")
                 }
             }
-            // Iterate over a snapshot: `apps` shrinks when an app is uninstalled while sizes are still loading.
-            for app in apps {
-                let s = await Task.detached { Uninstaller.size(of: app) }.value
-                if let i = apps.firstIndex(where: { $0.id == app.id }) { apps[i].size = s }
-            }
+            await loadSizes()
+        }
+    }
+
+    private func loadSizes() async {
+        // Iterate over a snapshot: `apps` shrinks when an app is uninstalled while sizes are still loading.
+        for app in apps {
+            let s = await Task.detached { Uninstaller.size(of: app) }.value
+            if let i = apps.firstIndex(where: { $0.id == app.id }) { apps[i].size = s }
         }
     }
 
@@ -240,6 +255,16 @@ struct UninstallerSheet: View {
         }
     }
 
+    private func putBack() {
+        let moves = moved
+        Task {
+            let result = await Task.detached { PutBack.run(moves) }.value
+            moved = []; message = nil; putBackResult = result
+            apps = await Task.detached { Uninstaller.installedApps() }.value
+            await loadSizes()
+        }
+    }
+
     /// Asks to quit the app (and anything holding its files) first.
     func uninstall(_ a: InstalledApp) {
         let apps = RunningApps.related(to: [a.url] + leftovers.map(\.url))
@@ -251,6 +276,7 @@ struct UninstallerSheet: View {
         Task {
             let result = await Task.detached { await Uninstaller.uninstall(a, leftovers: chosen) }.value
             let r = result.report
+            moved = r.moved; putBackResult = nil
             // The app is still there: the selection stays, to try again.
             guard result.parentRemoved else {
                 let reason = r.failed.first { $0.0.url == a.url }?.1 ?? ""

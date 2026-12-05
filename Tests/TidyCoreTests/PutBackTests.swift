@@ -2,7 +2,7 @@ import XCTest
 @testable import TidyCore
 
 /// A Trash inside the test folder, so tests leave the real one alone.
-private final class FolderTrash: FileManager {
+final class MovingTrash: FileManager {
     var trash: URL!
     override func trashItem(at url: URL, resultingItemURL: AutoreleasingUnsafeMutablePointer<NSURL?>?) throws {
         try createDirectory(at: trash, withIntermediateDirectories: true)
@@ -16,7 +16,7 @@ extension TidyCoreTests {
     // MARK: Put Back
 
     private func trashing(_ urls: [URL]) async -> ActionReport {
-        let fm = FolderTrash()
+        let fm = MovingTrash()
         fm.trash = tmp.appendingPathComponent(".Trash")
         return await Executor.run(urls.map { ResultItem.file($0) }, fm: fm, home: tmp, processes: { [] }, space: nil)
     }

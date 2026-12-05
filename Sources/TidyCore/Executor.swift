@@ -174,12 +174,14 @@ public enum Executor {
                     }
                     // Checked before the job is stopped, so a refused item is left running as it was.
                     try allowInTrash(url, home: home)
+                    let loaded = launch.loadedDomains(url)
                     try launch.stop(url)
                     try trashAndNote(url, item, in: &report) {
                         var to: NSURL?
                         try fm.trashItem(at: url, resultingItemURL: &to)
                         return to as URL?
                     }
+                    if report.moved.last?.itemID == item.id { report.moved[report.moved.count - 1].loadedIn = loaded }
                 case .removeLoginItem(let name):
                     let r = Shell.osascript("tell application \"System Events\" to delete login item \(Shell.appleScriptString(name))", timeout: nil)
                     if r.status != 0 { throw Failure(r.output) }
