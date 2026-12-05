@@ -49,7 +49,8 @@ public enum CacheSafety {
         "bravesoftware": ["com.brave.browser"], "microsoft edge": ["com.microsoft.edgemac"],
         "vivaldi": ["com.vivaldi.vivaldi"], "arc": ["company.thebrowser.browser"], "dia": ["company.thebrowser.dia"], "mozilla": ["org.mozilla."],
         "firefox": ["org.mozilla.firefox"], "zen": ["app.zen-browser.zen"], "jetbrains": ["com.jetbrains."],
-        "adobe": ["com.adobe."], "kitty": ["net.kovidgoyal.kitty"],
+        "adobe": ["com.adobe."], "kitty": ["net.kovidgoyal.kitty"], "code": ["com.microsoft.vscode"],
+        "xcode": ["com.apple.dt.xcode"],
     ]
 
     public static func verdict(name: String) -> Verdict {
@@ -78,14 +79,21 @@ public enum CacheSafety {
         return app.map { .running($0.name) } ?? .stopped
     }
 
-    /// The app a path below the home folder waits for: the folder of `~/Library/Caches` it is or is inside, or the app
-    /// of an AI tool cache kept in `~/Library/Application Support`.
+    /// Xcode's build products and device files, which it reads and writes while open.
+    static let xcodeFolders = ["DerivedData", "iOS DeviceSupport", "watchOS DeviceSupport", "tvOS DeviceSupport",
+                               "macOS DeviceSupport", "iOS Device Logs"].map { "Library/Developer/Xcode/" + $0 }
+        + ["Library/Developer/CoreSimulator/Caches"]
+
+    /// The app a path below the home folder waits for: the folder of `~/Library/Caches` it is or is inside, the app of
+    /// an AI or developer tool cache kept in `~/Library/Application Support`, or Xcode.
     static func ownerName(below relative: String) -> String? {
         let parts = relative.split(separator: "/").map(String.init)
         let lower = relative.lowercased() + "/"
         if lower.hasPrefix("library/caches/") { return parts.count > 2 ? parts[2] : nil }
-        let isAICache = CleanupEngine.aiPaths.contains { $0.0.hasPrefix("Library/Application Support/") && lower.hasPrefix($0.0.lowercased() + "/") }
-        return isAICache ? parts[2] : nil
+        func isIn(_ folder: String) -> Bool { lower.hasPrefix(folder.lowercased() + "/") }
+        if xcodeFolders.contains(where: isIn) { return "Xcode" }
+        let appCaches = CleanupEngine.aiPaths.map(\.0) + CleanupEngine.devCaches.map(\.path)
+        return appCaches.contains { $0.hasPrefix("Library/Application Support/") && isIn($0) } ? parts[2] : nil
     }
 
     /// `ownerName` for `url`, where it is written or where it really is.
