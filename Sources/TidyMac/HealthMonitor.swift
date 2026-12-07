@@ -42,6 +42,8 @@ final class HealthMonitor: NSObject, UNUserNotificationCenterDelegate {
         }
         // First check shortly after launch, so it does not compete with the window appearing.
         timer = Timer.scheduledTimer(withTimeInterval: Self.checkInterval, repeats: true) { _ in Task { @MainActor in await self.check() } }
+        // Lets macOS group the wake-up with others.
+        timer?.tolerance = Self.checkInterval / 6
         Task { try? await Task.sleep(for: .seconds(5)); await check() }
     }
 

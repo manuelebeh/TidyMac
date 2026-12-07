@@ -124,7 +124,7 @@ struct SpaceLensScreen: View {
                             Image(systemName: "lock.fill").foregroundStyle(.secondary).frame(width: 18)
                                 .help("This is an essential system item and it cannot be deleted.")
                         } else {
-                            Toggle("", isOn: Binding(get: { selected[n.url] != nil }, set: { _ in toggle(n) })).labelsHidden()
+                            Toggle(n.name, isOn: Binding(get: { selected[n.url] != nil }, set: { _ in toggle(n) })).labelsHidden()
                         }
                         Image(systemName: n.isDirectory ? "folder.fill" : "doc.fill").foregroundStyle(.primary.opacity(n.isHidden ? 0.5 : 0.9))
                         Text(n.name).lineLimit(1).foregroundStyle(.primary.opacity(n.isHidden ? 0.6 : 1))
@@ -242,7 +242,7 @@ struct SpaceLensReviewSheet: View {
             Text("This includes items from all selected folders.").font(.callout).foregroundStyle(.secondary)
             List(items, id: \.0) { url, size in
                 HStack {
-                    Toggle("", isOn: Binding(get: { !kept.contains(url) }, set: { on in if on { kept.remove(url) } else { kept.insert(url) } }))
+                    Toggle(url.lastPathComponent, isOn: Binding(get: { !kept.contains(url) }, set: { on in if on { kept.remove(url) } else { kept.insert(url) } }))
                         .labelsHidden()
                     VStack(alignment: .leading, spacing: 2) {
                         Text(url.lastPathComponent).lineLimit(1)

@@ -260,7 +260,7 @@ struct UninstallerSheet: View {
 
     private func fileRow(_ url: URL, size: Int64, note: String? = nil, toggle: Binding<Bool>?) -> some View {
         HStack {
-            if let toggle { Toggle("", isOn: toggle).labelsHidden() } else { Toggle("", isOn: .constant(true)).labelsHidden().disabled(true) }
+            if let toggle { Toggle(url.lastPathComponent, isOn: toggle).labelsHidden() } else { Toggle(url.lastPathComponent, isOn: .constant(true)).labelsHidden().disabled(true) }
             VStack(alignment: .leading, spacing: 1) {
                 Text(Paths.abbreviate(url)).lineLimit(1).truncationMode(.middle)
                 if let note { Text(note).font(.caption).foregroundStyle(.secondary) }

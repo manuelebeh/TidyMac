@@ -236,6 +236,8 @@ struct FilterChip: View {
 /// Round-cornered checkbox, drawn by hand so rows look the same in every appearance.
 struct CheckBox: View {
     let state: Bool?   // true = on, false = off, nil = mixed
+    /// What VoiceOver reads for the box: the name of what it selects.
+    let label: String
     let action: () -> Void
 
     var body: some View {
@@ -254,6 +256,16 @@ struct CheckBox: View {
             .contentShape(Rectangle().inset(by: -6))
         }
         .buttonStyle(.plain)
+        .accessibilityLabel(Text(verbatim: label))
+        .accessibilityValue(state == true ? Text("Selected") : state == false ? Text("Not selected") : Text("Partly selected"))
+        .modifier(ToggleTrait())
+    }
+}
+
+/// The toggle trait exists from macOS 14.
+private struct ToggleTrait: ViewModifier {
+    func body(content: Content) -> some View {
+        if #available(macOS 14, *) { content.accessibilityAddTraits(.isToggle) } else { content }
     }
 }
 

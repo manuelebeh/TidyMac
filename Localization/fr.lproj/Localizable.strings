@@ -653,6 +653,9 @@
 "Full Scan" = "Analyse complète";
 "Full Scan's cleanup uses these categories too. Toolkit always runs the tool you pick." = "Le nettoyage de l’Analyse complète utilise aussi ces catégories. La boîte à outils exécute toujours l’outil choisi.";
 "Some applications should be quit." = "Certaines applications doivent être quittées.";
+"Not selected" = "Non sélectionné";
+"Partly selected" = "Partiellement sélectionné";
+"Selected" = "Sélectionné";
 "Some items were not processed" = "Certains éléments n’ont pas été traités";
 "Some of your devices are low on battery: %@. Connect them to a charger before they shut down." = "La batterie de certains appareils est faible : %@. Branchez-les à un chargeur avant leur extinction.";
 "Some selected files are stored in cloud storage. Removing them will permanently delete them from the cloud and all your connected devices." = "Certains fichiers sélectionnés sont stockés dans le cloud. Les supprimer les effacera définitivement du cloud et de tous vos appareils connectés.";

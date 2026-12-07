@@ -25,7 +25,7 @@ struct OverviewScreen: View {
     @State private var health: MacHealth?
     @State private var machine = "Mac"
     @AppStorage(GeneralSettings.assistantKey) private var showsRecommendations = true
-    private let refresh = Timer.publish(every: 3, on: .main, in: .common).autoconnect()
+    private let refresh = Timer.publish(every: 3, tolerance: 0.6, on: .main, in: .common).autoconnect()
 
     var body: some View {
         if controller.phase == .intro {
@@ -72,7 +72,7 @@ struct OverviewScreen: View {
         }
         .task { consumers = await Task.detached { SystemMonitor.consumers() }.value }
         .task { await readTrash() }
-        .task { for await measured in StorageBreakdown.measure() { parts = measured } }
+        .task { for await measured in StorageBreakdown.measure(kinds: StorageBreakdown.kinds(fullDiskAccess: Permissions.hasFullDiskAccess)) { parts = measured } }
     }
 
     /// Off the main thread: the first reading of a large Trash takes a while.
