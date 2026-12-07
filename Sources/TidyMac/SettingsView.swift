@@ -501,6 +501,11 @@ struct CommandLineSettings: View {
                 }
                 if let failure { Text(failure).font(.caption).foregroundStyle(DS.danger) }
             }
+            // Picks up a link made or removed in a terminal while this window was open.
+            .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+                state = CommandLineLink.state()
+                failure = nil
+            }
         }
     }
 
