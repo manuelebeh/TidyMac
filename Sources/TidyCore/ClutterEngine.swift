@@ -56,12 +56,19 @@ public struct ClutterEngine: ScanEngine {
         return out
     }
 
+    /// When the user last opened the file. Spotlight records that; the access date also moves when anything reads the
+    /// file, so it only stands in when Spotlight has nothing.
+    public static func lastOpened(_ f: FileInfo) -> Date { lastOpened(f, spotlight: Uninstaller.lastUsed) }
+
+    static func lastOpened(_ f: FileInfo, spotlight: (URL) -> Date?) -> Date { spotlight(f.url) ?? f.accessed }
+
     public static func largeAndOld(_ files: [FileInfo], minSize: Int64 = 50_000_000) -> ResultGroup {
         let yearAgo = Date().addingTimeInterval(-365 * 86_400)
         let items = files.filter { $0.size >= minSize }.sorted { $0.size > $1.size }.prefix(300).map { f in
-            let old = f.accessed < yearAgo
+            let opened = lastOpened(f)
+            let old = opened < yearAgo
             return ResultItem.file(f.url, size: f.size,
-                                   subtitle: String(localized: "\(Paths.abbreviate(f.url.deletingLastPathComponent())) · opened \(RelativeDateTimeFormatter().localizedString(for: f.accessed, relativeTo: Date()))"),
+                                   subtitle: String(localized: "\(Paths.abbreviate(f.url.deletingLastPathComponent())) · opened \(RelativeDateTimeFormatter().localizedString(for: opened, relativeTo: Date()))"),
                                    selected: false, badge: old ? String(localized: "Old") : nil)
         }
         return ResultGroup(id: "large-old", title: String(localized: "Large & Old Files"),
