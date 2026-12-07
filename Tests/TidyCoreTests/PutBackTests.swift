@@ -37,8 +37,12 @@ extension TidyCoreTests {
         XCTAssertTrue(result.failed.isEmpty, "\(result.failed.map(\.1))")
         XCTAssertTrue(exists(file) && exists(folder.appendingPathComponent("app.o")))
         XCTAssertTrue(try XCTUnwrap(Receipts.all(home: tmp).first).waiting.isEmpty)
+        XCTAssertFalse(report.isUndone)
+        report.putBack([])
+        XCTAssertFalse(report.isUndone)
         report.putBack(result.restored)
         XCTAssertTrue(report.succeeded.isEmpty && report.moved.isEmpty)
+        XCTAssertTrue(report.isUndone)
         XCTAssertEqual(report.trashed, 0)
     }
 

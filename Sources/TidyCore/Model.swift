@@ -198,7 +198,11 @@ public struct ActionReport: Sendable {
     public var moved: [TrashMove] = []
     /// The id of the run's receipt.
     var receipt = UUID()
+    private var hasPutBack = false
     public init() {}
+
+    /// Put Back left nothing of what the run had done.
+    public var isUndone: Bool { hasPutBack && succeeded.isEmpty }
 
     /// Bytes now waiting in a Trash.
     public var trashed: Int64 { bytes(.trash) }
@@ -213,6 +217,7 @@ public struct ActionReport: Sendable {
 
     /// Takes out what was put back: an item counts again as removed while any of its files is still in the Trash.
     public mutating func putBack(_ restored: [TrashMove]) {
+        if !restored.isEmpty { hasPutBack = true }
         let ids = Set(restored.map(\.id))
         moved.removeAll { ids.contains($0.id) }
         let waiting = Set(moved.map(\.itemID))

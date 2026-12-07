@@ -774,6 +774,7 @@
 "Weekly on %@ at %@" = "Toutes les semaines, le %1$@ à %2$@";
 "Weekly" = "Toutes les semaines";
 "Well done!" = "Bien joué !";
+"Everything was put back" = "Tout a été remis en place";
 "What `docker system prune` removes. Running containers, tagged images and volumes stay." = "Ce que supprime `docker system prune`. Les conteneurs en cours d’exécution, les images étiquetées et les volumes restent.";
 "When Free Space Is Low" = "Lorsque l’espace libre est faible";
 "When Trash Gets Too Big" = "Lorsque la Corbeille devient trop grosse";

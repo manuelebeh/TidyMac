@@ -540,11 +540,11 @@ struct DoneView: View {
             VStack(spacing: DS.Space.item) {
                 IconChip(symbol: ok ? "checkmark.circle.fill" : "exclamationmark.triangle.fill", tint: ok ? DS.safe : DS.caution, size: 56)
                     .appear(scale: 0.8)
-                Text(ok ? String(localized: "Well done!")
+                Text(ok ? (r.isUndone ? String(localized: "Everything was put back") : String(localized: "Well done!"))
                      : r.failed.isEmpty ? String(localized: "Some items were left for later") : String(localized: "Some items were not processed"))
                     .font(.system(size: 20, weight: .semibold))
                 VStack(spacing: 4) {
-                    Text(String(localized: "\(r.succeeded.count) items done"))
+                    if !r.isUndone { Text(String(localized: "\(r.succeeded.count) items done")) }
                     if !r.summary.isEmpty { Text(r.summary) }
                     if let reclaimed = r.reclaimed { Text("\(formatSize(reclaimed)) of disk space freed") }
                     if r.trashed > 0 { Text("What is in the Trash takes up space until you empty it.").font(.system(size: 12)) }
