@@ -1,0 +1,63 @@
+import ArgumentParser
+import Foundation
+import TidyCore
+
+/// Entry point of `tidymac`. Every command here only reads.
+public enum CommandLineTool {
+    /// 0: done. 1: failed. 2: refused, such as wrong arguments or running as root.
+    static let refused: Int32 = 2
+
+    public static func main() async {
+        if let reason = refusal(user: geteuid()) {
+            Output.error(reason)
+            Foundation.exit(refused)
+        }
+        shareAppSettings()
+        do {
+            var command = try TidyMacCommand.parseAsRoot()
+            if var asynchronous = command as? AsyncParsableCommand {
+                try await asynchronous.run()
+            } else {
+                try command.run()
+            }
+        } catch {
+            let code = exitCode(for: error)
+            let message = TidyMacCommand.fullMessage(for: error)
+            if !message.isEmpty { code == 0 ? print(message) : Output.error(message) }
+            Foundation.exit(code)
+        }
+    }
+
+    /// As root the tool would read, and report on, another user's home folder and settings.
+    static func refusal(user: uid_t) -> String? {
+        user == 0 ? "tidymac does not run as root. Run it without sudo." : nil
+    }
+
+    /// The parser's own code for wrong arguments is 64; help and version stay 0.
+    static func exitCode(for error: Error) -> Int32 {
+        let code = TidyMacCommand.exitCode(for: error)
+        return code == .validationFailure ? refused : code.rawValue
+    }
+
+    /// TidyCore reads the ignore list, scan settings, extra app folders and task dates from `.standard`: this lets
+    /// them come from the app. Anything written still goes to the tool's own domain.
+    private static func shareAppSettings() {
+        if Bundle.main.bundleIdentifier != BundleMigration.bundleID {
+            UserDefaults.standard.addSuite(named: BundleMigration.bundleID)
+        }
+    }
+}
+
+struct TidyMacCommand: AsyncParsableCommand {
+    static let configuration = CommandConfiguration(
+        commandName: "tidymac",
+        abstract: "See what TidyMac would find, from the command line.",
+        discussion: """
+        Every command only reads: nothing is removed or changed.
+
+        Full Disk Access is the one of the terminal you run tidymac from, not the one of the TidyMac app. \
+        Run 'tidymac doctor' to check it.
+        """,
+        version: ToolVersion.current ?? "development build",
+        subcommands: [ScanCommand.self, StatusCommand.self, DoctorCommand.self])
+}

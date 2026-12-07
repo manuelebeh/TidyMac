@@ -56,7 +56,7 @@ public enum ItemAction: Hashable, Sendable {
     case open(URL)
 
     /// The files and folders the action removes.
-    var paths: [URL] {
+    public var paths: [URL] {
         switch self {
         case .trash(let u), .trashDuplicate(let u, _, _), .delete(let u), .adminDelete(let u), .removeLaunchItem(let u, _),
              .homebrewUninstall(let u, _): [u]

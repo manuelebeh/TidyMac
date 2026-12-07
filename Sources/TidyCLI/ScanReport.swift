@@ -1,0 +1,112 @@
+import Foundation
+import TidyCore
+
+/// What `scan` prints.
+struct ScanReport: Encodable {
+    struct Item: Encodable {
+        let id: String
+        let title: String
+        @Nullable var subtitle: String?
+        @Nullable var path: String?
+        /// Every file or folder the item's action removes.
+        let paths: [String]
+        @Nullable var sizeBytes: Int64?
+        /// The app would tick it. This is not a promise that removing it is safe.
+        let preselected: Bool
+        @Nullable var badge: String?
+        let removal: String
+        let action: String
+        let admin: Bool
+    }
+
+    struct Group: Encodable {
+        let id: String
+        let title: String
+        let description: String
+        let totalBytes: Int64
+        let items: [Item]
+    }
+
+    let schemaVersion = Output.schemaVersion
+    let command = "scan"
+    @Nullable var version: String?
+    let module: String
+    /// "partial" without Full Disk Access: some folders could not be read.
+    let scanStatus: String
+    let fullDiskAccess: Bool
+    let durationSeconds: Double
+    let totalBytes: Int64
+    let preselectedBytes: Int64
+    let groups: [Group]
+
+    init(module: String, groups: [ResultGroup], fullDiskAccess: Bool, duration: TimeInterval, version: String?) {
+        self.version = version
+        self.module = module
+        self.fullDiskAccess = fullDiskAccess
+        scanStatus = fullDiskAccess ? "complete" : "partial"
+        durationSeconds = (duration * 10).rounded() / 10
+        totalBytes = groups.reduce(0) { $0 + $1.totalSize }
+        preselectedBytes = groups.flatMap(\.items).filter(\.selectedByDefault).reduce(0) { $0 + ($1.size ?? 0) }
+        self.groups = groups.map { group in
+            Group(id: group.id, title: group.title, description: group.description, totalBytes: group.totalSize,
+                  items: group.items.map(Self.item))
+        }
+    }
+
+    private static func item(_ item: ResultItem) -> Item {
+        Item(id: item.id, title: item.title, subtitle: item.subtitle, path: item.url?.path,
+             paths: item.action.paths.map(\.path), sizeBytes: item.size, preselected: item.selectedByDefault,
+             badge: item.badge, removal: name(item.removal), action: name(item.action),
+             admin: Executor.needsRoot(item.action))
+    }
+
+    static func name(_ removal: Removal) -> String {
+        switch removal {
+        case .trash: "trash"
+        case .delete: "delete"
+        case .none: "none"
+        }
+    }
+
+    static func name(_ action: ItemAction) -> String {
+        switch action {
+        case .trash: "trash"
+        case .trashFiles: "trash_files"
+        case .trashDuplicate: "trash_duplicate"
+        case .delete: "delete"
+        case .adminDelete: "admin_delete"
+        case .homebrewUninstall: "homebrew_uninstall"
+        case .deleteSnapshot: "delete_snapshot"
+        case .prune: "prune"
+        case .run: "run"
+        case .removeLaunchItem: "remove_launch_item"
+        case .removeLoginItem: "remove_login_item"
+        case .open: "open"
+        }
+    }
+
+    var text: String {
+        var lines: [String] = []
+        for group in groups {
+            let ticked = group.items.filter(\.preselected).count
+            lines.append("== \(group.title): \(group.items.count) items, \(FileSize.format(group.totalBytes)), \(ticked) preselected")
+            for item in group.items {
+                let removal = switch item.removal {
+                case "trash": "to the Trash"
+                case "delete": "deleted for good"
+                default: ""
+                }
+                let details = [item.sizeBytes.map(FileSize.format) ?? "", removal,
+                               item.path.map { Paths.abbreviate(URL(fileURLWithPath: $0)) } ?? item.subtitle ?? ""]
+                let line = ([item.title] + details).filter { !$0.isEmpty }.joined(separator: "  ")
+                lines.append("   [\(item.preselected ? "x" : " ")] " + Output.plain(line))
+            }
+        }
+        if groups.allSatisfy(\.items.isEmpty) { lines.append("Nothing found.") }
+        lines.append("Total \(FileSize.format(totalBytes)), \(FileSize.format(preselectedBytes)) preselected. Nothing was removed.")
+        if !fullDiskAccess {
+            lines.append("Partial scan: this terminal has no Full Disk Access. See 'tidymac doctor'.")
+        }
+        return lines.joined(separator: "\n")
+    }
+}
