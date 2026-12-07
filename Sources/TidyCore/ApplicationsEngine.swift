@@ -4,17 +4,30 @@ import Foundation
 /// Applications module: Updater (Sparkle appcasts and the App Store), File Leftovers, Unused DMG files.
 /// The Uninstaller itself is interactive and lives in `Uninstaller`.
 public struct ApplicationsEngine: ScanEngine {
-    public init() {}
+    /// How far the search for updates may go.
+    public enum UpdateCheck: Sendable {
+        /// No search: no network and no Homebrew.
+        case off
+        /// Looks for updates without refreshing Homebrew's package list or remembering what it found.
+        case readOnly
+        case full
+    }
+
+    let updateCheck: UpdateCheck
+    public init(updates: UpdateCheck = .full) { updateCheck = updates }
 
     public func scan(progress: @escaping @Sendable (String) -> Void) async -> [ResultGroup] {
         let apps = Uninstaller.installedApps()
-        progress(String(localized: "Checking for updates"))
-        let updates = await Self.updates(for: apps)
+        var updates: [ResultGroup] = []
+        if updateCheck != .off {
+            progress(String(localized: "Checking for updates"))
+            updates = [await Self.updates(for: apps, check: updateCheck)]
+        }
         progress(String(localized: "Looking for leftovers"))
         let leftovers = Self.leftovers(installed: apps)
         progress(String(localized: "Looking for installers"))
         let installers = Self.unusedInstallers()
-        return [updates, leftovers, installers].filter { !$0.isEmpty }
+        return (updates + [leftovers, installers]).filter { !$0.isEmpty }
     }
 
     // MARK: Updater
@@ -37,15 +50,15 @@ public struct ApplicationsEngine: ScanEngine {
     }
 
     /// Sparkle feeds, the App Store and Homebrew, checked side by side.
-    static func updates(for apps: [InstalledApp]) async -> ResultGroup {
+    static func updates(for apps: [InstalledApp], check: UpdateCheck = .full) async -> ResultGroup {
         async let sparkle = sparkleUpdates(for: apps)
         async let store = appStoreUpdates(for: apps)
         // `brew update` can take a while, or hang without a network.
-        async let brew = withDeadline(120) { homebrewUpdates() }
+        async let brew = withDeadline(120) { homebrewUpdates(refresh: check == .full) }
         let casks = await brew ?? []
         // An app Homebrew can upgrade is listed once, with the entry that does the work.
         let found = await (sparkle + store).filter { u in !casks.contains { $0.isSameApp(as: u.app) } }
-        AppFacts.record(apps: apps, updates: found, others: casks.map(\.token))
+        if check == .full { AppFacts.record(apps: apps, updates: found, others: casks.map(\.token)) }
         var items = found.sorted { $0.app.name < $1.app.name }.map { u in
             // Sparkle apps install their own updates when opened; App Store updates open the app's store page.
             let target = u.source == .appStore ? u.download ?? u.app.url : u.app.url
@@ -77,12 +90,16 @@ public struct ApplicationsEngine: ScanEngine {
         }
     }
 
-    /// Refreshes Homebrew's package list, since `brew outdated` does not, then reads what is out of date.
+    /// Reads what is out of date, after refreshing Homebrew's package list when `refresh` is set.
     /// Nothing is installed. Without Homebrew there is simply nothing to report.
-    static func homebrewUpdates() -> [HomebrewUpdate] {
-        let brew = ["HOMEBREW_NO_ANALYTICS=1", "HOMEBREW_NO_ENV_HINTS=1", "brew"]
-        guard Shell.run("/usr/bin/env", brew + ["update", "--quiet"], timeout: 300).status != 127 else { return [] }
-        let r = Shell.run("/usr/bin/env", brew + ["outdated", "--cask", "--json=v2"], timeout: 120)
+    static func homebrewUpdates(refresh: Bool = true,
+                                run: ([String], TimeInterval) -> Shell.Result = { Shell.run("/usr/bin/env", $0, timeout: $1) }) -> [HomebrewUpdate] {
+        var brew = ["HOMEBREW_NO_ANALYTICS=1", "HOMEBREW_NO_ENV_HINTS=1"]
+        // `brew outdated` refreshes the list on its own once it is a day old.
+        if !refresh { brew.append("HOMEBREW_NO_AUTO_UPDATE=1") }
+        brew.append("brew")
+        if refresh, run(brew + ["update", "--quiet"], 300).status == 127 { return [] }
+        let r = run(brew + ["outdated", "--cask", "--json=v2"], 120)
         return r.status == 0 ? parseHomebrewOutdated(r.jsonObject) : []
     }
 
@@ -160,7 +177,8 @@ public struct ApplicationsEngine: ScanEngine {
 
     static func leftovers(installed: [InstalledApp]) -> ResultGroup {
         var ids = Set(installed.compactMap { $0.bundleID?.lowercased() })
-        if let own = Bundle.main.bundleIdentifier?.lowercased() { ids.insert(own) }
+        // The command line tool has no bundle id of its own, and TidyMac's data is never a leftover.
+        ids.formUnion([BundleMigration.bundleID, Bundle.main.bundleIdentifier].compactMap { $0?.lowercased() })
         // Vendors share data between their apps and helpers (com.adobe.*, com.microsoft.*),
         // so anything from a vendor with an installed app is kept.
         let vendors = Set(ids.map { $0.split(separator: ".").prefix(2).joined(separator: ".") })

@@ -3,15 +3,21 @@ import Foundation
 /// Full Scan: one scan across modules, one tile per module, one Run for all.
 public struct SmartCareEngine: ScanEngine {
     let settings: ScanSettings
-    public init(settings: ScanSettings = .load()) { self.settings = settings }
+    let updateCheck: ApplicationsEngine.UpdateCheck
+    public init(settings: ScanSettings = .load(), updates: ApplicationsEngine.UpdateCheck = .full) {
+        self.settings = settings; updateCheck = updates
+    }
 
     public func scan(progress: @escaping @Sendable (String) -> Void) async -> [ResultGroup] {
         // Modules turned off in Settings › Scanning are not scanned and get no tile.
         let s = settings
+        // The Applications tile only lists updates, so it goes when they are not searched for.
+        let check = updateCheck
+        let scans = { (id: String) in s.scansSmartCare(id) && (id != "applications" || check != .off) }
         async let cleanup = s.scansSmartCare("cleanup") ? CleanupEngine(settings: s).scan(progress: progress) : []
         async let performance = s.scansSmartCare("performance") ? PerformanceEngine().scan(progress: progress) : []
         async let protection = s.scansSmartCare("protection") ? ProtectionEngine.suspiciousLaunchItems().items : []
-        async let updates = s.scansSmartCare("applications") ? ApplicationsEngine.updates(for: Uninstaller.installedApps()).items : []
+        async let updates = scans("applications") ? ApplicationsEngine.updates(for: Uninstaller.installedApps(), check: check).items : []
         async let clutter = s.scansSmartCare("clutter") ? Self.clutter(progress: progress) : []
 
         // Only groups safe to run unattended keep their default selection.
@@ -29,7 +35,7 @@ public struct SmartCareEngine: ScanEngine {
                         symbol: "square.grid.2x2", items: await updates, verb: String(localized: "updates available")),
             ResultGroup(id: "clutter", title: String(localized: "Declutter"), description: String(localized: "Duplicate downloads and large files."),
                         symbol: "folder", items: await clutter, verb: String(localized: "to review")),
-        ].filter { s.scansSmartCare($0.id) }
+        ].filter { scans($0.id) }
     }
 
     static func clutter(progress: @escaping @Sendable (String) -> Void) -> [ResultItem] {
