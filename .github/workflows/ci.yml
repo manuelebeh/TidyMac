@@ -52,11 +52,14 @@ jobs:
         run: |
           plutil -lint build/TidyMac.app/Contents/Info.plist
           codesign --verify --strict build/TidyMac.app
+          codesign --verify --strict build/TidyMac.app/Contents/Helpers/tidymac
 
-      # Read-only by design: `--scan` prints what it finds and quits without running any action.
-      - name: Run a scan with the bundled app
+      # Read-only by design: `tidymac` has no command that removes or changes anything.
+      - name: Run a scan with the bundled tool
         timeout-minutes: 5
-        run: build/TidyMac.app/Contents/MacOS/TidyMac --scan cleanup
+        run: |
+          build/TidyMac.app/Contents/Helpers/tidymac scan cleanup --json > "$RUNNER_TEMP/scan.json"
+          jq -e '.schema_version == 1 and .command == "scan" and (.groups | type == "array")' "$RUNNER_TEMP/scan.json"
 
   package:
     name: Package a release build
@@ -76,6 +79,9 @@ jobs:
           codesign --verify --strict build/TidyMac.app
           hdiutil verify -quiet dist/TidyMac-*.dmg
           ditto -x -k dist/TidyMac-*.zip "$RUNNER_TEMP/unzipped"
-          "$RUNNER_TEMP/unzipped/TidyMac.app/Contents/MacOS/TidyMac" --scan cleanup > /dev/null
+          tool="$RUNNER_TEMP/unzipped/TidyMac.app/Contents/Helpers/tidymac"
+          test "$(lipo -archs "$tool")" = "x86_64 arm64"
+          test "$("$tool" --version)" = "$(<VERSION)"
+          "$tool" status --json > /dev/null
           (cd dist && shasum -a 256 -c SHA256SUMS.txt)
           ruby -c dist/tidymac.rb
