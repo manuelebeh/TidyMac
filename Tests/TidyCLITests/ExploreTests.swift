@@ -72,8 +72,11 @@ final class ExploreTests: XCTestCase {
         let app = InstalledApp(url: bundle, name: "Fixture", bundleID: "com.zzfixture.app", size: 0)
         let leftovers = Uninstaller.leftovers(for: app, installed: [app], home: home,
                                               system: tmp.appendingPathComponent("system"))
+        let open = [AppTerminator.App(pid: 1, name: "Fixture", bundleID: "com.zzfixture.app", bundleURL: bundle),
+                    AppTerminator.App(pid: 2, name: "Other", bundleID: "com.zzfixture.other", bundleURL: nil)]
         let plan = UninstallPlan.make(app, size: 10, leftovers: leftovers, cask: "fixture", fullDiskAccess: true,
-                                      version: nil, home: home)
+                                      version: nil, home: home, open: open)
+        XCTAssertEqual(plan.running, ["Fixture"])
         XCTAssertEqual(plan.items.map { real($0.path) }, [bundle.path, preferences.path].map(real))
         XCTAssertEqual(plan.items.map(\.kind), ["app", "preferences"])
         XCTAssertEqual(plan.items.map(\.action), ["trash", "trash"])

@@ -1,3 +1,4 @@
+import AppKit
 import ArgumentParser
 import Foundation
 import TidyCore
@@ -65,12 +66,14 @@ struct UninstallPlan: Encodable {
     /// The Homebrew cask that installed it: the app then also offers to let Homebrew remove it.
     @Nullable var homebrewCask: String?
     let fullDiskAccess: Bool
+    /// Open apps that the app would ask to quit first.
+    let running: [String]
     let totalBytes: Int64
     let preselectedBytes: Int64
     let items: [Item]
 
     static func make(_ app: InstalledApp, size: Int64, leftovers: [Leftover], cask: String?, fullDiskAccess: Bool,
-                     version: String?, home: URL = Paths.home) -> UninstallPlan {
+                     version: String?, home: URL = Paths.home, open: [AppTerminator.App] = []) -> UninstallPlan {
         func item(_ url: URL, kind: String, size: Int64, preselected: Bool, note: String?, action: ItemAction) -> Item {
             let removal = ResultItem(title: url.lastPathComponent, size: size, action: action).removal
             let permanent = Executor.needsRoot(action)
@@ -86,7 +89,9 @@ struct UninstallPlan: Encodable {
                  preselected: $0.selected, note: $0.note, action: $0.action)
         }
         return UninstallPlan(version: version, name: app.name, bundleId: app.bundleID, homebrewCask: cask,
-                             fullDiskAccess: fullDiskAccess, totalBytes: items.reduce(0) { $0 + $1.sizeBytes },
+                             fullDiskAccess: fullDiskAccess,
+                             running: AppTerminator.related(to: [app.url] + leftovers.map(\.url), among: open).map(\.name).sorted(),
+                             totalBytes: items.reduce(0) { $0 + $1.sizeBytes },
                              preselectedBytes: items.filter(\.preselected).reduce(0) { $0 + $1.sizeBytes }, items: items)
     }
 
@@ -99,6 +104,7 @@ struct UninstallPlan: Encodable {
             if let refused = item.refused { details.append("- refused: " + refused) }
             lines.append("   [\(item.preselected ? "x" : " ")] " + Output.plain(details.joined(separator: "  ")))
         }
+        if !running.isEmpty { lines.append("Open now, to quit first: " + Output.plain(running.joined(separator: ", "))) }
         if let homebrewCask { lines.append("Installed by Homebrew (\(Output.plain(homebrewCask))).") }
         lines.append("Total \(FileSize.format(totalBytes)), \(FileSize.format(preselectedBytes)) preselected. Nothing was removed.")
         if !fullDiskAccess {
@@ -159,8 +165,21 @@ struct UninstallCommand: ParsableCommand {
         let plan = UninstallPlan.make(target, size: Uninstaller.size(of: target),
                                       leftovers: Uninstaller.leftovers(for: target, installed: installed),
                                       cask: HomebrewCask.owner(of: target.url)?.token,
-                                      fullDiskAccess: Permissions.hasFullDiskAccess, version: ToolVersion.current)
+                                      fullDiskAccess: Permissions.hasFullDiskAccess, version: ToolVersion.current,
+                                      open: Self.openApps())
         print(json ? try Output.json(plan) : plan.text)
+    }
+
+    /// The apps that can be asked to quit, as in the app's own window.
+    private static func openApps() -> [AppTerminator.App] {
+        NSWorkspace.shared.runningApplications.filter {
+            !$0.isTerminated && AppTerminator.canBeAsked(hasDockIcon: $0.activationPolicy == .regular,
+                                                         isBackgroundOnly: $0.activationPolicy == .prohibited,
+                                                         bundleID: $0.bundleIdentifier, bundleURL: $0.bundleURL)
+        }.map {
+            AppTerminator.App(pid: $0.processIdentifier, name: $0.localizedName ?? "", bundleID: $0.bundleIdentifier,
+                              bundleURL: $0.bundleURL)
+        }
     }
 
     private func find(_ query: String, in installed: [InstalledApp]) throws -> InstalledApp {

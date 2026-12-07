@@ -113,8 +113,8 @@ struct AnalyzeCommand: AsyncParsableCommand {
         commandName: "analyze",
         abstract: "What takes the space in a folder.",
         discussion: """
-        Hidden items are counted. A file with several names is counted once for each, and a volume mounted inside the \
-        folder is counted with it.
+        Hidden items are counted. A file with several names is counted once, with the first folder by name that holds \
+        it. Volumes mounted inside the folder are left out. APFS copies that share their content are counted each.
         """)
 
     @Argument(help: ArgumentHelp("Default: your home folder.", valueName: "folder"))
