@@ -265,8 +265,18 @@ public func withDeadline<T: Sendable>(_ seconds: Double, _ work: @escaping @Send
     let once = OnceFlag()
     return await withCheckedContinuation { cont in
         DispatchQueue.global(qos: .userInitiated).async { let v = work(); if once.claim() { cont.resume(returning: v) } }
-        DispatchQueue.global().asyncAfter(deadline: .now() + seconds) { if once.claim() { cont.resume(returning: nil) } }
+        DispatchQueue.global().asyncAfter(deadline: .now() + seconds) {
+            if once.claim() { Deadlines.missed(); cont.resume(returning: nil) }
+        }
     }
+}
+
+/// How often work was given up on since launch: a scan that did so is not complete.
+public enum Deadlines {
+    private static let lock = NSLock()
+    nonisolated(unsafe) private static var count = 0
+    public static var missedCount: Int { lock.lock(); defer { lock.unlock() }; return count }
+    static func missed() { lock.lock(); count += 1; lock.unlock() }
 }
 
 final class OnceFlag: @unchecked Sendable {

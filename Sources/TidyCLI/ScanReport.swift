@@ -36,7 +36,7 @@ struct ScanReport: Encodable {
     @Nullable var version: String?
     /// The module `scan` ran; null for the other commands.
     @Nullable var module: String?
-    /// "partial" without Full Disk Access: some folders could not be read.
+    /// "partial" without Full Disk Access, or when part of the scan took too long and was left out.
     let scanStatus: String
     let fullDiskAccess: Bool
     let durationSeconds: Double
@@ -47,12 +47,12 @@ struct ScanReport: Encodable {
     let groups: [Group]
 
     init(command: String = "scan", module: String? = nil, groups: [ResultGroup], fullDiskAccess: Bool,
-         duration: TimeInterval, version: String?) {
+         duration: TimeInterval, version: String?, timedOut: Bool = Deadlines.missedCount > 0) {
         self.command = command
         self.version = version
         self.module = module
         self.fullDiskAccess = fullDiskAccess
-        scanStatus = fullDiskAccess ? "complete" : "partial"
+        scanStatus = fullDiskAccess && !timedOut ? "complete" : "partial"
         durationSeconds = (duration * 10).rounded() / 10
         totalBytes = groups.reduce(0) { $0 + $1.totalSize }
         preselectedBytes = groups.flatMap(\.items).filter(\.selectedByDefault).reduce(0) { $0 + ($1.size ?? 0) }
@@ -64,7 +64,9 @@ struct ScanReport: Encodable {
     }
 
     private static func item(_ item: ResultItem) -> Item {
-        Item(id: item.id, title: item.title, subtitle: item.subtitle, path: item.url?.path,
+        // The engine speaks of the app; here the access that counts is the terminal's.
+        let subtitle = item.id == "tcc-fda" ? "Allow your terminal in Privacy & Security to list app permissions." : item.subtitle
+        return Item(id: item.id, title: item.title, subtitle: subtitle, path: item.url?.path,
              paths: item.action.paths.map(\.path), keeping: keeping(item.action), sizeBytes: item.size, preselected: item.selectedByDefault,
              level: item.level.rawValue, badge: item.badge, removal: name(item.removal), action: name(item.action),
              admin: Executor.needsRoot(item.action))
@@ -121,6 +123,7 @@ struct ScanReport: Encodable {
         if !fullDiskAccess {
             lines.append("Partial scan: this terminal has no Full Disk Access. See 'tidymac doctor'.")
         }
+        if fullDiskAccess, scanStatus == "partial" { lines.append("Partial scan: part of it took too long and was left out.") }
         return lines.joined(separator: "\n")
     }
 }

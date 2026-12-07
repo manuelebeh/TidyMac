@@ -121,7 +121,7 @@ Releases that are not notarized are blocked by macOS the first time you run `tid
 - The app's ignore list and scan settings apply. `preselected` is what the app would tick, not a promise that removing it is safe.
 - `level` says that: `safe` means nothing is deleted for good and what is needed again comes back by itself; `review` means it can cost a download, a rebuild or a setting, or it cannot be undone. `safe_bytes` adds up the safe items.
 - App updates are only looked for with `--check-updates`, which asks developers' update feeds, the App Store and Homebrew. It does not refresh Homebrew's package list.
-- Full Disk Access is the one of your terminal, not of the app. Without it, `scan_status` is `partial`.
+- Full Disk Access is the one of your terminal, not of the app. Without it, or when part of a scan takes too long and is left out, `scan_status` is `partial`.
 - Exit codes: `0` done, `1` failed (such as no app of that name), `2` refused (wrong arguments, or run with `sudo`), `3` not allowed to read the folder.
 
 The app itself keeps two helpers, which print and quit:

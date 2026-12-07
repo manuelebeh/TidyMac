@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 
 /// Downloads a release, checks it is TidyMac signed by the same developer as the running copy, and swaps it in.
@@ -81,6 +82,13 @@ public enum UpdateInstaller {
             && RemovalGuard.resolved(app.path) == RemovalGuard.resolved(root.path) + "/\(version)/TidyMac.app"
     }
 
+    /// Whether the download is the file GitHub published. The signature is checked whatever this says.
+    static func matches(_ file: URL, digest: String?) -> Bool {
+        guard let digest else { return true }
+        guard let data = try? Data(contentsOf: file, options: .mappedIfSafe) else { return false }
+        return SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined() == digest
+    }
+
     /// Downloads and checks the update, then remembers it for `apply`. Nothing of the running app is touched.
     @discardableResult
     public static func stage(_ release: SelfUpdate.Release, bundle: URL = Bundle.main.bundleURL, fm: FileManager = .default,
@@ -93,6 +101,7 @@ public enum UpdateInstaller {
         let (file, response) = try await URLSession.shared.download(for: URLRequest(url: archive, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 120))
         guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw Failure.damaged }
         defer { try? fm.removeItem(at: file) }
+        guard matches(file, digest: release.digest) else { throw Failure.damaged }
 
         try? fm.removeItem(at: stagingRoot)
         let folder = stagingRoot.appendingPathComponent(release.version)
