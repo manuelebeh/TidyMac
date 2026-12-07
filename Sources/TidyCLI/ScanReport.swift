@@ -13,8 +13,10 @@ struct ScanReport: Encodable {
         /// For a duplicate, the copy that stays.
         @Nullable var keeping: String?
         @Nullable var sizeBytes: Int64?
-        /// The app would tick it. This is not a promise that removing it is safe.
+        /// The app would tick it. This is not a promise that removing it is safe: `level` says that.
         let preselected: Bool
+        /// "safe" or "review".
+        let level: String
         @Nullable var badge: String?
         let removal: String
         let action: String
@@ -40,6 +42,8 @@ struct ScanReport: Encodable {
     let durationSeconds: Double
     let totalBytes: Int64
     let preselectedBytes: Int64
+    /// What the safe items take, ticked or not.
+    let safeBytes: Int64
     let groups: [Group]
 
     init(command: String = "scan", module: String? = nil, groups: [ResultGroup], fullDiskAccess: Bool,
@@ -52,6 +56,7 @@ struct ScanReport: Encodable {
         durationSeconds = (duration * 10).rounded() / 10
         totalBytes = groups.reduce(0) { $0 + $1.totalSize }
         preselectedBytes = groups.flatMap(\.items).filter(\.selectedByDefault).reduce(0) { $0 + ($1.size ?? 0) }
+        safeBytes = groups.flatMap(\.items).filter { $0.level == .safe }.reduce(0) { $0 + ($1.size ?? 0) }
         self.groups = groups.map { group in
             Group(id: group.id, title: group.title, description: group.description, totalBytes: group.totalSize,
                   items: group.items.map(Self.item))
@@ -61,7 +66,7 @@ struct ScanReport: Encodable {
     private static func item(_ item: ResultItem) -> Item {
         Item(id: item.id, title: item.title, subtitle: item.subtitle, path: item.url?.path,
              paths: item.action.paths.map(\.path), keeping: keeping(item.action), sizeBytes: item.size, preselected: item.selectedByDefault,
-             badge: item.badge, removal: name(item.removal), action: name(item.action),
+             level: item.level.rawValue, badge: item.badge, removal: name(item.removal), action: name(item.action),
              admin: Executor.needsRoot(item.action))
     }
 
@@ -105,14 +110,14 @@ struct ScanReport: Encodable {
                 case "delete": "deleted for good"
                 default: ""
                 }
-                let details = [item.sizeBytes.map(FileSize.format) ?? "", removal,
+                let details = [item.sizeBytes.map(FileSize.format) ?? "", item.level, removal,
                                item.path.map { Paths.abbreviate(URL(fileURLWithPath: $0)) } ?? item.subtitle ?? ""]
                 let line = ([item.title] + details).filter { !$0.isEmpty }.joined(separator: "  ")
                 lines.append("   [\(item.preselected ? "x" : " ")] " + Output.plain(line))
             }
         }
         if groups.allSatisfy(\.items.isEmpty) { lines.append("Nothing found.") }
-        lines.append("Total \(FileSize.format(totalBytes)), \(FileSize.format(preselectedBytes)) preselected. Nothing was removed.")
+        lines.append("Total \(FileSize.format(totalBytes)), \(FileSize.format(preselectedBytes)) preselected, \(FileSize.format(safeBytes)) safe. Nothing was removed.")
         if !fullDiskAccess {
             lines.append("Partial scan: this terminal has no Full Disk Access. See 'tidymac doctor'.")
         }

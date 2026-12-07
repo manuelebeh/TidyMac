@@ -28,6 +28,7 @@ final class ScanReportTests: XCTestCase {
                   "badge" : null,
                   "id" : "a",
                   "keeping" : null,
+                  "level" : "review",
                   "path" : "/nowhere/Cache",
                   "paths" : [
                     "/nowhere/Cache"
@@ -45,6 +46,7 @@ final class ScanReportTests: XCTestCase {
           ],
           "module" : "cleanup",
           "preselected_bytes" : 5,
+          "safe_bytes" : 0,
           "scan_status" : "complete",
           "schema_version" : 1,
           "total_bytes" : 5,
@@ -84,6 +86,16 @@ final class ScanReportTests: XCTestCase {
                              ResultItem(id: "b", title: "b", size: 7, action: .trash(url), selectedByDefault: false)])
         XCTAssertEqual(report.totalBytes, 12)
         XCTAssertEqual(report.preselectedBytes, 5)
+    }
+
+    func testEachItemSaysItsLevel() {
+        let url = URL(fileURLWithPath: "/nowhere/x")
+        let report = report([ResultItem(id: "a", title: "a", size: 5, action: .trash(url), selectedByDefault: false, costsNothing: true),
+                             ResultItem(id: "b", title: "b", size: 7, action: .delete(url), costsNothing: true)])
+        XCTAssertEqual(report.groups[0].items.map(\.level), ["safe", "review"])
+        XCTAssertEqual(report.safeBytes, 5)
+        XCTAssertTrue(report.text.contains("safe  to the Trash"))
+        XCTAssertTrue(report.text.contains("review  deleted for good"))
     }
 
     func testScanWithoutFullDiskAccessIsPartial() {
