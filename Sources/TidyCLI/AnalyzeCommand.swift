@@ -140,6 +140,6 @@ struct AnalyzeCommand: AsyncParsableCommand {
         try Folder.requireReadable(root)
         let report = await AnalyzeReport.make(root, depth: depth, top: top, fullDiskAccess: Permissions.hasFullDiskAccess,
                                               version: ToolVersion.current) { Output.progress($0) }
-        print(json ? try Output.json(report) : report.text)
+        Output.show(json ? try Output.json(report) : report.text)
     }
 }

@@ -157,7 +157,7 @@ struct UninstallCommand: ParsableCommand {
             let report = AppList(version: ToolVersion.current, apps: zip(installed, sizes).map {
                 AppList.app($0, size: $1, cask: HomebrewCask.owner(of: $0.url)?.token)
             })
-            print(json ? try Output.json(report) : report.text)
+            Output.show(json ? try Output.json(report) : report.text)
             return
         }
         let target = try find(app, in: installed)
@@ -167,7 +167,7 @@ struct UninstallCommand: ParsableCommand {
                                       cask: HomebrewCask.owner(of: target.url)?.token,
                                       fullDiskAccess: Permissions.hasFullDiskAccess, version: ToolVersion.current,
                                       open: Self.openApps())
-        print(json ? try Output.json(plan) : plan.text)
+        Output.show(json ? try Output.json(plan) : plan.text)
     }
 
     /// The apps that can be asked to quit, as in the app's own window.

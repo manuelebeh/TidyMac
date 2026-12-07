@@ -93,6 +93,6 @@ struct StatusCommand: ParsableCommand {
 
     func run() throws {
         let report = StatusReport.current()
-        print(json ? try Output.json(report) : report.text)
+        Output.show(json ? try Output.json(report) : report.text)
     }
 }

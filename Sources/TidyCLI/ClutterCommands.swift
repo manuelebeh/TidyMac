@@ -6,7 +6,7 @@ import TidyCore
 private func report(_ command: String, _ groups: [ResultGroup], since start: Date, json: Bool) throws {
     let report = ScanReport(command: command, groups: IgnoreList.apply(groups), fullDiskAccess: Permissions.hasFullDiskAccess,
                             duration: Date().timeIntervalSince(start), version: ToolVersion.current)
-    print(json ? try Output.json(report) : report.text)
+    Output.show(json ? try Output.json(report) : report.text)
 }
 
 struct LargeCommand: ParsableCommand {
