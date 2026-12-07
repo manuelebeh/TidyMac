@@ -56,7 +56,8 @@ final class MonitorModel: ObservableObject {
 
     func startBackground() {
         slowTimer?.invalidate()
-        slowTimer = Timer.scheduledTimer(withTimeInterval: 60, repeats: true) { _ in Task { @MainActor in self.refreshSlow() } }
+        slowTimer = Timer.scheduledTimer(withTimeInterval: 120, repeats: true) { _ in Task { @MainActor in self.refreshSlow() } }
+        slowTimer?.tolerance = 30
         Task { try? await Task.sleep(for: .seconds(3)); refreshSlow() }
     }
 
@@ -66,6 +67,7 @@ final class MonitorModel: ObservableObject {
         refreshSlow()
         fastTimer?.invalidate()
         fastTimer = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { _ in Task { @MainActor in self.refreshFast() } }
+        fastTimer?.tolerance = 0.4
     }
 
     func stop() { fastTimer?.invalidate(); fastTimer = nil; confirmingForceQuit = nil }
@@ -100,7 +102,7 @@ final class MonitorModel: ObservableObject {
         }
     }
 
-    /// The expensive readings, once a minute even while the menu is closed: Trash size, drives, Bluetooth, drive health, frozen apps and Mac Health.
+    /// The expensive readings, every two minutes even while the menu is closed: Trash size, drives, Bluetooth, drive health, frozen apps and Mac Health.
     func refreshSlow() {
         guard !slowRunning else { return }
         slowRunning = true

@@ -16,12 +16,37 @@ public enum StorageBreakdown {
         }
     }
 
+    /// Without Full Disk Access, only what can be read without macOS asking for permission.
+    public static func kinds(fullDiskAccess: Bool) -> [Kind] { fullDiskAccess ? Kind.allCases : [.applications] }
+
+    static let cacheKey = "TidyMac.storageBreakdown"
+    static let cacheLife: TimeInterval = 3_600
+
+    private struct Measure: Codable { let date: Date; let bytes: [String: Int64] }
+
+    static func cached(_ kinds: [Kind], now: Date, _ defaults: UserDefaults) -> [Part]? {
+        guard let data = defaults.data(forKey: cacheKey), let m = try? JSONDecoder().decode(Measure.self, from: data),
+              now.timeIntervalSince(m.date) < cacheLife, kinds.allSatisfy({ m.bytes[$0.rawValue] != nil }) else { return nil }
+        return kinds.map { Part(kind: $0, bytes: m.bytes[$0.rawValue] ?? 0) }
+    }
+
+    static func keep(_ parts: [Part], now: Date, _ defaults: UserDefaults) {
+        let bytes = Dictionary(parts.map { ($0.kind.rawValue, $0.bytes) }, uniquingKeysWith: { _, last in last })
+        if let data = try? JSONEncoder().encode(Measure(date: now, bytes: bytes)) { defaults.set(data, forKey: cacheKey) }
+    }
+
     /// Yields the groups measured so far, each time another one is done. Folders that cannot be read count as empty.
-    public static func measure(home: URL = Paths.home) -> AsyncStream<[Part]> {
+    /// A measure less than an hour old is given again instead of walking the folders.
+    public static func measure(home: URL = Paths.home, kinds: [Kind] = Kind.allCases) -> AsyncStream<[Part]> {
         AsyncStream { cont in
+            if let parts = cached(kinds, now: Date(), .standard) {
+                cont.yield(parts)
+                cont.finish()
+                return
+            }
             let task = Task {
                 await withTaskGroup(of: Part.self) { group in
-                    for kind in Kind.allCases {
+                    for kind in kinds {
                         group.addTask {
                             let sizes = await withDeadline(120) { FileSize.allocated(all: folders(kind, home: home)) } ?? []
                             return Part(kind: kind, bytes: sizes.reduce(0, +))
@@ -32,6 +57,7 @@ public enum StorageBreakdown {
                         done.append(part)
                         cont.yield(done)
                     }
+                    if !Task.isCancelled { keep(done, now: Date(), .standard) }
                 }
                 cont.finish()
             }

@@ -115,8 +115,16 @@ extension SystemMonitor {
     }
 
     /// Connected Bluetooth devices from System Information (about 0.2 s).
-    public static func bluetoothDevices() -> [BluetoothDevice] {
-        parseBluetooth(Shell.run("/usr/sbin/system_profiler", ["SPBluetoothDataType", "-json"]).output)
+    private static let bluetoothLock = NSLock()
+    nonisolated(unsafe) private static var bluetoothRead: (at: Date, devices: [BluetoothDevice])?
+
+    /// Shared by the menu and the background checks, so `system_profiler` runs at most every half minute.
+    public static func bluetoothDevices(now: Date = Date()) -> [BluetoothDevice] {
+        bluetoothLock.lock(); defer { bluetoothLock.unlock() }
+        if let read = bluetoothRead, now.timeIntervalSince(read.at) < 30 { return read.devices }
+        let devices = parseBluetooth(Shell.run("/usr/sbin/system_profiler", ["SPBluetoothDataType", "-json"]).output)
+        bluetoothRead = (now, devices)
+        return devices
     }
 
     static func parseBluetooth(_ json: String) -> [BluetoothDevice] {

@@ -468,7 +468,7 @@ struct GroupCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 12) {
-                CheckBox(state: state) { controller.selected = ResultItem.clickingBox(items, selected: controller.selected) }
+                CheckBox(state: state, label: group.title) { controller.selected = ResultItem.clickingBox(items, selected: controller.selected) }
                 IconChip(symbol: group.symbol, tint: controller.module.tint, size: 30)
                 VStack(alignment: .leading, spacing: 1) {
                     Text(group.title).font(.system(size: 14, weight: .semibold))
@@ -499,7 +499,7 @@ struct ItemRow: View {
     var body: some View {
         let on = controller.selected.contains(item.id)
         HStack(alignment: .center, spacing: 12) {
-            CheckBox(state: on) { controller.toggle(item) }
+            CheckBox(state: on, label: item.title) { controller.toggle(item) }
             VStack(alignment: .leading, spacing: 2) {
                 Text(item.title).font(.system(size: 13.5, weight: .medium)).lineLimit(1).truncationMode(.middle)
                 if let s = item.subtitle {
