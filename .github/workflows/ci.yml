@@ -54,7 +54,7 @@ jobs:
           codesign --verify --strict build/TidyMac.app
           codesign --verify --strict build/TidyMac.app/Contents/Helpers/tidymac
 
-      # Read-only by design: `tidymac` has no command that removes or changes anything.
+      # `tidymac` removes nothing, and a scan writes nothing, so this is safe on a runner.
       - name: Run a scan with the bundled tool
         timeout-minutes: 5
         run: |
