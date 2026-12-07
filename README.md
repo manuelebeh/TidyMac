@@ -18,7 +18,7 @@ TidyMac follows your Mac's light or dark appearance, or the one you pick in Sett
 ## Features
 
 - **Overview**: Mac health and today's recommendations, each with a button to act on it or skip it for the day; disk usage by kind, where a click on System Data shows what hides in it (Time Machine snapshots, Apple Intelligence models, caches, developer files, local AI models, iPhone and iPad backups and updates, swap) with a way to deal with each; live readings of your Mac (memory, processor, battery, uptime), quick actions such as Free Up RAM, the apps using the most memory, and one button to scan everything. Recommendations also cover pending app updates, apps unused for six months, a restart after a week of uptime and a failing drive. Opening the Overview runs the update check at most once a day.
-- **Full Scan**: one scan across cleanup, protection, performance, applications and clutter, then one button to run it all.
+- **Full Scan**: one scan across cleanup, protection, performance, applications and clutter, then one button to run what is ticked. Only items marked Safe are ticked; the rest is listed for you to pick.
 - **Cleanup**: system junk, developer tool caches (npm, pnpm, Bun, Cargo, Gradle, uv and more), simulator runtimes, unused Docker data, AI tool caches and logs, iPhone and iPad backups and update files, mail attachments, Trash bins.
 - **Protection**: suspicious launch agents and daemons, built-in protections that are turned off (Gatekeeper, FileVault, firewall, System Integrity Protection), browser privacy data, application permissions.
 - **Performance**: maintenance tasks, login items, background items, Time Machine snapshots.
@@ -70,7 +70,7 @@ Run it as an app bundle rather than with `swift run`: notifications and Open at 
 - Removals that skip the Trash outside your home folder are limited to a fixed list: Trash bins, app bundles, system caches and logs, and what apps install in `/Library`. Apple's own items there are left alone, apart from logs.
 - Before any removal, a last check refuses system folders, other users' files and the live data of iCloud sync, including through symbolic links. Items macOS protects (SIP, locked files) are not offered, so no password is asked for a removal that cannot work.
 - A duplicate only goes to the Trash after both files are read again, to confirm the copy being kept is still there, separate and identical. Hard links are not counted as duplicates.
-- Nothing is removed until you review the results and confirm. The one exception is an Automations rule you set to clean automatically: it moves what its categories preselect to the Trash. It never deletes for good: a rule that includes Trash Bins always asks first.
+- Nothing is removed until you review the results and confirm. The one exception is an Automations rule you set to clean automatically: it moves what its categories preselect and mark Safe to the Trash. It never deletes for good: a rule that includes Trash Bins always asks first.
 - An update is only installed when its app identifier, signature, developer and notarization check out, and only when TidyMac quits or you ask for it. Nothing is installed unless you turn that on or click Install and Restart.
 - TidyMac does not scan for malware. It flags launch items with traits common to adware (an unsigned program, a hidden or temporary location) and shows the version of XProtect, Apple's built-in protection.
 - Language files and universal binaries inside app bundles are left alone, since changing them breaks code signatures.
@@ -119,6 +119,7 @@ Releases that are not notarized are blocked by macOS the first time you run `tid
 
 - Add `--json` for scripts (every command but `completion`, `ignore add` and `ignore remove`). The output carries a `schema_version`, sizes are in bytes, and an unknown value is `null`.
 - The app's ignore list and scan settings apply. `preselected` is what the app would tick, not a promise that removing it is safe.
+- `level` says that: `safe` means nothing is deleted for good and what is needed again comes back by itself; `review` means it can cost a download, a rebuild or a setting, or it cannot be undone. `safe_bytes` adds up the safe items.
 - App updates are only looked for with `--check-updates`, which asks developers' update feeds, the App Store and Homebrew. It does not refresh Homebrew's package list.
 - Full Disk Access is the one of your terminal, not of the app. Without it, `scan_status` is `partial`.
 - Exit codes: `0` done, `1` failed (such as no app of that name), `2` refused (wrong arguments, or run with `sudo`), `3` not allowed to read the folder.

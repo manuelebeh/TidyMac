@@ -20,12 +20,12 @@ public struct SmartCareEngine: ScanEngine {
         async let updates = scans("applications") ? ApplicationsEngine.updates(for: Uninstaller.installedApps(), check: check).items : []
         async let clutter = s.scansSmartCare("clutter") ? Self.clutter(progress: progress) : []
 
-        // Only groups safe to run unattended keep their default selection.
+        // Only categories offered to run unattended are listed under Cleanup.
         let junk = await cleanup.filter { CleanupEngine.unattended.contains($0.id) }.flatMap(\.items).filter(\.selectedByDefault)
         let tasks = await performance.first { $0.id == "maintenance" }?.items.filter(\.selectedByDefault) ?? []
 
         return [
-            ResultGroup(id: "cleanup", title: String(localized: "Cleanup"), description: String(localized: "Junk files that are safe to remove."),
+            ResultGroup(id: "cleanup", title: String(localized: "Cleanup"), description: String(localized: "Junk files. Only the safe ones are selected."),
                         symbol: "trash.circle", items: junk, verb: String(localized: "of junk to clean")),
             ResultGroup(id: "protection", title: String(localized: "Protection"), description: String(localized: "Suspicious background items."),
                         symbol: "hand.raised", items: await protection, verb: String(localized: "to review")),
@@ -35,7 +35,16 @@ public struct SmartCareEngine: ScanEngine {
                         symbol: "square.grid.2x2", items: await updates, verb: String(localized: "updates available")),
             ResultGroup(id: "clutter", title: String(localized: "Declutter"), description: String(localized: "Duplicate downloads and large files."),
                         symbol: "folder", items: await clutter, verb: String(localized: "to review")),
-        ].filter { scans($0.id) }
+        ].filter { scans($0.id) }.map {
+            var group = $0
+            group.items = Self.oneClick(group.items)
+            return group
+        }
+    }
+
+    /// Full Scan runs with one click, so it only ticks what is safe; the rest is listed for the user to pick.
+    static func oneClick(_ items: [ResultItem]) -> [ResultItem] {
+        items.map { $0.level == .safe ? $0 : $0.unticked() }
     }
 
     static func clutter(progress: @escaping @Sendable (String) -> Void) -> [ResultItem] {

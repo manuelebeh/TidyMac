@@ -76,7 +76,8 @@ public struct PerformanceEngine: ScanEngine {
             let due = last.map { Date().timeIntervalSince($0) > 7 * 86_400 } ?? true
             return ResultItem(id: "task:\(t.id)", title: t.title,
                               subtitle: t.detail + (last.map { String(localized: " Last run \(RelativeDateTimeFormatter().localizedString(for: $0, relativeTo: Date())).") } ?? ""),
-                              action: .run(t.command, admin: t.admin), selectedByDefault: due && !t.heavy)
+                              action: .run(t.command, admin: t.admin), selectedByDefault: due && !t.heavy,
+                              costsNothing: !t.heavy)
         }
 
         progress(String(localized: "Login items"))
@@ -93,7 +94,8 @@ public struct PerformanceEngine: ScanEngine {
                        subtitle: (li.isDaemon ? String(localized: "System daemon") : li.isSystemWide ? String(localized: "Agent for all users") : String(localized: "User agent"))
                            + (li.isBroken ? String(localized: " · broken") : ""),
                        url: li.plist, action: .removeLaunchItem(li.plist, admin: li.isSystemWide),
-                       selectedByDefault: li.isBroken, badge: li.isBroken ? String(localized: "Broken") : nil)
+                       selectedByDefault: li.isBroken, badge: li.isBroken ? String(localized: "Broken") : nil,
+                       costsNothing: li.isBroken)
         }
 
         let snapshots = (LocalSnapshotReader.read()?.removable ?? []).map { s in

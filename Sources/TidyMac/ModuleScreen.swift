@@ -346,16 +346,17 @@ struct ResultsView: View {
     @State private var sort: Sort = .size
     var module: Module { controller.module }
 
-    enum Filter { case all, recommended, check }
+    enum Filter { case all, safe, check }
     enum Sort { case size, name }
 
     private var allItems: [ResultItem] { controller.groups.flatMap(\.items) }
     private var recommended: [ResultItem] { allItems.filter(\.selectedByDefault) }
-    private var check: [ResultItem] { allItems.filter { !$0.selectedByDefault } }
+    private var safe: [ResultItem] { allItems.filter { $0.level == .safe } }
+    private var check: [ResultItem] { allItems.filter { $0.level == .review } }
 
     private func visible(_ group: ResultGroup) -> [ResultItem] {
         var items = group.items.filter {
-            switch filter { case .all: true; case .recommended: $0.selectedByDefault; case .check: !$0.selectedByDefault }
+            switch filter { case .all: true; case .safe: $0.level == .safe; case .check: $0.level == .review }
         }
         switch sort {
         case .size: items.sort { ($0.size ?? 0) > ($1.size ?? 0) }
@@ -414,7 +415,9 @@ struct ResultsView: View {
     private var toolbar: some View {
         HStack(spacing: 4) {
             FilterChip(title: String(localized: "All"), count: allItems.count, selected: filter == .all) { filter = .all }
-            FilterChip(title: String(localized: "Recommended"), count: recommended.count, selected: filter == .recommended) { filter = .recommended }
+            if !safe.isEmpty {
+                FilterChip(title: String(localized: "Safe"), count: safe.count, selected: filter == .safe) { filter = .safe }
+            }
             if !check.isEmpty {
                 FilterChip(title: String(localized: "Check First"), count: check.count, selected: filter == .check) { filter = .check }
             }
@@ -510,7 +513,7 @@ struct ItemRow: View {
             }
             VStack(alignment: .trailing, spacing: 4) {
                 if let size = item.size, size > 0 { Text(formatSize(size)).font(.system(size: 13, weight: .medium)).monospacedDigit() }
-                StatusBadge(kind: item.selectedByDefault ? .safe : .check)
+                StatusBadge(level: item.level)
             }
         }
         .padding(.horizontal, DS.Space.rowH).padding(.vertical, DS.Space.rowV)

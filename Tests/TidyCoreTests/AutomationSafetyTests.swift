@@ -10,7 +10,7 @@ extension TidyCoreTests {
 
     private func item(_ name: String, delete: Bool = false) -> ResultItem {
         let url = URL(fileURLWithPath: "/tmp/\(name)")
-        return ResultItem(title: name, url: url, action: delete ? .delete(url) : .trash(url))
+        return ResultItem(title: name, url: url, action: delete ? .delete(url) : .trash(url), costsNothing: true)
     }
 
     func testARuleNeverDeletesForGoodByItself() {
