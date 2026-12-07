@@ -103,13 +103,11 @@ public struct PerformanceEngine: ScanEngine {
         public let id, title, detail, symbol: String
         public let command: Command
         public let admin: Bool
-        /// Long-running or disruptive tasks are offered but never preselected.
+        /// Long-running or disruptive tasks are never marked Safe.
         public var heavy = false
     }
 
     public static let tasks: [Task] = [
-        Task(id: "freeUpRAM", title: String(localized: "Free Up RAM"), detail: String(localized: "Flushes inactive memory so apps get room to work."),
-             symbol: "memorychip", command: Command("/usr/sbin/purge"), admin: true),
         Task(id: "flushDNSCache", title: String(localized: "Flush DNS Cache"), detail: String(localized: "Clears cached domain lookups that may be stale."),
              symbol: "network", command: .script("/usr/bin/dscacheutil -flushcache; /usr/bin/killall -HUP mDNSResponder"), admin: true),
         Task(id: "reindexSpotlight", title: String(localized: "Reindex Spotlight"), detail: String(localized: "Rebuilds the Spotlight index for the startup disk."),
@@ -123,23 +121,26 @@ public struct PerformanceEngine: ScanEngine {
     ]
 
     /// The tasks this Mac can run. macOS drops old tools over time (macOS 27 has no `periodic`), and a task that can only
-    /// fail should not be offered, let alone preselected.
+    /// fail should not be offered.
     static func availableTasks(isInstalled: (String) -> Bool = FileManager.default.isExecutableFile(atPath:)) -> [Task] {
         tasks.filter { isInstalled($0.command.executable) }
+    }
+
+    static func taskItems(lastRun: [String: Date]) -> [ResultItem] {
+        availableTasks().map { t -> ResultItem in
+            let last = lastRun[t.id]
+            // Never preselected: these are for when something is wrong, not for a routine.
+            return ResultItem(id: "task:\(t.id)", title: t.title,
+                              subtitle: t.detail + (last.map { String(localized: " Last run \(RelativeDateTimeFormatter().localizedString(for: $0, relativeTo: Date())).") } ?? ""),
+                              action: .run(t.command, admin: t.admin), selectedByDefault: false,
+                              costsNothing: !t.heavy)
+        }
     }
 
     public func scan(progress: @escaping @Sendable (String) -> Void) async -> [ResultGroup] {
         progress(String(localized: "Maintenance tasks"))
         let lastRun = UserDefaults.standard.dictionary(forKey: "TidyMac.taskRuns") as? [String: Date] ?? [:]
-        let tasks = Self.availableTasks().map { t -> ResultItem in
-            let last = lastRun[t.id]
-            // Recommend tasks not run in the last week.
-            let due = last.map { Date().timeIntervalSince($0) > 7 * 86_400 } ?? true
-            return ResultItem(id: "task:\(t.id)", title: t.title,
-                              subtitle: t.detail + (last.map { String(localized: " Last run \(RelativeDateTimeFormatter().localizedString(for: $0, relativeTo: Date())).") } ?? ""),
-                              action: .run(t.command, admin: t.admin), selectedByDefault: due && !t.heavy,
-                              costsNothing: !t.heavy)
-        }
+        let tasks = Self.taskItems(lastRun: lastRun)
 
         progress(String(localized: "Login items"))
         let loginNames = Shell.osascript("tell application \"System Events\" to get the name of every login item").output
@@ -166,7 +167,7 @@ public struct PerformanceEngine: ScanEngine {
 
         return [
             ResultGroup(id: "maintenance", title: String(localized: "Maintenance Tasks"),
-                        description: String(localized: "Essential care for your Mac's software and hardware. Most tasks ask for your administrator password once."),
+                        description: String(localized: "For when something is wrong: pick what you need. Most tasks ask for your administrator password once."),
                         symbol: "wrench.and.screwdriver", items: tasks, verb: String(localized: "to run")),
             ResultGroup(id: "login-items", title: String(localized: "Login Items"),
                         description: String(localized: "Apps that open automatically when you log in."), symbol: "person.badge.clock",

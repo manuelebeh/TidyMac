@@ -130,7 +130,7 @@ public enum Toolbox {
         Tool(id: "maintenanceTasks", title: String(localized: "Maintenance Tasks"),
              description: String(localized: "Run a set of recommended maintenance tasks to keep your Mac running smoothly."),
              symbol: "wrench.and.screwdriver.fill", module: "performance", scanTitle: String(localized: "Analyzing your Mac..."),
-             keywords: keywords("maintenance,maintenance tasks,tune up,optimize,speed up mac,slow mac,reindex spotlight,flush dns,dns cache,free up ram,ram cleaner,repair permissions,periodic scripts,weekly maintenance"),
+             keywords: keywords("maintenance,maintenance tasks,tune up,optimize,speed up mac,slow mac,reindex spotlight,flush dns,dns cache,periodic scripts,weekly maintenance"),
              kind: .scan(performance(["maintenance"]))),
         Tool(id: "malwareFinder", title: String(localized: "Suspicious Launch Agents"),
              description: String(localized: "Find adware-like background items: unsigned, or run from a hidden folder."),

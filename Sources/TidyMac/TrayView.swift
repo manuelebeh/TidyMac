@@ -28,7 +28,6 @@ final class MonitorModel: ObservableObject {
     @Published var confirmingForceQuit: [ForceQuit.Target]?
     @Published var issues: [SystemMonitor.Issue] = []
     @Published var ignored = SystemMonitor.IgnoredIssues.load()
-    @Published var freeingMemory = false
     @Published var emptyingTrash = false
     @Published var speedTest: (download: Double, upload: Double)?
     @Published var testingSpeed = false
@@ -199,18 +198,6 @@ final class MonitorModel: ObservableObject {
             if cleaned > 0 { ejectMessage! += String(localized: " \(FileSize.format(cleaned)) deleted from the drive’s Trash.") }
             drives = await Task.detached { SystemMonitor.externalDrives() }.value
             updateIssues()
-        }
-    }
-
-    /// `purge` needs root, so TidyMac asks for the password; there is no privileged helper.
-    func freeUpMemory() {
-        freeingMemory = true
-        Task {
-            var item = ResultItem(title: String(localized: "Free Up RAM"), action: .run(Command("/usr/sbin/purge"), admin: true))
-            item.category = "maintenance"
-            _ = await Task.detached { [item] in await Executor.run([item]) }.value
-            freeingMemory = false
-            refreshFast()
         }
     }
 
@@ -470,8 +457,7 @@ struct TrayView: View {
         let m = monitor.memory
         let tight = Metric.memoryPressure(m).severity > .normal
         return TrayTile(title: String(localized: "Memory"), symbol: "memorychip", subtitle: String(localized: "Pressure: \(m.pressure)"),
-                        subtitleColor: tight ? TrayStyle.warning : .secondary, selected: detail == .memory, hint: String(localized: "Click for Memory details"),
-                        action: (monitor.freeingMemory ? String(localized: "Freeing Up...") : String(localized: "Free Up"), monitor.freeingMemory, { monitor.freeUpMemory() })) { toggle(.memory) }
+                        subtitleColor: tight ? TrayStyle.warning : .secondary, selected: detail == .memory, hint: String(localized: "Click for Memory details")) { toggle(.memory) }
     }
 
     func batteryCard(_ b: SystemMonitor.Battery) -> some View {
@@ -604,7 +590,7 @@ struct TrayView: View {
         case .lowDiskSpace: ("internaldrive.fill", .cleanup, String(localized: "Free Up"))
         case .trashSize: ("trash.fill", .cleanup, String(localized: "Review Trash"))
         case .trashedApps: ("app.badge.checkmark", .applications, String(localized: "Uninstall..."))
-        case .heavyMemory: ("memorychip.fill", .performance, String(localized: "Free Up"))
+        case .heavyMemory: ("memorychip.fill", .performance, String(localized: "Review"))
         case .hungApps: ("hourglass", .performance, String(localized: "Force Quit All"))
         case .bluetoothLow: ("battery.25", .myTools, String(localized: "See All Devices"))
         case .externalFull: ("externaldrive.fill", .spaceLens, String(localized: "Free Up"))
@@ -617,7 +603,7 @@ struct TrayView: View {
         case .lowDiskSpace: open(.cleanup)
         case .trashSize: detail = .storage
         case .trashedApps: open(.applications)
-        case .heavyMemory: monitor.freeUpMemory()
+        case .heavyMemory: detail = .memory
         case .hungApps: monitor.askToForceQuitHungApps()
         case .bluetoothLow: detail = .devices
         case .externalFull: open(.spaceLens)

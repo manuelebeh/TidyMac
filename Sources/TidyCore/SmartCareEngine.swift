@@ -22,15 +22,15 @@ public struct SmartCareEngine: ScanEngine {
 
         // Only categories offered to run unattended are listed under Cleanup.
         let junk = await cleanup.filter { CleanupEngine.unattended.contains($0.id) }.flatMap(\.items).filter(\.selectedByDefault)
-        let tasks = await performance.first { $0.id == "maintenance" }?.items.filter(\.selectedByDefault) ?? []
+        let tasks = await performance.first { $0.id == "maintenance" }?.items ?? []
 
         return [
             ResultGroup(id: "cleanup", title: String(localized: "Cleanup"), description: String(localized: "Junk files. Only the safe ones are selected."),
                         symbol: "trash.circle", items: junk, verb: String(localized: "of junk to clean")),
             ResultGroup(id: "protection", title: String(localized: "Protection"), description: String(localized: "Suspicious background items."),
                         symbol: "hand.raised", items: await protection, verb: String(localized: "to review")),
-            ResultGroup(id: "performance", title: String(localized: "Performance"), description: String(localized: "Recommended maintenance tasks."),
-                        symbol: "bolt", items: tasks, verb: String(localized: "tasks to run")),
+            ResultGroup(id: "performance", title: String(localized: "Performance"), description: String(localized: "Maintenance tasks, for when something is wrong."),
+                        symbol: "bolt", items: tasks, verb: String(localized: "to review")),
             ResultGroup(id: "applications", title: String(localized: "Applications"), description: String(localized: "Vital updates."),
                         symbol: "square.grid.2x2", items: await updates, verb: String(localized: "updates available")),
             ResultGroup(id: "clutter", title: String(localized: "Declutter"), description: String(localized: "Duplicate downloads and large files."),

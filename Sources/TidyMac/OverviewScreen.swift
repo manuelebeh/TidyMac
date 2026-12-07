@@ -16,7 +16,6 @@ struct OverviewScreen: View {
     @State private var memory = SystemMonitor.memory()
     @State private var cpu = SystemMonitor.cpu()
     @State private var battery = SystemMonitor.battery()
-    @State private var freeingMemory = false
     @State private var trash = TrashSize.shared.latest
     /// Until the first reading, a nil `trash` does not mean Full Disk Access is missing.
     @State private var trashWasRead = TrashSize.shared.latest != nil
@@ -149,9 +148,6 @@ struct OverviewScreen: View {
 
     private var actionsSection: some View {
         let actions: [QuickAction] = [
-            QuickAction(id: "ram", symbol: "memorychip", tint: Module.spaceLens.tint, title: String(localized: "Free Up RAM"),
-                        detail: String(localized: "Flushes inactive memory so apps get room to work."),
-                        button: String(localized: "Free Up"), busy: freeingMemory) { freeUpMemory() },
             QuickAction(id: "trash", symbol: "trash.fill", tint: Module.cleanup.tint, title: String(localized: "Trash"),
                         detail: trash.map { formatSize($0.size) }
                             ?? (trashWasRead ? String(localized: "Size needs Full Disk Access") : String(localized: "Measuring…")),
@@ -163,21 +159,9 @@ struct OverviewScreen: View {
         return VStack(alignment: .leading, spacing: 10) {
             Text("Quick Actions").font(.system(size: 13, weight: .semibold)).foregroundStyle(.secondary).padding(.leading, 4)
             // Columns by available width, not by how long the texts are: longer translations wrap instead of stacking the row.
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: DS.Space.section, alignment: .top), count: 3), spacing: DS.Space.section) {
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: DS.Space.section, alignment: .top), count: 2), spacing: DS.Space.section) {
                 ForEach(actions) { QuickActionView(action: $0).frame(minHeight: 76) }
             }
-        }
-    }
-
-    /// `purge` needs root, so macOS asks for the password.
-    private func freeUpMemory() {
-        freeingMemory = true
-        Task {
-            var item = ResultItem(title: String(localized: "Free Up RAM"), action: .run(Command("/usr/sbin/purge"), admin: true))
-            item.category = "maintenance"
-            _ = await Task.detached { [item] in await Executor.run([item]) }.value
-            freeingMemory = false
-            memory = SystemMonitor.memory()
         }
     }
 
