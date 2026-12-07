@@ -119,7 +119,7 @@ public enum Uninstaller {
         }
         bundles += kids(home.appendingPathComponent("Library/Application Support/Steam/steamapps/common"))
             .flatMap { kids($0).filter { $0.pathExtension == "app" } }
-        var apps = bundles.map { u -> InstalledApp in
+        var apps = bundles.filter { !isPartOfMacOS($0) }.map { u -> InstalledApp in
             var a = InstalledApp(url: u, name: u.deletingPathExtension().lastPathComponent, bundleID: Bundle(url: u)?.bundleIdentifier, size: 0)
             a.store = store(of: u, fm: fm)
             a.lastUsed = lastUsed(u)
@@ -136,9 +136,12 @@ public enum Uninstaller {
         return apps.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
     }
 
+    /// Safari and the others macOS ships on its sealed volume, linked from /Applications: nothing can remove them.
+    static func isPartOfMacOS(_ url: URL) -> Bool { url.resolvingSymlinksInPath().path.hasPrefix("/System/") }
+
     /// Any app bundle, wherever it is: Finder's "Uninstall with TidyMac" can point at an app outside the usual folders.
     public static func app(at url: URL, fm: FileManager = .default) -> InstalledApp? {
-        guard url.pathExtension == "app", fm.fileExists(atPath: url.path) else { return nil }
+        guard url.pathExtension == "app", fm.fileExists(atPath: url.path), !isPartOfMacOS(url) else { return nil }
         var a = InstalledApp(url: url, name: url.deletingPathExtension().lastPathComponent, bundleID: Bundle(url: url)?.bundleIdentifier, size: 0)
         a.store = store(of: url, fm: fm)
         a.lastUsed = lastUsed(url)

@@ -64,6 +64,11 @@ struct UninstallerSheet: View {
     /// The app waiting to be uninstalled and the running apps to quit first.
     @State private var pending: (app: InstalledApp, cask: HomebrewCask?, running: [NSRunningApplication])?
 
+    /// The app whose removal is being confirmed.
+    @State private var confirming: (app: InstalledApp, cask: HomebrewCask?)?
+    /// macOS refused to move the app itself.
+    @State private var blocked = false
+
     /// The app to open on, from Finder's "Uninstall with TidyMac" or a `tidymac://uninstall` link.
     private let target: URL?
 
@@ -117,6 +122,13 @@ struct UninstallerSheet: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.horizontal, embedded ? DS.Space.page : 16).padding(.bottom, 8)
             }
+            if blocked {
+                HStack {
+                    Button("Open App Management Settings") { NSWorkspace.shared.open(Permissions.appManagementSettings) }
+                    Spacer()
+                }
+                .padding(.horizontal, embedded ? DS.Space.page : 16).padding(.bottom, 8)
+            }
             if !moved.isEmpty || putBackResult != nil {
                 HStack(spacing: 12) {
                     if !moved.isEmpty { Button("Put Back") { putBack() } }
@@ -152,6 +164,16 @@ struct UninstallerSheet: View {
                 QuitAppsSheet(apps: p.running, onContinue: { pending = nil; remove(p.app, cask: p.cask) }, onCancel: { pending = nil })
             }
         }
+        .alert(confirming.map { String(localized: "Uninstall \($0.app.name)?") } ?? "",
+               isPresented: Binding(get: { confirming != nil }, set: { if !$0 { confirming = nil } }), presenting: confirming) { c in
+            Button("Uninstall", role: .destructive) { uninstall(c.app, cask: c.cask) }
+            Button("Cancel", role: .cancel) {}
+        } message: { c in
+            let count = 1 + leftovers.filter { !kept.contains($0.url) }.count
+            Text(c.cask == nil
+                 ? String(localized: "Items to remove: \(count) (\(formatSize(chosenSize(c.app)))).")
+                 : String(localized: "Items to remove: \(count) (\(formatSize(chosenSize(c.app)))). Homebrew deletes the app for good."))
+        }
         .task {
             apps = await Task.detached { Uninstaller.installedApps() }.value
             if let target {
@@ -177,8 +199,15 @@ struct UninstallerSheet: View {
         }
     }
 
+    /// The size of an app opened by a link is not measured yet when it is selected: the list has the current one.
+    private func current(_ a: InstalledApp) -> InstalledApp { apps.first { $0.id == a.id } ?? a }
+
+    private func chosenSize(_ a: InstalledApp) -> Int64 {
+        current(a).size + leftovers.filter { !kept.contains($0.url) }.reduce(0) { $0 + $1.size }
+    }
+
     @ViewBuilder private var detail: some View {
-        if let a = selected {
+        if let a = selected.map(current) {
             VStack(alignment: .leading, spacing: 10) {
                 HStack {
                     Image(nsImage: NSWorkspace.shared.icon(forFile: a.url.path)).resizable().frame(width: 48, height: 48)
@@ -193,7 +222,7 @@ struct UninstallerSheet: View {
                     Text("Files to remove").font(.headline)
                     if loadingLeftovers { ProgressView().controlSize(.small) }
                     Spacer()
-                    Text(formatSize(a.size + leftovers.filter { !kept.contains($0.url) }.reduce(0) { $0 + $1.size })).foregroundStyle(.secondary)
+                    Text(formatSize(chosenSize(a))).foregroundStyle(.secondary)
                 }
                 .padding(.top, 8)
                 List {
@@ -214,14 +243,14 @@ struct UninstallerSheet: View {
                 }
                 if let cask {
                     HStack {
-                        Button("Uninstall with Homebrew") { uninstall(a, cask: cask) }.buttonStyle(.borderedProminent)
-                        Button("Move to Trash") { uninstall(a) }
+                        Button("Uninstall with Homebrew") { confirming = (a, cask) }.buttonStyle(.borderedProminent)
+                        Button("Move to Trash") { confirming = (a, nil) }
                     }
                     .disabled(loadingLeftovers)
                     Text("Homebrew deletes the app for good: it cannot be put back. Its other files still go to the Trash.")
                         .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 } else {
-                    Button("Uninstall \(a.name)") { uninstall(a) }.buttonStyle(.borderedProminent).disabled(loadingLeftovers)
+                    Button("Uninstall \(a.name)") { confirming = (a, nil) }.buttonStyle(.borderedProminent).disabled(loadingLeftovers)
                 }
             }
         } else {
@@ -257,7 +286,7 @@ struct UninstallerSheet: View {
 
     /// Leftover search reads many folders and sizes them, so it runs off the main thread.
     private func select(_ a: InstalledApp?) {
-        selected = a; leftovers = []; kept = []; cask = nil
+        selected = a; leftovers = []; kept = []; cask = nil; blocked = false
         guard let a else { return }
         loadingLeftovers = true
         let installed = apps
@@ -288,22 +317,34 @@ struct UninstallerSheet: View {
     }
 
     func remove(_ a: InstalledApp, cask: HomebrewCask?) {
+        let a = current(a)
+        let owner = self.cask
+        let isSelf = a.url.standardizedFileURL == Bundle.main.bundleURL.standardizedFileURL
         let chosen = leftovers.filter { !kept.contains($0.url) }
         Task {
             let result = await Task.detached { await Uninstaller.uninstall(a, leftovers: chosen, cask: cask) }.value
             let r = result.report
             moved = r.moved; putBackResult = nil
+            blocked = !result.parentRemoved && r.needsAccess.contains { $0.url == a.url }
             // The app is still there: the selection stays, to try again.
             guard result.parentRemoved else {
                 let reason = r.failed.first { $0.0.url == a.url }?.1 ?? ""
-                message = String(localized: "\(a.name) is still installed, so its files were not touched. \(reason)")
+                message = blocked
+                    ? String(localized: "macOS did not let TidyMac move \(a.name), so nothing was touched. Allow TidyMac under App Management, or drag the app to the Trash in Finder.")
+                    : String(localized: "\(a.name) is still installed, so its files were not touched. \(reason)")
                 return
             }
             let done = r.summary.isEmpty ? String(localized: "\(a.name) removed") : String(localized: "\(a.name) removed: \(r.summary)")
             message = r.failed.isEmpty ? done : String(localized: "\(r.failed.count) items could not be removed")
+            if cask == nil, let owner {
+                message = [message, String(localized: "Homebrew still lists it. To clear that: brew uninstall --cask --force \(owner.token)")]
+                    .compactMap { $0 }.joined(separator: "\n")
+            }
             apps.removeAll { $0.id == a.id }; select(nil)
             // TidyMac removed itself: nothing is left to keep running.
-            if a.url.standardizedFileURL == Bundle.main.bundleURL.standardizedFileURL {
+            if isSelf {
+                // Otherwise its entry stays in System Settings › Login Items.
+                try? HealthMonitor.setOpensAtLogin(false)
                 try? await Task.sleep(nanoseconds: 1_500_000_000)
                 NSApp.terminate(nil)
             }
