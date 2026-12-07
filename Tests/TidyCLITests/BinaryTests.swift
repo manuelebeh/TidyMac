@@ -57,6 +57,51 @@ final class BinaryTests: XCTestCase {
         XCTAssertNotNil(report["disk"] as? [String: Any])
     }
 
+    func testExploringCommandsWriteNothing() throws {
+        let folder = home.appendingPathComponent("Documents")
+        let gone = home.appendingPathComponent("Library/Application Support/com.zzfixture.gone")
+        for directory in [folder, gone] {
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        }
+        let content = Data(repeating: 7, count: 200_000)
+        for name in ["a.bin", "b.bin"] { try content.write(to: folder.appendingPathComponent(name)) }
+        try content.write(to: gone.appendingPathComponent("data"))
+        let before = try snapshot()
+
+        func items(_ data: Data) throws -> [[String: Any]] {
+            let groups = try XCTUnwrap(try object(data)["groups"] as? [[String: Any]])
+            return groups.flatMap { $0["items"] as? [[String: Any]] ?? [] }
+        }
+        let large = try run("large", folder.path, "--min-size", "100K", "--json")
+        XCTAssertEqual(large.code, 0)
+        XCTAssertEqual(try items(large.output).count, 2)
+        // Both were just written.
+        XCTAssertEqual(try items(try run("large", folder.path, "--min-size", "100K", "--unused", "1d", "--json").output).count, 0)
+
+        let duplicates = try items(try run("duplicates", folder.path, "--json").output)
+        XCTAssertEqual(duplicates.count, 1)
+        XCTAssertNotNil(duplicates.first?["keeping"] as? String)
+
+        let leftovers = try items(try run("leftovers", "--json").output)
+        XCTAssertEqual(leftovers.map { $0["title"] as? String }, ["com.zzfixture.gone"])
+
+        let analyzed = try run("analyze", folder.path, "--json")
+        XCTAssertEqual(analyzed.code, 0)
+        XCTAssertEqual((try object(analyzed.output)["entries"] as? [Any])?.count, 2)
+
+        XCTAssertEqual(try snapshot(), before)
+    }
+
+    func testAFolderThatCannotBeReadExitsWithThree() throws {
+        let locked = home.appendingPathComponent("locked")
+        try FileManager.default.createDirectory(at: locked, withIntermediateDirectories: true)
+        try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: locked.path)
+        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: locked.path) }
+        for command in ["analyze", "large", "duplicates"] {
+            XCTAssertEqual(try run(command, locked.path).code, 3, command)
+        }
+    }
+
     func testClutterScanFindsDuplicatesAndWritesNothing() throws {
         let folder = home.appendingPathComponent("Documents")
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)

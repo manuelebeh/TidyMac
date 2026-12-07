@@ -49,20 +49,14 @@ struct ScanCommand: AsyncParsableCommand {
         }
         guard let path else { return }
         if module != .clutter { throw ValidationError("--path only applies to 'scan clutter'.") }
-        var isFolder: ObjCBool = false
-        if !FileManager.default.fileExists(atPath: path, isDirectory: &isFolder) || !isFolder.boolValue {
-            throw ValidationError("No folder at '\(path)'.")
-        }
+        try Folder.validate(path)
     }
 
     func run() async throws {
-        let root = path.map { URL(fileURLWithPath: $0).standardizedFileURL } ?? Paths.home
-        // Progress goes to the error stream, and only to a person: it never mixes with the results.
-        let watched = isatty(STDERR_FILENO) != 0
+        let root = path.map { Folder.url($0) } ?? Paths.home
         let start = Date()
-        let groups = IgnoreList.apply(await module.engine(checkUpdates: checkUpdates, root: root).scan { step in
-            if watched { Output.error("Scanning: " + Output.plain(step)) }
-        })
+        let groups = IgnoreList.apply(await module.engine(checkUpdates: checkUpdates, root: root)
+            .scan { Output.progress($0) })
         let report = ScanReport(module: module.rawValue, groups: groups, fullDiskAccess: Permissions.hasFullDiskAccess,
                                 duration: Date().timeIntervalSince(start), version: ToolVersion.current)
         print(json ? try Output.json(report) : report.text)

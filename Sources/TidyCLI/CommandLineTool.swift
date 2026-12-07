@@ -4,8 +4,9 @@ import TidyCore
 
 /// Entry point of `tidymac`. Every command here only reads.
 public enum CommandLineTool {
-    /// 0: done. 1: failed. 2: refused, such as wrong arguments or running as root.
+    /// 0: done. 1: failed. 2: refused, such as wrong arguments or running as root. 3: not allowed to read.
     static let refused: Int32 = 2
+    static let noPermission: Int32 = 3
 
     public static func main() async {
         if let reason = refusal(user: geteuid()) {
@@ -59,5 +60,6 @@ struct TidyMacCommand: AsyncParsableCommand {
         Run 'tidymac doctor' to check it.
         """,
         version: ToolVersion.current ?? "development build",
-        subcommands: [ScanCommand.self, StatusCommand.self, DoctorCommand.self])
+        subcommands: [ScanCommand.self, AnalyzeCommand.self, LargeCommand.self, DuplicatesCommand.self,
+                      LeftoversCommand.self, UninstallCommand.self, StatusCommand.self, DoctorCommand.self])
 }

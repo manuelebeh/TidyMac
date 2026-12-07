@@ -15,6 +15,11 @@ enum Output {
         FileHandle.standardError.write(Data((message + "\n").utf8))
     }
 
+    /// Progress goes to the error stream, and only to a person: it never mixes with the results.
+    static func progress(_ step: String) {
+        if isatty(STDERR_FILENO) != 0 { error("Scanning: " + plain(step)) }
+    }
+
     /// Names come from the disk: a control character in one must not reach the terminal.
     static func plain(_ text: String) -> String {
         String(String.UnicodeScalarView(text.unicodeScalars.map { CharacterSet.controlCharacters.contains($0) ? "?" : $0 }))
