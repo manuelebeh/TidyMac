@@ -21,9 +21,11 @@
 "%@ is open" = "%@ est ouverte";
 "%@ is using it" = "%@ l’utilise";
 "%@: remove unused packages" = "%@ : retirer les paquets inutilisés";
+"For when something is wrong: pick what you need. Most tasks ask for your administrator password once." = "Pour quand quelque chose ne va pas : choisissez ce qu’il vous faut. La plupart des tâches demandent une fois votre mot de passe administrateur.";
 "Keeps what is still used. What is removed cannot be put back." = "Garde ce qui sert encore. Ce qui est retiré ne peut pas être remis.";
 "Deleted for Good" = "Supprimé définitivement";
 "%@ is running. Try again once it is done." = "%@ est en cours d’exécution. Réessayez quand il aura terminé.";
+"Maintenance tasks, for when something is wrong." = "Tâches d’entretien, pour quand quelque chose ne va pas.";
 "Some items were left for later" = "Certains éléments sont à refaire plus tard";
 "%@ is still installed, so its files were not touched. %@" = "%1$@ est toujours installée, ses fichiers n’ont donc pas été touchés. %2$@";
 "%@ is ready to be updated. Get the latest features and security fixes." = "%@ peut être mise à jour. Profitez des dernières fonctionnalités et corrections de sécurité.";
@@ -255,7 +257,6 @@
 "Empty the contents of your Trash Bins." = "Videz le contenu de vos Corbeilles.";
 "Enable" = "Activer";
 "Enabled" = "Activé";
-"Essential care for your Mac's software and hardware. Most tasks ask for your administrator password once." = "Entretien essentiel des logiciels et du matériel de votre Mac. La plupart des tâches demandent une fois votre mot de passe d’administrateur.";
 "Every 2 Weeks" = "Toutes les 2 semaines";
 "Every swipe counts ✨ When you're done, let us help you find and remove duplicate files too." = "Chaque geste compte ✨ Une fois terminé, laissez-nous vous aider à trouver et supprimer aussi les fichiers en double.";
 "Excellent" = "Excellent";
@@ -275,7 +276,6 @@
 "In Firefox: History › Clear Recent History… (⇧⌘⌫)" = "Dans Firefox : Historique › Supprimer l’historique récent… (⇧⌘⌫)";
 "Firewall" = "Coupe-feu";
 "Flush DNS Cache" = "Vider le cache DNS";
-"Flushes inactive memory so apps get room to work." = "Libère la mémoire inactive pour donner de la marge aux apps.";
 "For 3 days" = "Pendant 3 jours";
 "For a day" = "Pendant un jour";
 "For a week" = "Pendant une semaine";
@@ -290,7 +290,6 @@
 "Found by a related ID. Check it belongs to this app." = "Trouvé par un identifiant proche. Vérifiez qu’il appartient à cette app.";
 "Found by name. Check it belongs to this app." = "Trouvé par son nom. Vérifiez qu’il appartient à cette app.";
 "Free Space Is Below" = "L’espace libre passe sous";
-"Free Up RAM" = "Libérer la RAM";
 "Free Up" = "Libérer";
 "Free up space by removing AI tool caches, logs, and local models you no longer need." = "Libérez de l’espace en supprimant les caches et journaux d’outils d’IA ainsi que les modèles locaux dont vous n’avez plus besoin.";
 "Freeing Up..." = "Libération...";
@@ -430,7 +429,6 @@
 "Mail Attachments" = "Pièces jointes de Mail";
 "Maintenance Tasks Run" = "Tâches d’entretien exécutées";
 "Maintenance Tasks" = "Tâches d’entretien";
-"Maintenance tasks have not run this week." = "Les tâches d’entretien n’ont pas été exécutées cette semaine.";
 "Maintenance tasks" = "Tâches d’entretien";
 "Manage apps that open automatically when you start your Mac." = "Gérez les apps qui s’ouvrent automatiquement au démarrage de votre Mac.";
 "Manage background apps and processes running on your Mac." = "Gérez les apps et les processus qui s’exécutent en arrière-plan sur votre Mac.";
@@ -558,7 +556,6 @@
 "Recent Hosts" = "Hôtes récents";
 "Recent Saves" = "Gains récents";
 "Recent Servers" = "Serveurs récents";
-"Recommended maintenance tasks." = "Tâches d’entretien recommandées.";
 "Reduce Motion:" = "Réduire les animations :";
 "Refusing permanent delete outside a Trash" = "Suppression définitive refusée en dehors d’une Corbeille";
 "Reindex Spotlight" = "Réindexer Spotlight";
@@ -599,7 +596,6 @@
 "Run Now" = "Exécuter";
 "Run Full Scan for the first time ever." = "Lancez l’Analyse complète pour la première fois.";
 "Run a set of recommended maintenance tasks to keep your Mac running smoothly." = "Lancez une série de tâches d’entretien recommandées pour que votre Mac reste fluide.";
-"Run performance tasks to optimize your Mac." = "Lancez des tâches de performances pour optimiser votre Mac.";
 "Run" = "Lancer";
 "Running, about 20 seconds... TidyMac measures your download and upload speed with macOS’s networkQuality." = "En cours, environ 20 secondes... TidyMac mesure votre débit descendant et montant avec l’outil networkQuality de macOS.";
 "Running..." = "En cours...";
@@ -842,7 +838,6 @@
 "of %@ available" = "disponibles sur %@";
 "of junk to clean" = "de fichiers inutiles à nettoyer";
 "runs from a hidden or temporary folder" = "s’exécute depuis un dossier caché ou temporaire";
-"tasks to run" = "tâches à lancer";
 "to clean" = "à nettoyer";
 "to remove" = "à supprimer";
 "to review" = "à examiner";

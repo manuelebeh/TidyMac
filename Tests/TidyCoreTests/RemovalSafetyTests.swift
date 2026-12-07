@@ -201,7 +201,7 @@ extension TidyCoreTests {
         // The real check, on whichever macOS runs the tests.
         let fm = FileManager.default
         XCTAssertEqual(PerformanceEngine.availableTasks().contains { $0.id == "periodicScripts" }, fm.isExecutableFile(atPath: "/usr/sbin/periodic"))
-        XCTAssertTrue(PerformanceEngine.availableTasks().contains { $0.id == "freeUpRAM" })
+        XCTAssertTrue(PerformanceEngine.availableTasks().contains { $0.id == "flushDNSCache" })
     }
 
     /// The `maild` daemon keeps Mail's index open even while Mail is closed, so no task may rewrite it.
@@ -210,6 +210,12 @@ extension TidyCoreTests {
             let words = [task.command.executable] + task.command.arguments
             XCTAssertFalse(words.contains { $0.contains("Library/Mail") }, task.id)
         }
+    }
+
+    func testNoMaintenanceTaskIsPreselected() {
+        let tasks = PerformanceEngine.taskItems(lastRun: [:])
+        XCTAssertFalse(tasks.isEmpty)
+        XCTAssertFalse(tasks.contains(where: \.selectedByDefault))
     }
 
     func testANewAutomationRuleAsksFirst() {

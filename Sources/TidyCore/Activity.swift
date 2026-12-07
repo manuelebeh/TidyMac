@@ -404,11 +404,6 @@ public struct MacHealth: Sendable {
             out.append(Recommendation(id: "trash", title: String(localized: "Empty the contents of your Trash Bins."),
                                       detail: String(localized: "Your Trash holds \(FileSize.format(t.size))."), target: .cleanup, severe: false))
         }
-        let lastTasks = entries.last { ($0.categories?[ActivityCategory.maintenanceTasks.rawValue]?.items ?? 0) > 0 }?.date
-        if lastTasks.map({ now.timeIntervalSince($0) > week }) ?? true {
-            out.append(Recommendation(id: "performance", title: String(localized: "Run performance tasks to optimize your Mac."),
-                                      detail: String(localized: "Maintenance tasks have not run this week."), target: .performance, severe: false))
-        }
         if SystemMonitor.memory().pressureLevel >= 4 {
             out.append(Recommendation(id: "memory", title: String(localized: "Heavy memory usage"),
                                       detail: String(localized: "Quitting unused apps can help."), target: .performance, severe: false))
