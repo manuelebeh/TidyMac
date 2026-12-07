@@ -441,7 +441,12 @@ public struct CleanupEngine: ScanEngine {
     /// old, is preselected, and only with Mail closed: one edited and saved there may be the only copy.
     static func mailAttachments(library: URL, running: [AppTerminator.App]?, now: Date) -> ResultGroup {
         let dl = library.appendingPathComponent("Containers/com.apple.mail/Data/Library/Mail Downloads")
-        let mailIsClosed = running.map { apps in !apps.contains { $0.bundleID == "com.apple.mail" } } ?? false
+        let mailIsClosed = running.map { apps in
+            // macOS runs extensions shipped inside Mail.app on its own, such as the one that frees its caches: they
+            // count for Mail.app too, but Mail is not open.
+            let extensions = Set(apps.filter { $0.bundleURL?.pathExtension == "appex" }.map(\.pid))
+            return !apps.contains { $0.bundleID == "com.apple.mail" && !extensions.contains($0.pid) }
+        } ?? false
         let items = Paths.children(dl).map { url -> ResultItem in
             let copy = mailCopy(url)
             let old = copy.created.map { now.timeIntervalSince($0) > mailCopyAge } ?? false

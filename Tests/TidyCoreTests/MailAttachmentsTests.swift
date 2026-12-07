@@ -40,6 +40,17 @@ extension TidyCoreTests {
         XCTAssertFalse(CleanupEngine.unattended.contains("mail"))
     }
 
+    func testAnExtensionInsideMailDoesNotMakeItOpen() throws {
+        try opened("A")
+        let mail = URL(fileURLWithPath: "/System/Applications/Mail.app")
+        let appex = mail.appendingPathComponent("Contents/PlugIns/MailCacheDelete.appex")
+        let helper = [AppTerminator.App(pid: 7, name: "MailCacheDelete", bundleID: "com.apple.mail.CacheDelete", bundleURL: appex),
+                      AppTerminator.App(pid: 7, name: "Mail", bundleID: "com.apple.mail", bundleURL: mail)]
+        XCTAssertEqual(offeredAttachments(running: helper).map(\.selectedByDefault), [true])
+        let open = AppTerminator.App(pid: 8, name: "Mail", bundleID: "com.apple.mail", bundleURL: mail)
+        XCTAssertEqual(offeredAttachments(running: helper + [open]).map(\.selectedByDefault), [false])
+    }
+
     func testEditedMailCopyIsNeverPreselected() throws {
         try opened("A", edited: true)
         let items = offeredAttachments()
