@@ -952,3 +952,12 @@
 "Homebrew no longer lists this app" = "Homebrew ne liste plus cette app";
 "Download update" = "Télécharger la mise à jour";
 "What’s new" = "Nouveautés";
+"%@ is already used by something else." = "%@ est déjà utilisé par autre chose.";
+"%@ points to another copy of TidyMac." = "%@ renvoie vers une autre copie de TidyMac.";
+"Adds the tidymac command at %@, to scan your Mac from a terminal. No password is needed." = "Ajoute la commande tidymac dans %@, pour analyser votre Mac depuis un terminal. Aucun mot de passe n’est demandé.";
+"Command Line" = "Ligne de commande";
+"Command line tool" = "Outil en ligne de commande";
+"Install" = "Installer";
+"Installed at %@. If your terminal does not find tidymac, add ~/.local/bin to your PATH." = "Installé dans %@. Si votre terminal ne trouve pas tidymac, ajoutez ~/.local/bin à votre PATH.";
+"Something else is already named tidymac there. It was left as it is." = "Autre chose porte déjà le nom tidymac à cet endroit. Il a été laissé tel quel.";
+"Update Link" = "Mettre à jour le lien";

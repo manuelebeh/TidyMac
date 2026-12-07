@@ -40,7 +40,8 @@ struct ScanCommand: AsyncParsableCommand {
     var checkUpdates = false
 
     @Option(help: ArgumentHelp("The folder 'clutter' looks in. Default: your home folder. Downloads are always listed.",
-                               valueName: "folder"))
+                               valueName: "folder"),
+            completion: .directory)
     var path: String?
 
     func validate() throws {
@@ -59,6 +60,6 @@ struct ScanCommand: AsyncParsableCommand {
             .scan { Output.progress($0) })
         let report = ScanReport(module: module.rawValue, groups: groups, fullDiskAccess: Permissions.hasFullDiskAccess,
                                 duration: Date().timeIntervalSince(start), version: ToolVersion.current)
-        print(json ? try Output.json(report) : report.text)
+        Output.show(json ? try Output.json(report) : report.text)
     }
 }

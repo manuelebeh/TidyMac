@@ -89,9 +89,9 @@ Packaging/         release packaging, translation check, Homebrew cask template,
 
 ## Command line
 
-`tidymac` looks at your Mac from a terminal with the same engines as the app. It only reads: it has no command that removes or changes anything.
+`tidymac` looks at your Mac from a terminal with the same engines as the app. It removes nothing: the one thing it writes is the app's ignore list, with `ignore add` and `ignore remove`.
 
-Installing with Homebrew puts it on your `PATH`. Otherwise it is inside the app:
+Installing with Homebrew puts it on your `PATH`. Otherwise, **Settings › General › Command Line › Install** links it at `~/.local/bin/tidymac`, without a password; add `~/.local/bin` to your `PATH` if your terminal does not find it. It is also inside the app:
 
 ```bash
 /Applications/TidyMac.app/Contents/Helpers/tidymac --help
@@ -109,10 +109,15 @@ Releases that are not notarized are blocked by macOS the first time you run `tid
 | `tidymac leftovers` | support files of apps that are no longer installed |
 | `tidymac uninstall --list` | installed apps, their size and Homebrew cask |
 | `tidymac uninstall <app> --dry-run` | what removing an app would take with it, by name, bundle id or path |
+| `tidymac history` | past cleanups, newest first (`--limit <n>`) |
+| `tidymac ignore list` | what the scans leave out |
+| `tidymac ignore add <path or item id>` | leave it out of future scans, in the app too |
+| `tidymac ignore remove <path or item id>` | list it again |
+| `tidymac completion zsh` | the completion script for `zsh`, `bash` or `fish` |
 | `tidymac status` | disk, memory, battery and Trash |
 | `tidymac doctor` | version, Full Disk Access and the tools it found |
 
-- Add `--json` for scripts. The output carries a `schema_version`, sizes are in bytes, and an unknown value is `null`.
+- Add `--json` for scripts (every command but `completion`, `ignore add` and `ignore remove`). The output carries a `schema_version`, sizes are in bytes, and an unknown value is `null`.
 - The app's ignore list and scan settings apply. `preselected` is what the app would tick, not a promise that removing it is safe.
 - App updates are only looked for with `--check-updates`, which asks developers' update feeds, the App Store and Homebrew. It does not refresh Homebrew's package list.
 - Full Disk Access is the one of your terminal, not of the app. Without it, `scan_status` is `partial`.

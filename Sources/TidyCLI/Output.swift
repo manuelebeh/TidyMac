@@ -12,12 +12,45 @@ enum Output {
     }
 
     static func error(_ message: String) {
-        FileHandle.standardError.write(Data((message + "\n").utf8))
+        endProgress()
+        write(message + "\n")
     }
 
-    /// Progress goes to the error stream, and only to a person: it never mixes with the results.
+    /// Prints a result, once the line of progress is gone.
+    static func show(_ text: String) {
+        endProgress()
+        print(text)
+    }
+
+    /// Progress goes to the error stream, and only to a person: it never mixes with the results. Each step takes the
+    /// place of the one before, unless the terminal cannot go back on its line.
     static func progress(_ step: String) {
-        if isatty(STDERR_FILENO) != 0 { error("Scanning: " + plain(step)) }
+        guard isatty(STDERR_FILENO) != 0 else { return }
+        let line = "Scanning: " + plain(step)
+        guard ProcessInfo.processInfo.environment["TERM"].map({ $0 != "dumb" }) == true else {
+            write(line + "\n")
+            return
+        }
+        // Short enough not to wrap: only the last row of a wrapped line could be cleared.
+        var size = winsize()
+        let width = ioctl(STDERR_FILENO, TIOCGWINSZ, &size) == 0 && size.ws_col > 1 ? Int(size.ws_col) : 80
+        lock.lock(); defer { lock.unlock() }
+        write(clearLine + line.prefix(width - 1))
+        showingProgress = true
+    }
+
+    private static func endProgress() {
+        lock.lock(); defer { lock.unlock() }
+        if showingProgress { write(clearLine) }
+        showingProgress = false
+    }
+
+    private static let clearLine = "\r\u{1b}[2K"
+    private static let lock = NSLock()
+    nonisolated(unsafe) private static var showingProgress = false
+
+    private static func write(_ text: String) {
+        FileHandle.standardError.write(Data(text.utf8))
     }
 
     /// Names come from the disk: a control character in one must not reach the terminal.

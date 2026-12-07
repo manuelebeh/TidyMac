@@ -117,7 +117,7 @@ struct AnalyzeCommand: AsyncParsableCommand {
         it. Volumes mounted inside the folder are left out. APFS copies that share their content are counted each.
         """)
 
-    @Argument(help: ArgumentHelp("Default: your home folder.", valueName: "folder"))
+    @Argument(help: ArgumentHelp("Default: your home folder.", valueName: "folder"), completion: .directory)
     var path: String?
 
     @Option(help: "How many levels to list, from 1 to 5.")
@@ -140,6 +140,6 @@ struct AnalyzeCommand: AsyncParsableCommand {
         try Folder.requireReadable(root)
         let report = await AnalyzeReport.make(root, depth: depth, top: top, fullDiskAccess: Permissions.hasFullDiskAccess,
                                               version: ToolVersion.current) { Output.progress($0) }
-        print(json ? try Output.json(report) : report.text)
+        Output.show(json ? try Output.json(report) : report.text)
     }
 }

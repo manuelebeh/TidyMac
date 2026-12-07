@@ -59,6 +59,6 @@ struct DoctorCommand: ParsableCommand {
 
     func run() throws {
         let report = DoctorReport.current()
-        print(json ? try Output.json(report) : report.text)
+        Output.show(json ? try Output.json(report) : report.text)
     }
 }

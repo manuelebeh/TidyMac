@@ -69,7 +69,7 @@ To add a language, create `Localization/<code>.lproj` with the same files as `fr
 
 TidyMac deletes files on people's machines, so these are not negotiable:
 
-- Every action goes through `Executor`. Do not delete, move or run commands from anywhere else. Installing TidyMac itself (`MoveToApplications`) is the one exception, and it applies the same `RemovalGuard` check.
+- Every action goes through `Executor`. Do not delete, move or run commands from anywhere else. There are two exceptions: installing TidyMac itself (`MoveToApplications`), which applies the same `RemovalGuard` check, and the `tidymac` link (`CommandLineLink`), which only ever replaces a link to a TidyMac's tool.
 - An action's command is a `Command` with a list of arguments. Never build shell text from something read from the disk or the network. Root is only reached through `Shell.runAsAdministrator`.
 - Files go to the Trash. Permanent deletion is only for items already inside a Trash bin and for what needs root, which `RemovalGuard` limits to `permanentRoots` and app bundles. Add to that list only for something a scan really offers.
 - Nothing outside the user's home folder is trashed, apart from apps in `/Applications`.
