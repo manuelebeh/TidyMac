@@ -53,6 +53,7 @@ public enum Executor {
         var report = perform([parent] + rootChildren, fm: fm, home: homeURL, processes: processes, gate: gate, launch: launch, admin: admin)
         let removed = report.succeeded.contains { $0.id == parent.id } && parent.url.map(isGone) == true
         if removed {
+            if let app = parent.url, app.pathExtension == "app" { forget(app) }
             // The cask's own uninstall steps may have taken some of the files already.
             if case .homebrewUninstall = parent.action { later = later.filter { $0.url.map(isGone) != true } }
             let rest = perform(later, fm: fm, home: homeURL, processes: processes, launch: launch, admin: admin)
@@ -66,6 +67,12 @@ public enum Executor {
         keep(&report, home: homeURL)
         History.record(report)
         return ParentFirstReport(report: report, parentRemoved: removed)
+    }
+
+    /// So that "Open With" stops offering an app that is gone. Put Back needs nothing: the Finder registers it again.
+    private static func forget(_ app: URL) {
+        _ = Shell.run("/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister",
+                      ["-u", app.path])
     }
 
     private static func keep(_ report: inout ActionReport, home: URL) {

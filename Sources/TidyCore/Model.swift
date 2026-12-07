@@ -282,6 +282,8 @@ public enum Permissions {
             || (try? FileManager.default.contentsOfDirectory(atPath: Paths.library.appendingPathComponent("Safari").path)) != nil
     }
     public static let fullDiskAccessSettings = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles")!
+    /// macOS may ask for this before one app moves or deletes another.
+    public static let appManagementSettings = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_AppBundles")!
 }
 
 public enum Paths {

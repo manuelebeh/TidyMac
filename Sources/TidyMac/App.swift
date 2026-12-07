@@ -283,7 +283,8 @@ struct RootView: View {
         .background {
             // Its own view, so it does not compete with the Screen Cleaning sheet attached below.
             Color.clear.sheet(isPresented: Binding(get: { app.uninstallTarget != nil }, set: { if !$0 { app.uninstallTarget = nil } })) {
-                UninstallerSheet(module: .applications, select: app.uninstallTarget)
+                // A link opened while the sheet is up starts it again on the new app.
+                UninstallerSheet(module: .applications, select: app.uninstallTarget).id(app.uninstallTarget)
             }
         }
         .sheet(isPresented: Binding(get: { app.screenCleaning.showSuccess }, set: { app.screenCleaning.showSuccess = $0 })) {
