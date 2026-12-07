@@ -42,6 +42,11 @@ cat > "$APP/Contents/Info.plist" <<PL
 <key>LSMinimumSystemVersion</key><string>13.0</string>
 <key>NSHighResolutionCapable</key><true/>
 <key>NSAppleEventsUsageDescription</key><string>TidyMac asks System Events to list and remove login items, and to restart your Mac when you request it.</string>
+<key>NSDesktopFolderUsageDescription</key><string>TidyMac looks on your Desktop for large, old and duplicate files, and measures what it takes.</string>
+<key>NSDocumentsFolderUsageDescription</key><string>TidyMac looks in Documents for large, old and duplicate files, and measures what it takes.</string>
+<key>NSDownloadsFolderUsageDescription</key><string>TidyMac looks in Downloads for installers, large, old and duplicate files.</string>
+<key>NSRemovableVolumesUsageDescription</key><string>TidyMac measures external drives and cleans their Trash when you ask.</string>
+<key>NSNetworkVolumesUsageDescription</key><string>TidyMac reads network drives only when you choose to scan one.</string>
 <key>CFBundleURLTypes</key><array><dict>
   <key>CFBundleURLName</key><string>$BUNDLE_ID</string>
   <key>CFBundleURLSchemes</key><array><string>tidymac</string></array>

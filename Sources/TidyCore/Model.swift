@@ -280,6 +280,8 @@ public enum Permissions {
     public static var hasFullDiskAccess: Bool {
         FileManager.default.isReadableFile(atPath: Paths.library.appendingPathComponent("Safari/Bookmarks.plist").path)
             || (try? FileManager.default.contentsOfDirectory(atPath: Paths.library.appendingPathComponent("Safari").path)) != nil
+            // For an account that never opened Safari. Opening it is the probe: `access` does not see this protection.
+            || (try? FileHandle(forReadingFrom: Paths.library.appendingPathComponent("Application Support/com.apple.TCC/TCC.db"))) != nil
     }
     public static let fullDiskAccessSettings = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles")!
 }
@@ -291,7 +293,7 @@ public enum Paths {
 
     public static func abbreviate(_ url: URL) -> String {
         let p = url.path, h = home.path
-        return p.hasPrefix(h) ? "~" + p.dropFirst(h.count) : p
+        return p == h || p.hasPrefix(h + "/") ? "~" + p.dropFirst(h.count) : p
     }
 
     public static func exists(_ url: URL) -> Bool { FileManager.default.fileExists(atPath: url.path) }

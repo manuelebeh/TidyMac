@@ -134,7 +134,7 @@ public enum SelfUpdate {
 
     /// True once per version, so the notification does not come back every day until the update is installed.
     public static func shouldAnnounce(_ release: Release, _ d: UserDefaults = .standard) -> Bool {
-        if let shown = d.string(forKey: announcedKey), Version(shown) >= Version(release.version) { return false }
+        if let shown = d.string(forKey: announcedKey), !isNewer(release.version, than: shown) { return false }
         d.set(release.version, forKey: announcedKey)
         return true
     }
