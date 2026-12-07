@@ -18,7 +18,7 @@ struct LargeCommand: ParsableCommand {
         folders are left out. At most 300 files are listed.
         """)
 
-    @Argument(help: ArgumentHelp("Default: your home folder.", valueName: "folder"))
+    @Argument(help: ArgumentHelp("Default: your home folder.", valueName: "folder"), completion: .directory)
     var path: String?
 
     @Option(help: "The smallest file to list, such as 500M or 2G.")
@@ -62,7 +62,7 @@ struct DuplicatesCommand: ParsableCommand {
         build folders are left out.
         """)
 
-    @Argument(help: ArgumentHelp("Default: your home folder.", valueName: "folder"))
+    @Argument(help: ArgumentHelp("Default: your home folder.", valueName: "folder"), completion: .directory)
     var path: String?
 
     @Option(help: "The smallest file to compare, such as 100K or 5M.")

@@ -117,7 +117,7 @@ struct AnalyzeCommand: AsyncParsableCommand {
         it. Volumes mounted inside the folder are left out. APFS copies that share their content are counted each.
         """)
 
-    @Argument(help: ArgumentHelp("Default: your home folder.", valueName: "folder"))
+    @Argument(help: ArgumentHelp("Default: your home folder.", valueName: "folder"), completion: .directory)
     var path: String?
 
     @Option(help: "How many levels to list, from 1 to 5.")

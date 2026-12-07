@@ -64,4 +64,14 @@ final class HistoryAndIgnoreTests: XCTestCase {
         }
         XCTAssertTrue(TidyMacCommand.completionScript(for: .zsh).hasPrefix("#compdef tidymac"))
     }
+
+    /// An argument that says nothing about what it takes gets no suggestion at all, not even file names.
+    func testPathsAreCompleted() {
+        let lines = TidyMacCommand.completionScript(for: .fish).split(separator: "\n")
+        for command in ["analyze", "large", "duplicates", "scan", "ignore add", "ignore remove"] {
+            XCTAssertTrue(lines.contains { line in
+                line.contains("\"tidymac \(command)\"") && (line.contains("directories") || line.hasSuffix("F"))
+            }, command)
+        }
+    }
 }

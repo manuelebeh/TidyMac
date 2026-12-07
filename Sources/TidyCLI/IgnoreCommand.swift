@@ -86,7 +86,7 @@ struct IgnoreCommand: ParsableCommand {
     struct Add: ParsableCommand {
         static let configuration = CommandConfiguration(abstract: "Leave something out of scans from now on.")
 
-        @Argument(help: "Files, folders or item ids.")
+        @Argument(help: "Files, folders or item ids.", completion: .file())
         var items: [String]
 
         func run() throws {
@@ -99,7 +99,7 @@ struct IgnoreCommand: ParsableCommand {
     struct Remove: ParsableCommand {
         static let configuration = CommandConfiguration(abstract: "Let scans show something again.")
 
-        @Argument(help: "Files, folders or item ids, as 'ignore list' prints them.")
+        @Argument(help: "Files, folders or item ids, as 'ignore list' prints them.", completion: .file())
         var items: [String]
 
         func run() throws {

@@ -40,7 +40,8 @@ struct ScanCommand: AsyncParsableCommand {
     var checkUpdates = false
 
     @Option(help: ArgumentHelp("The folder 'clutter' looks in. Default: your home folder. Downloads are always listed.",
-                               valueName: "folder"))
+                               valueName: "folder"),
+            completion: .directory)
     var path: String?
 
     func validate() throws {
