@@ -171,8 +171,8 @@ struct UninstallerSheet: View {
         } message: { c in
             let count = 1 + leftovers.filter { !kept.contains($0.url) }.count
             Text(c.cask == nil
-                 ? String(localized: "\(count) items, \(formatSize(chosenSize(c.app))), will be removed.")
-                 : String(localized: "\(count) items, \(formatSize(chosenSize(c.app))), will be removed. Homebrew deletes the app for good."))
+                 ? String(localized: "Items to remove: \(count) (\(formatSize(chosenSize(c.app)))).")
+                 : String(localized: "Items to remove: \(count) (\(formatSize(chosenSize(c.app)))). Homebrew deletes the app for good."))
         }
         .task {
             apps = await Task.detached { Uninstaller.installedApps() }.value

@@ -478,8 +478,8 @@
 "No scan yet" = "Aucune analyse";
 "No scans yet. It’s time to protect your Mac." = "Aucune analyse pour le moment. Il est temps de protéger votre Mac.";
 "No scans yet." = "Aucune analyse pour le moment.";
-"%lld items, %@, will be removed. Homebrew deletes the app for good." = "%lld éléments, soit %@, seront supprimés. Homebrew supprime l’app définitivement.";
-"%lld items, %@, will be removed." = "%lld éléments, soit %@, seront supprimés.";
+"Items to remove: %lld (%@). Homebrew deletes the app for good." = "Éléments à supprimer : %lld (%@). Homebrew supprime l’app définitivement.";
+"Items to remove: %lld (%@)." = "Éléments à supprimer : %lld (%@).";
 "Homebrew still lists it. To clear that: brew uninstall --cask --force %@" = "Homebrew la liste encore. Pour l’effacer : brew uninstall --cask --force %@";
 "macOS did not let TidyMac move %@, so nothing was touched. Allow TidyMac under App Management, or drag the app to the Trash in Finder." = "macOS n’a pas laissé TidyMac déplacer %@ : rien n’a été touché. Autorisez TidyMac dans Gestion des apps, ou glissez l’app dans la Corbeille depuis le Finder.";
 "Open App Management Settings" = "Ouvrir les réglages de gestion des apps";
