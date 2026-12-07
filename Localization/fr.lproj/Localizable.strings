@@ -21,14 +21,9 @@
 "%@ is open" = "%@ est ouverte";
 "%@ is using it" = "%@ l’utilise";
 "%@: remove unused packages" = "%@ : retirer les paquets inutilisés";
-"%lld items, %@, will be removed. Homebrew deletes the app for good." = "%lld éléments, soit %@, seront supprimés. Homebrew supprime l’app définitivement.";
-"%lld items, %@, will be removed." = "%lld éléments, soit %@, seront supprimés.";
-"Homebrew still lists it. To clear that: brew uninstall --cask --force %@" = "Homebrew la liste encore. Pour l’effacer : brew uninstall --cask --force %@";
 "Keeps what is still used. What is removed cannot be put back." = "Garde ce qui sert encore. Ce qui est retiré ne peut pas être remis.";
 "Deleted for Good" = "Supprimé définitivement";
 "%@ is running. Try again once it is done." = "%@ est en cours d’exécution. Réessayez quand il aura terminé.";
-"macOS did not let TidyMac move %@, so nothing was touched. Allow TidyMac under App Management, or drag the app to the Trash in Finder." = "macOS n’a pas laissé TidyMac déplacer %@ : rien n’a été touché. Autorisez TidyMac dans Gestion des apps, ou glissez l’app dans la Corbeille depuis le Finder.";
-"Open App Management Settings" = "Ouvrir les réglages de gestion des apps";
 "Some items were left for later" = "Certains éléments sont à refaire plus tard";
 "%@ is still installed, so its files were not touched. %@" = "%1$@ est toujours installée, ses fichiers n’ont donc pas été touchés. %2$@";
 "%@ is ready to be updated. Get the latest features and security fixes." = "%@ peut être mise à jour. Profitez des dernières fonctionnalités et corrections de sécurité.";
@@ -385,8 +380,6 @@
 "Removed with TidyMac" = "Retiré avec TidyMac";
 "The size of everything you remove with TidyMac, from junk files to uninstalled apps. What went to the Trash takes up space until you empty it. Freed space is what the disk was measured to gain after a deletion, so it can be lower." = "La taille de tout ce que vous retirez avec TidyMac, des fichiers inutiles aux apps désinstallées. Ce qui est dans la Corbeille occupe de la place jusqu’à ce que vous la vidiez. L’espace libéré est ce que le disque a gagné, mesuré après une suppression : il peut être plus petit.";
 "TidyMac cleans the safe items right away, then tells you what it removed." = "TidyMac nettoie immédiatement les éléments sûrs, puis indique ce qui a été retiré.";
-"Uninstall %@?" = "Désinstaller %@ ?";
-"Uninstall" = "Désinstaller";
 "What is in the Trash takes up space until you empty it." = "Ce qui est dans la Corbeille occupe de la place tant que vous ne la videz pas.";
 "macOS removes these on its own after a day or when space runs low. Removing one is permanent. The newest and those kept for a backup disk stay." = "macOS les supprime de lui-même au bout d’un jour ou quand l’espace manque. La suppression est définitive. Le plus récent et ceux gardés pour un disque de sauvegarde restent.";
 "May hold games or browser profiles." = "Peut contenir des jeux ou des profils de navigateur.";
@@ -485,6 +478,13 @@
 "No scan yet" = "Aucune analyse";
 "No scans yet. It’s time to protect your Mac." = "Aucune analyse pour le moment. Il est temps de protéger votre Mac.";
 "No scans yet." = "Aucune analyse pour le moment.";
+"%lld items, %@, will be removed. Homebrew deletes the app for good." = "%lld éléments, soit %@, seront supprimés. Homebrew supprime l’app définitivement.";
+"%lld items, %@, will be removed." = "%lld éléments, soit %@, seront supprimés.";
+"Homebrew still lists it. To clear that: brew uninstall --cask --force %@" = "Homebrew la liste encore. Pour l’effacer : brew uninstall --cask --force %@";
+"macOS did not let TidyMac move %@, so nothing was touched. Allow TidyMac under App Management, or drag the app to the Trash in Finder." = "macOS n’a pas laissé TidyMac déplacer %@ : rien n’a été touché. Autorisez TidyMac dans Gestion des apps, ou glissez l’app dans la Corbeille depuis le Finder.";
+"Open App Management Settings" = "Ouvrir les réglages de gestion des apps";
+"Uninstall %@?" = "Désinstaller %@ ?";
+"Uninstall" = "Désinstaller";
 "No tools match your search.\nTry a different keyword." = "Aucun outil ne correspond à votre recherche.\nEssayez un autre mot-clé.";
 "Non-responsive applications" = "Applications qui ne répondent pas";
 "Normal" = "Normale";
