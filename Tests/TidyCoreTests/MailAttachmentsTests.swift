@@ -107,6 +107,7 @@ extension TidyCoreTests {
         let found = ProtectionEngine.xprotect(root: tmp.appendingPathComponent("XProtect"))
         XCTAssertEqual(found, .init(engine: "171", definitions: "5377"))
         XCTAssertEqual(ProtectionEngine.xprotectItem(found).badge, "On")
+        XCTAssertTrue(ProtectionEngine.xprotectItem(found).isInformation)
         XCTAssertTrue(ProtectionEngine.securityGroup(results: allProtectionsOn, xprotect: found).isEmpty)
     }
 
@@ -116,6 +117,7 @@ extension TidyCoreTests {
         let items = ProtectionEngine.securityGroup(results: allProtectionsOn, xprotect: missing).items
         XCTAssertEqual(items.map(\.id), ["security:xprotect"])
         XCTAssertEqual(items.first?.badge, "Unknown")
+        XCTAssertEqual(items.first?.isInformation, false)
         XCTAssertEqual(items.first?.selectedByDefault, false)
     }
 

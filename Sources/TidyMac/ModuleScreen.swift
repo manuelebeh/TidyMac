@@ -142,6 +142,7 @@ final class ModuleController: ObservableObject {
     }
 
     func toggle(_ item: ResultItem) {
+        guard !item.isInformation else { return }
         if selected.contains(item.id) { selected.remove(item.id) } else { selected.insert(item.id) }
     }
 
@@ -352,11 +353,11 @@ struct ResultsView: View {
     private var allItems: [ResultItem] { controller.groups.flatMap(\.items) }
     private var recommended: [ResultItem] { allItems.filter(\.selectedByDefault) }
     private var safe: [ResultItem] { allItems.filter { $0.level == .safe } }
-    private var check: [ResultItem] { allItems.filter { $0.level == .review } }
+    private var check: [ResultItem] { allItems.filter { $0.level == .review && !$0.isInformation } }
 
     private func visible(_ group: ResultGroup) -> [ResultItem] {
         var items = group.items.filter {
-            switch filter { case .all: true; case .safe: $0.level == .safe; case .check: $0.level == .review }
+            switch filter { case .all: true; case .safe: $0.level == .safe; case .check: $0.level == .review && !$0.isInformation }
         }
         switch sort {
         case .size: items.sort { ($0.size ?? 0) > ($1.size ?? 0) }
@@ -468,7 +469,9 @@ struct GroupCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 12) {
-                CheckBox(state: state, label: group.title) { controller.selected = ResultItem.clickingBox(items, selected: controller.selected) }
+                if !items.allSatisfy(\.isInformation) {
+                    CheckBox(state: state, label: group.title) { controller.selected = ResultItem.clickingBox(items, selected: controller.selected) }
+                }
                 IconChip(symbol: group.symbol, tint: controller.module.tint, size: 30)
                 VStack(alignment: .leading, spacing: 1) {
                     Text(group.title).font(.system(size: 14, weight: .semibold))
@@ -499,7 +502,7 @@ struct ItemRow: View {
     var body: some View {
         let on = controller.selected.contains(item.id)
         HStack(alignment: .center, spacing: 12) {
-            CheckBox(state: on, label: item.title) { controller.toggle(item) }
+            if !item.isInformation { CheckBox(state: on, label: item.title) { controller.toggle(item) } }
             VStack(alignment: .leading, spacing: 2) {
                 Text(item.title).font(.system(size: 13.5, weight: .medium)).lineLimit(1).truncationMode(.middle)
                 if let s = item.subtitle {
@@ -513,7 +516,7 @@ struct ItemRow: View {
             }
             VStack(alignment: .trailing, spacing: 4) {
                 if let size = item.size, size > 0 { Text(formatSize(size)).font(.system(size: 13, weight: .medium)).monospacedDigit() }
-                StatusBadge(level: item.level)
+                if !item.isInformation { StatusBadge(level: item.level) }
             }
         }
         .padding(.horizontal, DS.Space.rowH).padding(.vertical, DS.Space.rowV)
