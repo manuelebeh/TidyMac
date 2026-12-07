@@ -253,14 +253,24 @@ public struct CleanupEngine: ScanEngine {
     /// Running containers, tagged images and volumes are left alone, and a stopped Docker offers nothing. The size stays
     /// out of the totals: `docker system df` also counts unused tagged images, which `prune -f` keeps.
     @Sendable static func docker() -> ResultGroup {
-        let r = Shell.run("/usr/bin/env", ["docker", "system", "df", "--format", "{{json .}}"])
-        let reclaimable = r.status == 0 ? dockerReclaimable(r.output) : 0
+        // A context can point to another machine, whose data is not this Mac's to clean.
+        let endpoint = ProcessInfo.processInfo.environment["DOCKER_HOST"]
+            ?? Shell.run("/usr/bin/env", ["docker", "context", "inspect", "--format", "{{.Endpoints.docker.Host}}"]).output
+        var reclaimable: Int64 = 0
+        if isLocalDocker(endpoint) {
+            let r = Shell.run("/usr/bin/env", ["docker", "system", "df", "--format", "{{json .}}"])
+            if r.status == 0 { reclaimable = dockerReclaimable(r.output) }
+        }
         let items = reclaimable == 0 ? [] : [
             ResultItem(id: "docker-prune", title: String(localized: "Unused Docker Data"),
                        subtitle: String(localized: "Stopped containers, dangling images, unused networks and build cache. Up to \(FileSize.format(reclaimable))."),
                        action: .run(.tool("docker", "system", "prune", "-f"), admin: false), selectedByDefault: false),
         ]
         return group("docker", String(localized: "Docker"), String(localized: "What `docker system prune` removes. Running containers, tagged images and volumes stay."), "shippingbox.circle", items)
+    }
+
+    static func isLocalDocker(_ endpoint: String) -> Bool {
+        endpoint.trimmingCharacters(in: .whitespacesAndNewlines).hasPrefix("unix://")
     }
 
     /// Adds up the "Reclaimable" column of `docker system df --format '{{json .}}'`, without volumes, which a prune keeps.
@@ -281,9 +291,11 @@ public struct CleanupEngine: ScanEngine {
         return Int64(value * unit)
     }
 
-    @Sendable static func iosBackups() -> ResultGroup {
-        let backups = Paths.children(Paths.library.appendingPathComponent("Application Support/MobileSync/Backup"))
-        // Newest backup per device is flagged "Latest" and never preselected.
+    @Sendable static func iosBackups() -> ResultGroup { iosBackups(library: Paths.library) }
+
+    static func iosBackups(library: URL) -> ResultGroup {
+        let backups = Paths.children(library.appendingPathComponent("Application Support/MobileSync/Backup"))
+        // Newest backup per device is flagged "Latest" and never preselected. Two devices can have the same name.
         var byDevice: [String: (URL, Date)] = [:]
         var info: [URL: (String, Date)] = [:]
         for b in backups {
@@ -291,7 +303,8 @@ public struct CleanupEngine: ScanEngine {
             let name = plist?["Device Name"] as? String ?? b.lastPathComponent
             let date = plist?["Last Backup Date"] as? Date ?? .distantPast
             info[b] = (name, date)
-            if (byDevice[name]?.1 ?? .distantPast) <= date { byDevice[name] = (b, date) }
+            let device = plist?["Unique Identifier"] as? String ?? plist?["Target Identifier"] as? String ?? b.lastPathComponent
+            if (byDevice[device]?.1 ?? .distantPast) <= date { byDevice[device] = (b, date) }
         }
         let latest = Set(byDevice.values.map(\.0))
         let items = backups.map { b -> ResultItem in

@@ -20,8 +20,11 @@ cask "tidymac" do
   binary "#{appdir}/TidyMac.app/Contents/Helpers/tidymac"
 
   zap trash: [
+    "~/.local/bin/tidymac",
+    "~/Library/Application Support/TidyMac",
     "~/Library/Caches/io.github.manuelebeh.TidyMac",
     "~/Library/HTTPStorages/io.github.manuelebeh.TidyMac",
+    "~/Library/Preferences/dev.local.TidyMac.plist",
     "~/Library/Preferences/io.github.manuelebeh.TidyMac.plist",
     "~/Library/Saved Application State/io.github.manuelebeh.TidyMac.savedState",
   ]

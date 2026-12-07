@@ -21,6 +21,8 @@
 "%@ is open" = "%@ est ouverte";
 "%@ is using it" = "%@ l’utilise";
 "%@: remove unused packages" = "%@ : retirer les paquets inutilisés";
+"Disk images and packages. Remove those whose app you have installed." = "Images disque et paquets. Supprimez ceux dont l’app est installée.";
+"Installers in Downloads" = "Installeurs dans Téléchargements";
 "Keeps what is still used. What is removed cannot be put back." = "Garde ce qui sert encore. Ce qui est retiré ne peut pas être remis.";
 "Deleted for Good" = "Supprimé définitivement";
 "%@ is running. Try again once it is done." = "%@ est en cours d’exécution. Réessayez quand il aura terminé.";
@@ -337,7 +339,6 @@
 "Input Monitoring" = "Surveillance de l’entrée";
 "Install application updates" = "Installer les mises à jour d’applications";
 "Installers Removed" = "Programmes d’installation supprimés";
-"Installers left in Downloads after the app was installed." = "Programmes d’installation laissés dans Téléchargements après l’installation de l’app.";
 "Installers" = "Programmes d’installation";
 "Internet connection is missing" = "Pas de connexion à Internet";
 "Internet connection speed is very low. Try reconnecting to Wi-Fi or contact your service provider." = "La connexion à Internet est très lente. Essayez de vous reconnecter au Wi-Fi ou contactez votre fournisseur d’accès.";
@@ -739,7 +740,6 @@
 "Uninstaller" = "Désinstallateur";
 "Unknown" = "Inconnu";
 "Until tomorrow" = "Jusqu’à demain";
-"Unused DMG Files" = "Fichiers DMG inutilisés";
 "Unused Docker Data" = "Données Docker inutilisées";
 "Unused" = "Inutilisées";
 "Updater" = "Mises à jour";

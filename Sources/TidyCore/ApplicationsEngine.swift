@@ -1,7 +1,7 @@
 import CoreServices
 import Foundation
 
-/// Applications module: Updater (Sparkle appcasts and the App Store), File Leftovers, Unused DMG files.
+/// Applications module: Updater (Sparkle appcasts and the App Store), File Leftovers, installers in Downloads.
 /// The Uninstaller itself is interactive and lives in `Uninstaller`.
 public struct ApplicationsEngine: ScanEngine {
     /// How far the search for updates may go.
@@ -214,12 +214,13 @@ public struct ApplicationsEngine: ScanEngine {
         return ["com", "org", "net", "io", "dev", "app", "co", "de", "fr", "ru", "us", "me"].contains(parts[0].lowercased())
     }
 
-    static func unusedInstallers() -> ResultGroup {
-        let items = Paths.children(Paths.home("Downloads"))
+    /// Never preselected: nothing tells whether an installer has been used.
+    static func unusedInstallers(downloads: URL = Paths.home("Downloads")) -> ResultGroup {
+        let items = Paths.children(downloads)
             .filter { ["dmg", "pkg", "mpkg"].contains($0.pathExtension.lowercased()) }
-            .map { ResultItem.file($0) }
-        return ResultGroup(id: "installers", title: String(localized: "Unused DMG Files"),
-                           description: String(localized: "Installers left in Downloads after the app was installed."),
+            .map { ResultItem.file($0, selected: false) }
+        return ResultGroup(id: "installers", title: String(localized: "Installers in Downloads"),
+                           description: String(localized: "Disk images and packages. Remove those whose app you have installed."),
                            symbol: "opticaldiscdrive", items: items, verb: String(localized: "to remove"))
     }
 }
