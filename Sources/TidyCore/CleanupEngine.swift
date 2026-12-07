@@ -80,16 +80,19 @@ public struct CleanupEngine: ScanEngine {
         case .stopped: return item
         }
         held.selectedByDefault = false
+        held.costsNothing = false
         return held
     }
 
-    /// A cache that waits for the app `name` to be closed, and for every process to be done with its files.
+    /// A cache that waits for the app `name` to be closed, and for every process to be done with its files. `selected`
+    /// means its owner rebuilds it by itself, so it is also what makes it safe.
     static func cacheItem(_ url: URL, name: String, selected: Bool, size: Int64? = nil, subtitle: String? = nil,
                           badge: String? = nil, running: [AppTerminator.App]?, home: URL, holders: FileHolders) -> ResultItem {
         switch CacheSafety.owner(of: name, among: running) {
         case .running: .file(url, size: size, subtitle: subtitle, selected: false, badge: String(localized: "In Use"))
         case .unknown: .file(url, size: size, subtitle: subtitle, selected: false, badge: String(localized: "Not Checked"))
-        case .stopped: heldItem(.file(url, size: size, subtitle: subtitle, selected: selected, badge: badge), home: home, holders: holders)
+        case .stopped: heldItem(.file(url, size: size, subtitle: subtitle, selected: selected, badge: badge, costsNothing: selected),
+                               home: home, holders: holders)
         }
     }
 
@@ -106,7 +109,7 @@ public struct CleanupEngine: ScanEngine {
 
     static func userLogs(library: URL, holders: FileHolders) -> ResultGroup {
         let home = library.deletingLastPathComponent()
-        let items = Paths.children(library.appendingPathComponent("Logs")).map { heldItem(.file($0), home: home, holders: holders) }
+        let items = Paths.children(library.appendingPathComponent("Logs")).map { heldItem(.file($0, costsNothing: true), home: home, holders: holders) }
         return group("user-logs", String(localized: "User Log Files"), String(localized: "Activity and crash logs written by your apps."), "doc.text", items)
     }
 
@@ -201,7 +204,8 @@ public struct CleanupEngine: ScanEngine {
             let relative = String(url.path.dropFirst(home.path.count + 1))
             let item = CacheSafety.ownerName(below: relative).map {
                 cacheItem(url, name: $0, selected: found[i].selected, size: sizes[i], running: running, home: home, holders: holders)
-            } ?? heldItem(.file(url, size: sizes[i], selected: found[i].selected), home: home, holders: holders)
+            } ?? heldItem(.file(url, size: sizes[i], selected: found[i].selected, costsNothing: found[i].selected),
+                          home: home, holders: holders)
             return item.with(title: "\(found[i].tool): \(url.lastPathComponent)")
         }
         var caches = group("dev-tools", String(localized: "Developer Tool Caches"),
@@ -315,14 +319,14 @@ public struct CleanupEngine: ScanEngine {
             guard url.pathExtension == "plist", v?.isRegularFile == true, (v?.fileSize ?? 0) < 20_000_000,
                   let data = try? Data(contentsOf: url) else { return false }
             return (try? PropertyListSerialization.propertyList(from: data, format: nil)) == nil
-        }.map { ResultItem.file($0) }
+        }.map { ResultItem.file($0, costsNothing: true) }
         return group("broken-prefs", String(localized: "Broken Preferences"),
                      String(localized: "Preference files that can no longer be read and may make apps misbehave."), "wrench.adjustable", items)
     }
 
     @Sendable static func brokenLoginItems() -> ResultGroup {
         let items = LaunchItems.all().filter { $0.isBroken && !$0.isSystemWide }
-            .map { ResultItem.file($0.plist, subtitle: String(localized: "Missing: \($0.executable ?? "?")"), action: .removeLaunchItem($0.plist, admin: false)) }
+            .map { ResultItem.file($0.plist, subtitle: String(localized: "Missing: \($0.executable ?? "?")"), action: .removeLaunchItem($0.plist, admin: false), costsNothing: true) }
         return group("broken-login", String(localized: "Broken Login Items"),
                      String(localized: "Launch agents pointing to apps that are no longer installed."), "bolt.slash", items)
     }
@@ -364,7 +368,8 @@ public struct CleanupEngine: ScanEngine {
                 // Caches wait for their app to be closed.
                 guard let owner = CacheSafety.ownerName(below: entry.path) else {
                     // Model tools keep Hugging Face's folder out of bulk removals: it is for the user to decide.
-                    let item = ResultItem.file(entry.url, subtitle: subtitle, selected: !entry.path.hasPrefix(".cache/huggingface/"))
+                    let rebuilt = !entry.path.hasPrefix(".cache/huggingface/")
+                    let item = ResultItem.file(entry.url, subtitle: subtitle, selected: rebuilt, costsNothing: rebuilt)
                     return heldItem(item, home: home, holders: holders)
                 }
                 return cacheItem(entry.url, name: owner, selected: true, subtitle: subtitle, running: running, home: home, holders: holders)

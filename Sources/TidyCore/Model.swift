@@ -76,6 +76,14 @@ public enum Removal: Sendable {
     case none
 }
 
+/// How much removing an item costs. One-click cleaning and automations nobody is watching only take `safe`.
+public enum SafetyLevel: String, Sendable {
+    /// Nothing is deleted for good, and what is needed again comes back by itself.
+    case safe
+    /// Costs something to get back (a download, a rebuild, a setting), or cannot be undone.
+    case review
+}
+
 public struct ResultItem: Identifiable, Hashable, Sendable {
     public let id: String
     public internal(set) var title: String
@@ -85,6 +93,9 @@ public struct ResultItem: Identifiable, Hashable, Sendable {
     public let action: ItemAction
     public internal(set) var selectedByDefault: Bool
     public internal(set) var badge: String?
+    /// The engine's word that losing this costs nothing: its owner rebuilds it by itself, or nobody needs it. False
+    /// unless an engine says so, and not enough on its own: see `level`.
+    var costsNothing: Bool
     /// The result group the item was found in (set by `ResultGroup`); History counts by it.
     public var category: String?
     /// What was at each of the action's paths when the item was made, by path.
@@ -99,6 +110,15 @@ public struct ResultItem: Identifiable, Hashable, Sendable {
         // A command with a size removes what it was measured on: a simulator runtime, a model.
         case .run: (size ?? 0) > 0 ? .delete : .none
         case .removeLoginItem, .open: .none
+        }
+    }
+
+    /// Whatever an engine says, what is deleted for good is never safe.
+    public var level: SafetyLevel {
+        switch action {
+        // A root plist is copied aside, but nothing puts it back.
+        case .removeLaunchItem(_, admin: true): .review
+        default: costsNothing && removal != .delete ? .safe : .review
         }
     }
 
@@ -121,19 +141,20 @@ public struct ResultItem: Identifiable, Hashable, Sendable {
     }
 
     public init(id: String? = nil, title: String, subtitle: String? = nil, size: Int64? = nil, url: URL? = nil,
-                action: ItemAction, selectedByDefault: Bool = true, badge: String? = nil) {
+                action: ItemAction, selectedByDefault: Bool = true, badge: String? = nil, costsNothing: Bool = false) {
         self.id = id ?? url?.path ?? title
         self.title = title; self.subtitle = subtitle; self.size = size; self.url = url
         self.action = action; self.selectedByDefault = selectedByDefault; self.badge = badge
+        self.costsNothing = costsNothing
         identities = Dictionary(action.paths.compactMap { u in FileIdentity.read(u).map { (u.path, $0) } },
                                 uniquingKeysWith: { first, _ in first })
     }
 
     public static func file(_ url: URL, size: Int64? = nil, subtitle: String? = nil, selected: Bool = true,
-                            badge: String? = nil, action: ItemAction? = nil) -> ResultItem {
+                            badge: String? = nil, action: ItemAction? = nil, costsNothing: Bool = false) -> ResultItem {
         ResultItem(title: url.lastPathComponent, subtitle: subtitle ?? Paths.abbreviate(url.deletingLastPathComponent()),
                    size: size ?? FileSize.allocated(url), url: url, action: action ?? .trash(url),
-                   selectedByDefault: selected, badge: badge)
+                   selectedByDefault: selected, badge: badge, costsNothing: costsNothing)
     }
 }
 

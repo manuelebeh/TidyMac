@@ -74,6 +74,7 @@ TidyMac deletes files on people's machines, so these are not negotiable:
 - Files go to the Trash. Permanent deletion is only for items already inside a Trash bin and for what needs root, which `RemovalGuard` limits to `permanentRoots` and app bundles. Add to that list only for something a scan really offers.
 - Nothing outside the user's home folder is trashed, apart from apps in `/Applications`.
 - Nothing is selected by default unless it is clearly safe to remove, and nothing runs without the user's review. The one exception is an Automations rule the user created and set to clean automatically, and those never use the administrator password or delete for good.
+- Every result item has a `SafetyLevel`, which is `review` unless its engine passes `costsNothing`. Say so only for what its owner rebuilds by itself, or what nobody needs. What is deleted for good is never `safe`. Full Scan only ticks safe items, and an Automations rule cleans nothing else without a confirmation.
 - Tests must never touch real user files. Use a temporary directory, as the existing tests do.
 - Do not read or send personal data off the machine. There is no telemetry and no network access beyond what a feature explicitly needs, such as update checks.
 

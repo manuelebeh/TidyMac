@@ -2,7 +2,8 @@ import Foundation
 
 /// Settings › Automations: rules that clean on a schedule, or when a condition appears, without opening TidyMac.
 /// A rule is a trigger, the Cleanup categories to clean, and whether to ask first.
-/// Nothing is deleted for good unless someone confirmed the very items.
+/// Nothing is deleted for good unless someone confirmed the very items, and nothing but `SafetyLevel.safe` items are
+/// cleaned unless someone did.
 /// The rules are pure so they can be tested; `TidyMac.AutomationRunner` runs the ones `due` returns.
 public enum Automations {
     /// "Ask before cleaning" posts what was found with a Clean button; "Clean automatically" cleans and reports.
@@ -163,7 +164,8 @@ public enum Automations {
     }
 
     /// What to do with what a rule found. `announced` holds the identities the user confirmed, nil when nobody did:
-    /// only those are cleaned, so what turned up since the notification stays.
+    /// only those are cleaned, so what turned up since the notification stays. Without a confirmation, a rule asks when it
+    /// would delete for good, and otherwise cleans the safe items and leaves the rest.
     public static func decide(_ rule: Rule, items: [ResultItem], announced: Set<String>?) -> Decision {
         if let announced {
             let confirmed = items.filter { announced.contains(identity($0)) }
@@ -171,7 +173,9 @@ public enum Automations {
         }
         guard !items.isEmpty else { return .nothing }
         let deletesForGood = items.contains { if case .delete = $0.action { true } else { false } }
-        return asksFirst(rule) || deletesForGood ? .ask(Set(items.map(identity))) : .clean(items)
+        if asksFirst(rule) || deletesForGood { return .ask(Set(items.map(identity))) }
+        let safe = items.filter { $0.level == .safe }
+        return safe.isEmpty ? .nothing : .clean(safe)
     }
 
     /// What a rule would clean right now: its categories' preselected items, minus the Ignore List

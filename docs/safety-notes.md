@@ -3,6 +3,32 @@
 Every time TidyMac removed, or could have removed, something it should not have. Each entry names the test that would
 catch it again. A lesson that is only written down is not done.
 
+## 2026-12-07: One click and automations took what costs something to lose
+
+Found in an internal review, no report. **Affected:** 1.0.0-rc.1, 1.0.0-rc.2 and 1.0.0-rc.3.
+
+### What happened
+
+TidyMac had one mark, "preselected", for two questions: is this worth removing, and can it be lost without harm. Full
+Scan ticked the Trash, which empties for good, and duplicate downloads. An Automations rule set to clean automatically
+with Xcode Junk deleted unavailable simulators.
+
+### What could be lost
+
+Files in a Trash that the user still meant to put back, after one click on Run. Simulators and the data of the apps
+installed in them, with nobody watching.
+
+### What changed
+
+Each item has a level, "Safe" or "Check First", shown on its row. It is "Check First" unless an engine says losing it
+costs nothing, and always for what is deleted for good. Full Scan only ticks safe items and lists the rest. A rule
+cleans only safe items unless someone confirmed the list.
+
+### What catches it now
+
+`Tests/TidyCoreTests/SafetyLevelTests.swift`: `testAPermanentDeletionIsNeverSafe`, `testNothingIsSafeUnlessAnEngineSaysSo`,
+`testFullScanOnlyTicksWhatIsSafe` and `testARuleWithNobodyWatchingOnlyCleansWhatIsSafe`.
+
 ## 2026-12-05: What went to the Trash was counted as freed space
 
 Found in an internal review, no report. **Affected:** 1.0.0-rc.1 and 1.0.0-rc.2.

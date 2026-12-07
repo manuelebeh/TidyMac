@@ -47,11 +47,13 @@ extension ResultGroup {
     /// Lists to look through, which never preselect: finding an item says nothing against removing it.
     private static let reviewOnly: Set<String> = ["large-old", "similar", "downloads"]
 
-    /// Leaves each item in one group only, preselected only if no group that judged it left it unticked.
+    /// Leaves each item in one group only, preselected only if no group that judged it left it unticked, and safe only
+    /// if none of them said to check it.
     /// Groups keep their order; those with nothing left are dropped.
     static func claimOnce(_ groups: [ResultGroup]) -> [ResultGroup] {
-        let unticked = Set(groups.filter { !reviewOnly.contains($0.id) }.flatMap(\.items)
-            .filter { !$0.selectedByDefault }.map(\.diskKey))
+        let judged = groups.filter { !reviewOnly.contains($0.id) }.flatMap(\.items)
+        let unticked = Set(judged.filter { !$0.selectedByDefault }.map(\.diskKey))
+        let costly = Set(judged.filter { $0.level == .review }.map(\.diskKey))
         func rank(_ i: Int) -> (Int, Int) { (mostSpecificFirst.firstIndex(of: groups[i].id) ?? mostSpecificFirst.count, i) }
         var claimed = Set<String>()
         var out = groups
@@ -59,7 +61,9 @@ extension ResultGroup {
             out[i].items = groups[i].items.compactMap { item in
                 let key = item.diskKey
                 guard claimed.insert(key).inserted else { return nil }
-                return unticked.contains(key) ? item.unticked() : item
+                var kept = unticked.contains(key) ? item.unticked() : item
+                if costly.contains(key) { kept.costsNothing = false }
+                return kept
             }
         }
         return out.filter { !$0.isEmpty }
