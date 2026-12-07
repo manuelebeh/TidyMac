@@ -55,7 +55,7 @@ public struct ApplicationsEngine: ScanEngine {
         async let sparkle = sparkleUpdates(for: apps)
         async let store = appStoreUpdates(for: apps)
         // `brew update` can take a while, or hang without a network.
-        async let brew = withDeadline(120) { homebrewUpdates(refresh: check == .full) }
+        async let brew = withDeadline(120) { homebrewUpdates(refresh: check == .full && homebrewRefreshIsDue()) }
         let casks = await brew ?? []
         // An app Homebrew can upgrade is listed once, with the entry that does the work.
         let found = await (sparkle + store).filter { u in !casks.contains { $0.isSameApp(as: u.app) } }
@@ -86,9 +86,18 @@ public struct ApplicationsEngine: ScanEngine {
                        selectedByDefault: false, badge: latest)
         }
 
-        func isSameApp(as app: InstalledApp) -> Bool {
-            token == app.name.lowercased().replacingOccurrences(of: " ", with: "-")
+        /// By the app the cask linked, as a token need not be the app's name ("iterm2" installs iTerm).
+        func isSameApp(as app: InstalledApp, owner: (URL) -> String? = { HomebrewCask.owner(of: $0)?.token }) -> Bool {
+            token == app.name.lowercased().replacingOccurrences(of: " ", with: "-") || token == owner(app.url)
         }
+    }
+
+    /// `brew update` changes Homebrew's own state and takes a while: once a day is enough. Notes the time when it says yes.
+    static func homebrewRefreshIsDue(now: Date = Date(), _ d: UserDefaults = .standard) -> Bool {
+        let key = "TidyMac.homebrewRefreshed"
+        if let last = d.object(forKey: key) as? Date, now.timeIntervalSince(last) < 86_400, last <= now { return false }
+        d.set(now, forKey: key)
+        return true
     }
 
     /// Reads what is out of date, after refreshing Homebrew's package list when `refresh` is set.
@@ -250,10 +259,17 @@ public enum AppcastParser {
     final class Delegate: NSObject, XMLParserDelegate {
         var entries: [Entry] = []
         var inItem = false, text = "", short: String?, build: String?, url: URL?
+        /// An update on a channel is for those who asked for it; one may also need a newer macOS.
+        var channel: String?, minimumSystem: String?
+        var system = Delegate.currentSystem
+        static var currentSystem: String {
+            let v = ProcessInfo.processInfo.operatingSystemVersion
+            return "\(v.majorVersion).\(v.minorVersion).\(v.patchVersion)"
+        }
 
         func parser(_ parser: XMLParser, didStartElement name: String, namespaceURI: String?, qualifiedName: String?, attributes: [String: String] = [:]) {
             text = ""
-            if name == "item" { inItem = true; short = nil; build = nil; url = nil }
+            if name == "item" { inItem = true; short = nil; build = nil; url = nil; channel = nil; minimumSystem = nil }
             if inItem, name == "enclosure" {
                 short = attributes["sparkle:shortVersionString"] ?? short
                 build = attributes["sparkle:version"] ?? build
@@ -265,9 +281,12 @@ public enum AppcastParser {
             let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
             if inItem, name == "sparkle:shortVersionString", !t.isEmpty { short = t }
             if inItem, name == "sparkle:version", !t.isEmpty { build = t }
+            if inItem, name == "sparkle:channel", !t.isEmpty { channel = t }
+            if inItem, name == "sparkle:minimumSystemVersion", !t.isEmpty { minimumSystem = t }
             if name == "item" {
                 inItem = false
-                if let v = short ?? build { entries.append(Entry(version: v, build: short == nil ? nil : build, url: url)) }
+                let runsHere = minimumSystem.map { Version($0) <= Version(system) } ?? true
+                if channel == nil, runsHere, let v = short ?? build { entries.append(Entry(version: v, build: short == nil ? nil : build, url: url)) }
             }
         }
     }
