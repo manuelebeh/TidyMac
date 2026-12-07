@@ -20,6 +20,20 @@ final class CommandLineToolTests: XCTestCase {
         XCTAssertEqual(code(["scan", "clutter", "--path", "/nowhere"]), 2)
     }
 
+    func testNothingIsUninstalled() {
+        XCTAssertEqual(code(["uninstall", "Fixture"]), 2)
+        XCTAssertEqual(code(["uninstall"]), 2)
+        XCTAssertEqual(code(["uninstall", "--list", "Fixture"]), 2)
+        XCTAssertNil(code(["uninstall", "Fixture", "--dry-run"]))
+    }
+
+    func testWrongSizesAgesAndDepthsAreRefused() {
+        XCTAssertEqual(code(["large", "--min-size", "big"]), 2)
+        XCTAssertEqual(code(["large", "--unused", "soon"]), 2)
+        XCTAssertEqual(code(["analyze", "--depth", "6"]), 2)
+        XCTAssertEqual(code(["duplicates", "/nowhere"]), 2)
+    }
+
     func testVersionExitsWithZero() {
         XCTAssertEqual(code(["--version"]), 0)
     }

@@ -1,7 +1,7 @@
 import Foundation
 import TidyCore
 
-/// What `scan` prints.
+/// What `scan`, `large`, `duplicates` and `leftovers` print.
 struct ScanReport: Encodable {
     struct Item: Encodable {
         let id: String
@@ -10,6 +10,8 @@ struct ScanReport: Encodable {
         @Nullable var path: String?
         /// Every file or folder the item's action removes.
         let paths: [String]
+        /// For a duplicate, the copy that stays.
+        @Nullable var keeping: String?
         @Nullable var sizeBytes: Int64?
         /// The app would tick it. This is not a promise that removing it is safe.
         let preselected: Bool
@@ -28,9 +30,10 @@ struct ScanReport: Encodable {
     }
 
     let schemaVersion = Output.schemaVersion
-    let command = "scan"
+    let command: String
     @Nullable var version: String?
-    let module: String
+    /// The module `scan` ran; null for the other commands.
+    @Nullable var module: String?
     /// "partial" without Full Disk Access: some folders could not be read.
     let scanStatus: String
     let fullDiskAccess: Bool
@@ -39,7 +42,9 @@ struct ScanReport: Encodable {
     let preselectedBytes: Int64
     let groups: [Group]
 
-    init(module: String, groups: [ResultGroup], fullDiskAccess: Bool, duration: TimeInterval, version: String?) {
+    init(command: String = "scan", module: String? = nil, groups: [ResultGroup], fullDiskAccess: Bool,
+         duration: TimeInterval, version: String?) {
+        self.command = command
         self.version = version
         self.module = module
         self.fullDiskAccess = fullDiskAccess
@@ -55,9 +60,13 @@ struct ScanReport: Encodable {
 
     private static func item(_ item: ResultItem) -> Item {
         Item(id: item.id, title: item.title, subtitle: item.subtitle, path: item.url?.path,
-             paths: item.action.paths.map(\.path), sizeBytes: item.size, preselected: item.selectedByDefault,
+             paths: item.action.paths.map(\.path), keeping: keeping(item.action), sizeBytes: item.size, preselected: item.selectedByDefault,
              badge: item.badge, removal: name(item.removal), action: name(item.action),
              admin: Executor.needsRoot(item.action))
+    }
+
+    private static func keeping(_ action: ItemAction) -> String? {
+        if case .trashDuplicate(_, let kept, _) = action { kept.path } else { nil }
     }
 
     static func name(_ removal: Removal) -> String {

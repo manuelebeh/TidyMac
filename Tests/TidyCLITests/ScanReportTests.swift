@@ -27,6 +27,7 @@ final class ScanReportTests: XCTestCase {
                   "admin" : false,
                   "badge" : null,
                   "id" : "a",
+                  "keeping" : null,
                   "path" : "/nowhere/Cache",
                   "paths" : [
                     "/nowhere/Cache"

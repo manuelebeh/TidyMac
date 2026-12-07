@@ -89,7 +89,7 @@ Packaging/         release packaging, translation check, Homebrew cask template,
 
 ## Command line
 
-`tidymac` runs the same scans as the app from a terminal. It only reads: it has no command that removes or changes anything.
+`tidymac` looks at your Mac from a terminal with the same engines as the app. It only reads: it has no command that removes or changes anything.
 
 Installing with Homebrew puts it on your `PATH`. Otherwise it is inside the app:
 
@@ -103,6 +103,12 @@ Releases that are not notarized are blocked by macOS the first time you run `tid
 |---|---|
 | `tidymac scan` | what the Full Scan finds |
 | `tidymac scan <module>` | one module: `cleanup`, `protection`, `performance`, `applications` or `clutter` (`--path <folder>` to look elsewhere than your home folder) |
+| `tidymac analyze [folder]` | what takes the space, and where most of it is (`--depth 1` to `5`, `--top <n>`) |
+| `tidymac large [folder]` | the biggest files (`--min-size 500M`, `--unused 1y`) |
+| `tidymac duplicates [folder]` | identical copies, and which one the app would keep |
+| `tidymac leftovers` | support files of apps that are no longer installed |
+| `tidymac uninstall --list` | installed apps, their size and Homebrew cask |
+| `tidymac uninstall <app> --dry-run` | what removing an app would take with it, by name, bundle id or path |
 | `tidymac status` | disk, memory, battery and Trash |
 | `tidymac doctor` | version, Full Disk Access and the tools it found |
 
@@ -110,7 +116,7 @@ Releases that are not notarized are blocked by macOS the first time you run `tid
 - The app's ignore list and scan settings apply. `preselected` is what the app would tick, not a promise that removing it is safe.
 - App updates are only looked for with `--check-updates`, which asks developers' update feeds, the App Store and Homebrew. It does not refresh Homebrew's package list.
 - Full Disk Access is the one of your terminal, not of the app. Without it, `scan_status` is `partial`.
-- Exit codes: `0` done, `1` failed, `2` refused (wrong arguments, or run with `sudo`).
+- Exit codes: `0` done, `1` failed (such as no app of that name), `2` refused (wrong arguments, or run with `sudo`), `3` not allowed to read the folder.
 
 The app itself keeps two helpers, which print and quit:
 

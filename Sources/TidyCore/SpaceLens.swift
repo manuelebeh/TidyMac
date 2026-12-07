@@ -10,7 +10,8 @@ public struct SpaceNode: Identifiable, Sendable {
 }
 
 public enum SpaceLens {
-    /// Sizes of the direct children of `url`, hidden ones included, largest first.
+    /// Sizes of the direct children of `url`, hidden ones included, largest first. Volumes mounted there are left out,
+    /// except in /Volumes. A file with names in several children counts for the first of them by name.
     public static func children(of url: URL, fm: FileManager = .default) async -> [SpaceNode] {
         var last: [SpaceNode] = []
         for await partial in childrenProgressively(of: url, fm: fm) { last = partial }
@@ -22,32 +23,48 @@ public enum SpaceLens {
     public static func childrenProgressively(of url: URL, fm: FileManager = .default) -> AsyncStream<[SpaceNode]> {
         AsyncStream { cont in
             let task = Task {
-                let keys: Set<URLResourceKey> = [.isDirectoryKey, .isSymbolicLinkKey, .isPackageKey, .isHiddenKey]
+                let keys: Set<URLResourceKey> = [.isDirectoryKey, .isSymbolicLinkKey, .isPackageKey, .isHiddenKey, .isVolumeKey]
+                let drives = url.standardizedFileURL.path == "/Volumes"
                 let kids = (try? fm.contentsOfDirectory(at: url, includingPropertiesForKeys: Array(keys))) ?? []
-                await withTaskGroup(of: SpaceNode?.self) { group in
+                await withTaskGroup(of: (node: SpaceNode, linked: [FileSize.FileKey: Int64])?.self) { group in
                     for k in kids {
                         group.addTask {
                             let v = try? k.resourceValues(forKeys: keys)
+                            if v?.isVolume == true, !drives { return nil }
                             let isDir = (v?.isDirectory ?? false) && !(v?.isSymbolicLink ?? false) && !(v?.isPackage ?? false)
                             // A privacy prompt can block a read indefinitely; such folders are left out.
-                            guard let size = await withDeadline(120, { FileSize.allocated(k) }) else { return nil }
-                            return SpaceNode(url: k, size: size, isDirectory: isDir,
-                                             isHidden: v?.isHidden ?? k.lastPathComponent.hasPrefix("."))
+                            guard let measured = await withDeadline(120, { FileSize.measure(k) }) else { return nil }
+                            return (SpaceNode(url: k, size: measured.total, isDirectory: isDir,
+                                              isHidden: v?.isHidden ?? k.lastPathComponent.hasPrefix(".")), measured.linked)
                         }
                     }
                     var out: [SpaceNode] = []
-                    for await n in group {
-                        guard let n, n.size > 0 else { continue }
-                        out.append(n)
+                    var found: [(node: SpaceNode, linked: [FileSize.FileKey: Int64])] = []
+                    for await child in group {
+                        guard let child, child.node.size > 0 else { continue }
+                        found.append(child)
+                        out.append(child.node)
                         out.sort { $0.size > $1.size }
                         cont.yield(out)
                     }
-                    if out.isEmpty { cont.yield([]) }
+                    // Only once all are measured can a file shared between children be given to one of them.
+                    cont.yield(countingOnce(found))
                 }
                 cont.finish()
             }
             cont.onTermination = { _ in task.cancel() }
         }
+    }
+
+    private static func countingOnce(_ children: [(node: SpaceNode, linked: [FileSize.FileKey: Int64])]) -> [SpaceNode] {
+        var counted = Set<FileSize.FileKey>()
+        return children.sorted { $0.node.name < $1.node.name }.compactMap { child in
+            let again = child.linked.reduce(Int64(0)) { $0 + (counted.contains($1.key) ? $1.value : 0) }
+            counted.formUnion(child.linked.keys)
+            let node = child.node
+            return node.size > again ? SpaceNode(url: node.url, size: node.size - again, isDirectory: node.isDirectory,
+                                                 isHidden: node.isHidden) : nil
+        }.sorted { $0.size > $1.size }
     }
 
     public struct Bubble: Sendable { public let x, y, r: Double }
