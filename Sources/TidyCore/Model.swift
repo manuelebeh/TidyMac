@@ -96,6 +96,8 @@ public struct ResultItem: Identifiable, Hashable, Sendable {
     /// The engine's word that losing this costs nothing: its owner rebuilds it by itself, or nobody needs it. False
     /// unless an engine says so, and not enough on its own: see `level`.
     var costsNothing: Bool
+    /// Only says how things are: the screen gives it no box and no safety level.
+    public internal(set) var isInformation = false
     /// The result group the item was found in (set by `ResultGroup`); History counts by it.
     public var category: String?
     /// What was at each of the action's paths when the item was made, by path.

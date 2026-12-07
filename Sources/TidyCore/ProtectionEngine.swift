@@ -97,12 +97,15 @@ public struct ProtectionEngine: ScanEngine {
     }
 
     static func xprotectItem(_ x: XProtect) -> ResultItem {
-        ResultItem(id: "security:xprotect", title: "XProtect",
+        var item = ResultItem(id: "security:xprotect", title: "XProtect",
                    subtitle: x.isInstalled
                        ? String(localized: "Apple's built-in malware protection. Engine \(x.engine ?? "?"), definitions \(x.definitions ?? "?"). macOS keeps it up to date.")
                        : String(localized: "Apple's malware protection was not found. Make sure Software Update installs security responses and system files."),
                    action: .open(softwareUpdatePane), selectedByDefault: false,
                    badge: x.isInstalled ? String(localized: "On") : String(localized: "Unknown"))
+        // A missing XProtect is something to act on.
+        item.isInformation = x.isInstalled
+        return item
     }
 
     @Sendable static func xprotectStatus() -> ResultGroup {
