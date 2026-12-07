@@ -124,7 +124,7 @@ final class MonitorModel: ObservableObject {
     func updateIssues() {
         issues = SystemMonitor.issues(storage: storage, memory: memory, trashSize: trash?.size, trashedApps: trash?.apps ?? 0,
                                       screenCleaningDue: ScreenCleaningSession.reminderDue,
-                                      trashLimit: HealthAlerts.Settings.load().trashLimit,
+                                      limits: HealthAlerts.Settings.load(),
                                       hungApps: hungApps.compactMap(\.localizedName), bluetooth: bluetooth, drives: drives)
     }
 

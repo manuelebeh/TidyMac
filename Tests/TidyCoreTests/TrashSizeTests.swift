@@ -127,7 +127,7 @@ final class TrashSizeTests: XCTestCase {
             MacHealth.current(entries: [], hasFullDiskAccess: true, screenCleaningDue: false, uptime: 0,
                               apps: nil, skipped: SkippedRecommendations(), trash: reading).recommendations.map(\.id)
         }
-        XCTAssertTrue(ids(.init(size: 1_500_000_000, apps: 0)).contains("trash"))
+        XCTAssertTrue(ids(.init(size: 2_500_000_000, apps: 0)).contains("trash"))
         XCTAssertFalse(ids(.init(size: 500_000_000, apps: 0)).contains("trash"))
         XCTAssertFalse(ids(nil).contains("trash"))
     }

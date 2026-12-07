@@ -183,21 +183,31 @@ public enum History {
     }
 
     public static func record(_ r: ActionReport) {
-        guard !r.succeeded.isEmpty else { return }
+        let done = counted(r.succeeded)
+        guard !done.isEmpty else { return }
         var cats: [String: Stat] = [:]
-        for item in r.succeeded {
+        for item in done {
             // A moved Downloads duplicate counts as a duplicate; anything unknown is still counted in the totals.
             guard let c = item.category.flatMap(ActivityCategory.init(group:)) else { continue }
             cats[c.rawValue, default: Stat(items: 0, bytes: 0)].items += 1
             if item.removal != .none { cats[c.rawValue]!.bytes += item.size ?? 0 }
         }
-        var entry = Entry(date: Date(), items: r.succeeded.count, trashed: r.trashed, deleted: r.deleted,
+        var entry = Entry(date: Date(), items: done.count, trashed: r.trashed, deleted: r.deleted,
                           reclaimed: r.reclaimed, categories: cats)
         entry.receipt = r.receipt
         append(entry)
     }
 
+    /// Opening an app or its store page changes nothing yet, so it is not counted.
+    static func counted(_ items: [ResultItem]) -> [ResultItem] {
+        items.filter { if case .open = $0.action { false } else { true } }
+    }
+
+    /// Runs finish on several threads, and each rewrites the whole list.
+    private static let lock = NSLock()
+
     static func putBack(_ restored: [TrashMove], from receipt: Receipt) {
+        lock.lock(); defer { lock.unlock() }
         save(entries.compactMap { $0.receipt == receipt.id ? without(restored, from: $0, receipt: receipt) : $0 })
     }
 
@@ -227,6 +237,7 @@ public enum History {
     }
 
     static func append(_ e: Entry) {
+        lock.lock(); defer { lock.unlock() }
         save(entries + [e])
     }
 
@@ -369,11 +380,12 @@ public struct MacHealth: Sendable {
                                hasFullDiskAccess: Bool, screenCleaningDue: Bool,
                                uptime: TimeInterval = SystemMonitor.uptime(), driveHealth: SystemMonitor.DriveHealth? = nil,
                                apps: AppFacts? = AppFacts.load(), skipped: SkippedRecommendations = .load(),
-                               trash: TrashSize.Reading? = TrashSize.shared.read()) -> MacHealth {
+                               trash: TrashSize.Reading? = TrashSize.shared.read(),
+                               limits: HealthAlerts.Settings = .load()) -> MacHealth {
         var out = assistant(uptime: uptime, driveHealth: driveHealth, apps: apps)
         let week: TimeInterval = 7 * 86_400
         let storage = SystemMonitor.storage()
-        if storage.total > 0, storage.available < max(storage.total / 10, 15_000_000_000) {
+        if storage.total > 0, storage.available < limits.freeSpaceLimit {
             out.append(Recommendation(id: "space", title: String(localized: "You are low on space."),
                                       detail: String(localized: "Only \(FileSize.format(storage.available)) left. Remove unneeded items to reclaim space."),
                                       target: .clutter, severe: storage.available < storage.total / 50))
@@ -400,7 +412,7 @@ public struct MacHealth: Sendable {
             out.append(Recommendation(id: "malware", title: String(localized: "Check your security settings and background items."),
                                       detail: lastScan == nil ? String(localized: "No scans yet.") : String(localized: "Last scan was over a week ago."), target: .protection, severe: false))
         }
-        if let t = trash, t.size > 1_000_000_000 {
+        if let t = trash, t.size > limits.trashLimit {
             out.append(Recommendation(id: "trash", title: String(localized: "Empty the contents of your Trash Bins."),
                                       detail: String(localized: "Your Trash holds \(FileSize.format(t.size))."), target: .cleanup, severe: false))
         }

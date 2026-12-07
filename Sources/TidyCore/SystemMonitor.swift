@@ -133,8 +133,8 @@ public enum SystemMonitor {
             // Recent Apple silicon Macs only publish the capacities inside the "BatteryData" dictionary.
             let data = smart["BatteryData"] as? [String: Any] ?? [:]
             func value(_ k: String) -> Int? { smart[k] as? Int ?? data[k] as? Int }
-            var health: Int?
-            if let m = value("AppleRawMaxCapacity") ?? value("NominalChargeCapacity"),
+            var health = reportedBatteryHealth()
+            if health == nil, let m = value("AppleRawMaxCapacity") ?? value("NominalChargeCapacity"),
                let design = value("DesignCapacity"), design > 0 { health = min(100, m * 100 / design) }
             return Battery(percent: max > 0 ? cur * 100 / max : cur,
                            isCharging: d[kIOPSIsChargingKey] as? Bool ?? false,
@@ -143,6 +143,30 @@ public enum SystemMonitor {
                            minutesRemaining: (tte ?? -1) > 0 ? tte : nil, minutesToFull: (ttf ?? -1) > 0 ? ttf : nil,
                            cycleCount: smart["CycleCount"] as? Int, healthPercent: health,
                            temperature: (smart["Temperature"] as? Int).map { Double($0) / 100 })
+        }
+        return nil
+    }
+
+    private static let healthLock = NSLock()
+    nonisolated(unsafe) private static var healthRead: (at: Date, percent: Int?)?
+
+    /// The maximum capacity System Settings shows, which the raw capacities do not give. Read once an hour.
+    static func reportedBatteryHealth(now: Date = Date()) -> Int? {
+        healthLock.lock(); defer { healthLock.unlock() }
+        if let read = healthRead, now.timeIntervalSince(read.at) < 3_600 { return read.percent }
+        let output = Shell.run("/usr/sbin/system_profiler", ["SPPowerDataType", "-json"], timeout: 10).output
+        let percent = maximumCapacity(Data(output.utf8))
+        healthRead = (now, percent)
+        return percent
+    }
+
+    static func maximumCapacity(_ report: Data) -> Int? {
+        let root = (try? JSONSerialization.jsonObject(with: report)) as? [String: Any]
+        for section in root?["SPPowerDataType"] as? [[String: Any]] ?? [] {
+            let info = section["sppower_battery_health_info"] as? [String: Any]
+            if let text = info?["sppower_battery_health_maximum_capacity"] as? String {
+                return Int(text.filter(\.isNumber))
+            }
         }
         return nil
     }
@@ -170,14 +194,14 @@ public enum SystemMonitor {
 
     /// - Parameter hungApps: names of the apps the window server reports as not responding.
     public static func issues(storage: Storage, memory: Memory, trashSize: Int64?, trashedApps: Int, screenCleaningDue: Bool = false,
-                              trashLimit: Int64 = 1_000_000_000, hungApps: [String] = [], bluetooth: [BluetoothDevice] = [],
+                              limits: HealthAlerts.Settings = HealthAlerts.Settings(), hungApps: [String] = [], bluetooth: [BluetoothDevice] = [],
                               drives: [Drive] = []) -> [Issue] {
         var out: [Issue] = []
-        if storage.total > 0, storage.available < max(storage.total / 10, 15_000_000_000) {
+        if storage.total > 0, storage.available < limits.freeSpaceLimit {
             out.append(Issue(kind: .lowDiskSpace, title: String(localized: "You are running out of disk space!"),
                              detail: String(localized: "Only \(FileSize.format(storage.available)) left. Remove unneeded items to reclaim space.")))
         }
-        if let t = trashSize, t > trashLimit {
+        if let t = trashSize, t > limits.trashLimit {
             out.append(Issue(kind: .trashSize, title: String(localized: "It’s time to empty your Trash!"),
                              detail: String(localized: "Your Trash holds \(FileSize.format(t)).")))
         }
