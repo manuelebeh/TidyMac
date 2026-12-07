@@ -208,8 +208,15 @@ public enum Uninstaller {
     /// as they do `appGroups`, the app groups an installed app declares.
     public static func leftovers(for app: InstalledApp, installed: [InstalledApp], home: URL = Paths.home,
                                  system: URL = URL(fileURLWithPath: "/"), fm: FileManager = .default,
-                                 appGroups: ((URL) -> Set<String>)? = nil) -> [Leftover] {
-        guard let bid = app.bundleID?.lowercased(), !bid.hasPrefix("com.apple.") else { return [] }
+                                 appGroups: ((URL) -> Set<String>)? = nil,
+                                 fullDiskAccess: Bool = Permissions.hasFullDiskAccess) -> [Leftover] {
+        guard let bid = app.bundleID?.lowercased() else { return [] }
+        // Apple's apps share their files with macOS: only what is known to be Xcode's own is listed.
+        if bid.hasPrefix("com.apple.") {
+            let isOnlyXcode = bid == "com.apple.dt.xcode" && installed.filter { $0.bundleID?.lowercased() == bid && $0.url != app.url }.isEmpty
+            return isOnlyXcode ? optional(xcodeFolders, home: home, fm: fm,
+                                          note: String(localized: "Developer data. Other tools may use it.")) : []
+        }
         let real = { (u: URL) in u.resolvingSymlinksInPath().standardizedFileURL.path }
         let appPath = real(app.url)
         let others = installed.filter { real($0.url) != appPath }
@@ -329,6 +336,16 @@ public enum Uninstaller {
         scan(lib.appendingPathComponent("Caches"), .caches, byIDOrName)
         scan(lib.appendingPathComponent("WebKit"), .caches, byID)
         scan(lib.appendingPathComponent("Containers"), .container, byID)
+        // Some containers are named by a UUID, with the app's ID inside. Without Full Disk Access, reading it would
+        // make macOS ask about every other app's data.
+        if fullDiskAccess {
+            for u in (try? fm.contentsOfDirectory(at: lib.appendingPathComponent("Containers"), includingPropertiesForKeys: nil)) ?? []
+            where UUID(uuidString: u.lastPathComponent) != nil {
+                let metadata = NSDictionary(contentsOf: u.appendingPathComponent(".com.apple.containermanagerd.metadata.plist"))
+                guard let id = (metadata?["MCMMetadataIdentifier"] as? String)?.lowercased(), let found = byID(id) else { continue }
+                add(u, .container, found, .trash(u))
+            }
+        }
         // Group containers are named "<team ID>.<group ID>"; the group ID usually starts with the app's ID.
         scan(lib.appendingPathComponent("Group Containers"), .container) { n in
             let parts = n.split(separator: ".", maxSplits: 1)
@@ -365,6 +382,12 @@ public enum Uninstaller {
             add(u, .installers, found, .run(Command("/usr/sbin/pkgutil", "--forget", pkg), admin: true), size: 0)
         }
 
+        // Machines and disks kept outside the usual folders: shown, so they are not forgotten, and never preselected.
+        if !hasCopy {
+            let elsewhere = machineFolders.filter { isListed(app, in: $0.apps) }.flatMap(\.folders)
+            out += optional(elsewhere, home: home, fm: fm, note: String(localized: "May hold virtual machine disks."))
+        }
+
         // A path found twice stays preselected if either match was certain.
         let certain = Set(out.filter(\.selected).map(\.url.standardizedFileURL))
         var seen = Set<URL>()
@@ -374,6 +397,25 @@ public enum Uninstaller {
             return item
         }
     }
+
+    /// Those of `folders`, relative to the home folder, that exist, as files to remove only if the user ticks them.
+    private static func optional(_ folders: [String], home: URL, fm: FileManager, note: String) -> [Leftover] {
+        folders.map { home.appendingPathComponent($0) }.filter { fm.fileExists(atPath: $0.path) }.map {
+            Leftover(url: $0, size: FileSize.allocated($0), kind: .supportingFiles, action: .trash($0), selected: false, note: note)
+        }
+    }
+
+    /// Not Archives nor the user's settings, which cannot be made again.
+    private static let xcodeFolders = ["Library/Developer/Xcode/DerivedData", "Library/Developer/Xcode/iOS DeviceSupport",
+                                       "Library/Developer/CoreSimulator", "Library/Caches/com.apple.dt.Xcode"]
+
+    private static let machineFolders: [(apps: Set<String>, folders: [String])] = [
+        (["podman desktop", "io.podmandesktop.podmandesktop"], [".local/share/containers"]),
+        (["orbstack", "dev.kdrag0n.macvirt"], [".orbstack", "Library/Group Containers/HUAQ24HBR6.dev.orbstack"]),
+        (["parallels desktop", "com.parallels.desktop.console"], ["Parallels"]),
+        (["virtualbox", "org.virtualbox.app.virtualbox"], ["VirtualBox VMs"]),
+        (["vmware fusion", "com.vmware.fusion"], ["Virtual Machines.localized"]),
+    ]
 
     /// The IDs of the helpers inside the bundle that share the app's vendor (`com.acme.`), so a bundled third-party
     /// updater is not taken for the app's. Privileged helpers in LaunchServices are named after their ID.

@@ -1,3 +1,4 @@
+import AppKit
 import CoreServices
 import Foundation
 
@@ -175,14 +176,21 @@ public struct ApplicationsEngine: ScanEngine {
 
     // MARK: Leftovers
 
-    static func leftovers(installed: [InstalledApp]) -> ResultGroup {
+    /// Whether macOS knows an app with this ID somewhere the list of installed apps does not look. One in a Trash
+    /// does not count.
+    static func isRegistered(_ id: String) -> Bool {
+        guard let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: id) else { return false }
+        return !url.path.contains("/.Trash")
+    }
+
+    static func leftovers(installed: [InstalledApp], library lib: URL = Paths.library,
+                          isRegistered: (String) -> Bool = ApplicationsEngine.isRegistered) -> ResultGroup {
         var ids = Set(installed.compactMap { $0.bundleID?.lowercased() })
         // The command line tool has no bundle id of its own, and TidyMac's data is never a leftover.
         ids.formUnion([BundleMigration.bundleID, Bundle.main.bundleIdentifier].compactMap { $0?.lowercased() })
         // Vendors share data between their apps and helpers (com.adobe.*, com.microsoft.*),
         // so anything from a vendor with an installed app is kept.
         let vendors = Set(ids.map { $0.split(separator: ".").prefix(2).joined(separator: ".") })
-        let lib = Paths.library
         var items: [ResultItem] = []
         for (dir, ext) in [("Application Support", ""), ("Containers", ""), ("Caches", ""), ("Preferences", "plist"),
                            ("Saved Application State", "savedState"), ("HTTPStorages", ""), ("WebKit", "")] {
@@ -194,6 +202,7 @@ public struct ApplicationsEngine: ScanEngine {
                 // Helpers and extensions use the parent app's ID as prefix.
                 if ids.contains(where: { id == $0 || id.hasPrefix($0 + ".") || $0.hasPrefix(id + ".") }) { continue }
                 if vendors.contains(id.split(separator: ".").prefix(2).joined(separator: ".")) { continue }
+                if isRegistered(name) { continue }
                 items.append(.file(u, subtitle: String(localized: "\(dir) · no matching app"), selected: false))
             }
         }
