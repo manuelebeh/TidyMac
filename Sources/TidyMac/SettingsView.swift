@@ -457,6 +457,7 @@ struct GeneralSettingsView: View {
                 }
             }
             UpdateSettingsView()
+            CommandLineSettings()
             if Bundle.main.bundleIdentifier != nil {
                 SettingsSection {
                     HStack {
@@ -473,6 +474,43 @@ struct GeneralSettingsView: View {
         // Picks up access granted in System Settings while this window was open.
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             fullDiskAccess = Permissions.hasFullDiskAccess
+        }
+    }
+}
+
+/// Offers to put `tidymac` on the PATH. Not shown by a copy that has no tool to link to.
+struct CommandLineSettings: View {
+    @State private var state = CommandLineLink.state()
+    @State private var failure: String?
+
+    var body: some View {
+        if state != .unavailable {
+            SettingsSection("Command Line") {
+                HStack {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Command line tool")
+                        Text(detail).font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
+                    }
+                    Spacer()
+                    if state == .absent || state == .elsewhere {
+                        Button(state == .absent ? String(localized: "Install") : String(localized: "Update Link")) {
+                            do { try CommandLineLink.install(); failure = nil } catch { failure = error.localizedDescription }
+                            state = CommandLineLink.state()
+                        }
+                    }
+                }
+                if let failure { Text(failure).font(.caption).foregroundStyle(DS.danger) }
+            }
+        }
+    }
+
+    private var detail: String {
+        let path = Paths.abbreviate(CommandLineLink.location)
+        return switch state {
+        case .installed: String(localized: "Installed at \(path). If your terminal does not find tidymac, add ~/.local/bin to your PATH.")
+        case .elsewhere: String(localized: "\(path) points to another copy of TidyMac.")
+        case .occupied: String(localized: "\(path) is already used by something else.")
+        case .absent, .unavailable: String(localized: "Adds the tidymac command at \(path), to scan your Mac from a terminal. No password is needed.")
         }
     }
 }
