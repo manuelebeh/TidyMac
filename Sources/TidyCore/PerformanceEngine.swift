@@ -8,14 +8,75 @@ public struct LaunchItem: Sendable {
     public let isSystemWide: Bool
     public let isDaemon: Bool
 
-    /// The job points to a binary that no longer exists.
-    public var isBroken: Bool {
-        guard let exe = executable, exe.hasPrefix("/") else { return false }
-        return !FileManager.default.fileExists(atPath: exe)
+    /// The job points to a program or a script that no longer exists.
+    public var isBroken: Bool { missingProgram() != nil }
+
+    /// The file the job cannot run without, when it is known to be gone. An interpreter says nothing about the job:
+    /// the script it is given is checked too.
+    func missingProgram(home: URL = Paths.home) -> String? {
+        [executable, script].compactMap { $0 }.first { LaunchItems.isGone($0, home: home) }
+    }
+
+    /// The script an interpreter is started with, or nil when it cannot be told apart from the other arguments.
+    private var script: String? {
+        guard let name = executable.map({ ($0 as NSString).lastPathComponent }),
+              name.range(of: #"^(sh|bash|zsh|dash|ksh|csh|tcsh|python[0-9.]*|ruby|perl|php|node|osascript)$"#,
+                         options: .regularExpression) != nil else { return nil }
+        for argument in arguments.dropFirst() {
+            guard argument.hasPrefix("-") else { return argument }
+            // The code or the module is given instead of a script, or a long option may take the next argument.
+            if argument.hasPrefix("--") ? !argument.contains("=") : argument.contains(where: { "cem".contains($0) }) { return nil }
+        }
+        return nil
     }
 }
 
 public enum LaunchItems {
+    /// Folders where macOS may hide what is there, or ask the user before showing it.
+    private static let privateFolders = ["Desktop", "Documents", "Downloads", "Library/Mobile Documents",
+                                         "Library/CloudStorage", "Library/Containers", "Library/Group Containers"]
+
+    /// Whether `path` is known not to exist: a file that is only out of reach is not gone. False for a relative path,
+    /// for what is on another drive or in a private folder, and whenever the disk gives any answer but "no such file".
+    /// Links are followed one step at a time, so nothing behind one is read before it is checked.
+    static func isGone(_ path: String, home: URL = Paths.home) -> Bool {
+        guard path.hasPrefix("/") else { return false }
+        // `realpath`, not `resolvingSymlinksInPath`, which drops the `/private` the walk below goes through.
+        let homePath = realpath(home.path, nil).map { pointer in
+            defer { free(pointer) }
+            return String(cString: pointer)
+        } ?? home.path
+        let unreadable = (["/Volumes"] + privateFolders.flatMap { [homePath + "/" + $0, home.path + "/" + $0] })
+            .map { $0.lowercased() }
+        var remaining = (path as NSString).pathComponents.filter { $0 != "/" }
+        var folder = "/", links = 0
+        while !remaining.isEmpty {
+            // The whole path, so a private folder is left alone even when one above it is already missing.
+            let whole = NSString.path(withComponents: [folder] + remaining).lowercased()
+            if unreadable.contains(where: { whole == $0 || whole.hasPrefix($0 + "/") }) { return false }
+            let next = (folder as NSString).appendingPathComponent(remaining.removeFirst())
+            var info = stat()
+            if lstat(next, &info) != 0 {
+                guard errno == ENOENT, let listing = opendir(folder) else { return false }
+                closedir(listing)
+                return true
+            }
+            if info.st_mode & S_IFMT == S_IFLNK {
+                links += 1
+                guard links <= 32, let target = try? FileManager.default.destinationOfSymbolicLink(atPath: next) else { return false }
+                let parts = (target as NSString).pathComponents.filter { $0 != "/" }
+                remaining = parts + remaining
+                if target.hasPrefix("/") { folder = "/" }
+            } else if remaining.first == ".." {
+                remaining.removeFirst()
+                folder = (next as NSString).deletingLastPathComponent
+            } else {
+                folder = next
+            }
+        }
+        return false
+    }
+
     public static func all() -> [LaunchItem] {
         let dirs: [(URL, Bool, Bool)] = [
             (Paths.library.appendingPathComponent("LaunchAgents"), false, false),
@@ -94,8 +155,7 @@ public struct PerformanceEngine: ScanEngine {
                        subtitle: (li.isDaemon ? String(localized: "System daemon") : li.isSystemWide ? String(localized: "Agent for all users") : String(localized: "User agent"))
                            + (li.isBroken ? String(localized: " · broken") : ""),
                        url: li.plist, action: .removeLaunchItem(li.plist, admin: li.isSystemWide),
-                       selectedByDefault: li.isBroken, badge: li.isBroken ? String(localized: "Broken") : nil,
-                       costsNothing: li.isBroken)
+                       selectedByDefault: false, badge: li.isBroken ? String(localized: "Broken") : nil)
         }
 
         let snapshots = (LocalSnapshotReader.read()?.removable ?? []).map { s in

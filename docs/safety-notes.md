@@ -3,6 +3,32 @@
 Every time TidyMac removed, or could have removed, something it should not have. Each entry names the test that would
 catch it again. A lesson that is only written down is not done.
 
+## 2026-12-07: A launch agent was called broken because its program was out of reach
+
+Found in an internal review, no report. **Affected:** 1.0.0-rc.1, 1.0.0-rc.2 and 1.0.0-rc.3.
+
+### What happened
+
+TidyMac called a launch agent broken whenever it could not see its program, which is also the case for a program on an
+unplugged drive or in a folder macOS keeps private. A broken agent was preselected, and an Automations rule with Broken
+Login Items could stop and remove it with nobody watching.
+
+### What could be lost
+
+A background job that works again once the drive is back. Its file went to the Trash, so it could be put back until the
+Trash was emptied.
+
+### What changed
+
+A program is missing only when the disk says there is no such file, its closest existing folder can be listed, and it is
+neither on another drive nor in a private folder. For a job that starts an interpreter, the script is checked too. A
+broken agent is never preselected, is "Check First", and automations no longer offer Broken Login Items.
+
+### What catches it now
+
+`Tests/TidyCoreTests/BrokenLaunchItemTests.swift`: `testWhatIsOutOfReachIsNotGone`,
+`testLinksAreFollowedBeforeAnswering` and `testABrokenAgentIsNeverPreselectedNorUnattended`.
+
 ## 2026-12-07: One click and automations took what costs something to lose
 
 Found in an internal review, no report. **Affected:** 1.0.0-rc.1, 1.0.0-rc.2 and 1.0.0-rc.3.

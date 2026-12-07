@@ -34,7 +34,8 @@ public struct CleanupEngine: ScanEngine {
 
     /// Categories safe to clean with nobody watching: Full Scan keeps their selection and Settings › Automations offers them.
     /// Not Mail Attachments: one edited and saved in place exists nowhere else.
-    public static let unattended: Set<String> = ["user-cache", "user-logs", "xcode", "broken-prefs", "broken-login", "ai-junk", "trash"]
+    /// Not Broken Login Items: a missing program may come back, so someone has to look.
+    public static let unattended: Set<String> = ["user-cache", "user-logs", "xcode", "broken-prefs", "ai-junk", "trash"]
 
     /// Categories whose items are deleted for good: an automation that includes one always asks first.
     public static let permanent: Set<String> = ["trash"]
@@ -324,9 +325,16 @@ public struct CleanupEngine: ScanEngine {
                      String(localized: "Preference files that can no longer be read and may make apps misbehave."), "wrench.adjustable", items)
     }
 
-    @Sendable static func brokenLoginItems() -> ResultGroup {
-        let items = LaunchItems.all().filter { $0.isBroken && !$0.isSystemWide }
-            .map { ResultItem.file($0.plist, subtitle: String(localized: "Missing: \($0.executable ?? "?")"), action: .removeLaunchItem($0.plist, admin: false), costsNothing: true) }
+    @Sendable static func brokenLoginItems() -> ResultGroup { brokenLoginItems(LaunchItems.all()) }
+
+    /// Never preselected: a program can be missing for a while, during an update for one.
+    static func brokenLoginItems(_ launchItems: [LaunchItem], home: URL = Paths.home) -> ResultGroup {
+        let items = launchItems.filter { !$0.isSystemWide }.compactMap { item in
+            item.missingProgram(home: home).map {
+                ResultItem.file(item.plist, subtitle: String(localized: "Missing: \($0)"), selected: false,
+                                action: .removeLaunchItem(item.plist, admin: false))
+            }
+        }
         return group("broken-login", String(localized: "Broken Login Items"),
                      String(localized: "Launch agents pointing to apps that are no longer installed."), "bolt.slash", items)
     }

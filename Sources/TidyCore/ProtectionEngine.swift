@@ -117,7 +117,7 @@ public struct ProtectionEngine: ScanEngine {
         var items: [ResultItem] = []
         for li in LaunchItems.all() where !li.label.hasPrefix("com.apple.") {
             guard let exe = li.executable else { continue }
-            if li.isBroken { continue } // reported by Cleanup as a broken login item
+            if LaunchItems.isGone(exe) { continue } // reported by Cleanup as a broken login item
             var reasons: [String] = []
             // Jobs that start a system tool (sh, open, osascript...) are judged by the paths they pass it.
             let isSystemTool = !exe.hasPrefix("/") || ["/bin/", "/usr/bin/", "/usr/sbin/", "/sbin/", "/System/"].contains { exe.hasPrefix($0) }
