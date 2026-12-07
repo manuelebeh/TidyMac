@@ -524,6 +524,7 @@
 "Performance" = "Performances";
 "Personal Files" = "Fichiers personnels";
 "Photos that look nearly the same, such as bursts and edits. The largest one is kept." = "Photos presque identiques, comme les rafales et les retouches. La plus grande est conservée.";
+"Developer data. Other tools may use it." = "Données de développement. D’autres outils peuvent les utiliser.";
 "Photos" = "Photos";
 "Media" = "Médias";
 "Documents" = "Documents";
