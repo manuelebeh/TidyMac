@@ -21,11 +21,9 @@
 "%@ is open" = "%@ est ouverte";
 "%@ is using it" = "%@ l’utilise";
 "%@: remove unused packages" = "%@ : retirer les paquets inutilisés";
-"For when something is wrong: pick what you need. Most tasks ask for your administrator password once." = "Pour quand quelque chose ne va pas : choisissez ce qu’il vous faut. La plupart des tâches demandent une fois votre mot de passe administrateur.";
 "Keeps what is still used. What is removed cannot be put back." = "Garde ce qui sert encore. Ce qui est retiré ne peut pas être remis.";
 "Deleted for Good" = "Supprimé définitivement";
 "%@ is running. Try again once it is done." = "%@ est en cours d’exécution. Réessayez quand il aura terminé.";
-"Maintenance tasks, for when something is wrong." = "Tâches d’entretien, pour quand quelque chose ne va pas.";
 "Some items were left for later" = "Certains éléments sont à refaire plus tard";
 "%@ is still installed, so its files were not touched. %@" = "%1$@ est toujours installée, ses fichiers n’ont donc pas été touchés. %2$@";
 "%@ is ready to be updated. Get the latest features and security fixes." = "%@ peut être mise à jour. Profitez des dernières fonctionnalités et corrections de sécurité.";
@@ -150,6 +148,8 @@
 "Calculating..." = "Calcul...";
 "Calendar" = "Calendrier";
 "Camera" = "Caméra";
+"For when something is wrong: pick what you need. Most tasks ask for your administrator password once." = "Pour quand quelque chose ne va pas : choisissez ce qu’il vous faut. La plupart des tâches demandent une fois votre mot de passe administrateur.";
+"Maintenance tasks, for when something is wrong." = "Tâches d’entretien, pour quand quelque chose ne va pas.";
 "Can't be quit" = "Impossible à quitter";
 "Cancel" = "Annuler";
 "Capacity" = "Capacité";
