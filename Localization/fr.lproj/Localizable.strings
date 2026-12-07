@@ -21,8 +21,6 @@
 "%@ is open" = "%@ est ouverte";
 "%@ is using it" = "%@ l’utilise";
 "%@: remove unused packages" = "%@ : retirer les paquets inutilisés";
-"Disk images and packages. Remove those whose app you have installed." = "Images disque et paquets. Supprimez ceux dont l’app est installée.";
-"Installers in Downloads" = "Installeurs dans Téléchargements";
 "Keeps what is still used. What is removed cannot be put back." = "Garde ce qui sert encore. Ce qui est retiré ne peut pas être remis.";
 "Deleted for Good" = "Supprimé définitivement";
 "%@ is running. Try again once it is done." = "%@ est en cours d’exécution. Réessayez quand il aura terminé.";
@@ -200,6 +198,8 @@
 "Connected disk is almost full" = "Le disque connecté est presque plein";
 "Connected" = "Connecté";
 "Consider quitting some unimportant applications to relieve stress on Mac’s memory." = "Quittez quelques applications peu importantes pour soulager la mémoire du Mac.";
+"Disk images and packages. Remove those whose app you have installed." = "Images disque et paquets. Supprimez ceux dont l’app est installée.";
+"Installers in Downloads" = "Installeurs dans Téléchargements";
 "Contacts" = "Contacts";
 "Container" = "Conteneur";
 "Cookies" = "Cookies";
