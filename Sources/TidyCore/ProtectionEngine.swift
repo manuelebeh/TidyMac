@@ -113,6 +113,20 @@ public struct ProtectionEngine: ScanEngine {
 
     /// Not a signature engine: flags third-party launch items whose executable is missing,
     /// unsigned, or lives in a temporary/hidden location - the usual adware persistence pattern.
+    /// Folders in the home folder where developer tools install what they run in the background.
+    static let toolFolders: Set<String> = [".asdf", ".bun", ".cargo", ".colima", ".docker", ".local", ".nvm", ".orbstack",
+                                           ".pyenv", ".rbenv", ".rustup", ".sdkman", ".volta"]
+
+    static func isHiddenOrTemporary(_ path: String, home: String = Paths.home.path) -> Bool {
+        if path.contains("/tmp/") || path.contains("/private/var/folders/") { return true }
+        var parts = path.split(separator: "/").map(String.init)
+        if path.hasPrefix(home + "/") {
+            parts = path.dropFirst(home.count + 1).split(separator: "/").map(String.init)
+            if let first = parts.first, toolFolders.contains(first) { parts.removeFirst() }
+        }
+        return parts.contains { $0.hasPrefix(".") }
+    }
+
     @Sendable static func suspiciousLaunchItems() -> ResultGroup {
         var items: [ResultItem] = []
         for li in LaunchItems.all() where !li.label.hasPrefix("com.apple.") {
@@ -127,7 +141,7 @@ public struct ProtectionEngine: ScanEngine {
                 let check = Shell.run("/usr/bin/codesign", ["--verify", exe])
                 if check.status != 0 { reasons.append(String(localized: "unsigned or invalid signature")) }
             }
-            if paths.contains(where: { $0.contains("/tmp/") || $0.contains("/private/var/folders/") || $0.split(separator: "/").contains(where: { $0.hasPrefix(".") }) }) {
+            if paths.contains(where: { isHiddenOrTemporary($0) }) {
                 reasons.append(String(localized: "runs from a hidden or temporary folder"))
             }
             guard !reasons.isEmpty else { continue }
@@ -167,6 +181,8 @@ public struct ProtectionEngine: ScanEngine {
         }
         add("Safari/History.db", String(localized: "Browsing History"), String(localized: "Safari"))
         add("Cookies/Cookies.binarycookies", String(localized: "Cookies"), String(localized: "Safari"))
+        // Where Safari keeps them since it is sandboxed.
+        add("Containers/com.apple.Safari/Data/Library/Cookies/Cookies.binarycookies", String(localized: "Cookies"), String(localized: "Safari"))
         items += recentItemsLists(library: lib)
         return ResultGroup(id: "privacy", title: String(localized: "Privacy"),
                            description: String(localized: "Browsing history, cookies and recent items lists. Quit the browser before removing its data."),

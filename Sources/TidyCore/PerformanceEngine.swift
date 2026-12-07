@@ -95,6 +95,29 @@ public enum LaunchItems {
     }
 }
 
+extension PerformanceEngine {
+    /// One login item per line, as name, tab, path: a name may contain the ", " AppleScript joins a list with.
+    static let loginItemsScript = """
+    set out to ""
+    tell application "System Events"
+        repeat with i in login items
+            set out to out & (name of i) & tab & (path of i) & linefeed
+        end repeat
+    end tell
+    return out
+    """
+
+    /// TidyMac's own is left out: Settings › General turns it off.
+    static func loginItemNames(_ output: String) -> [String] {
+        output.split(whereSeparator: \.isNewline).compactMap { line in
+            let fields = line.split(separator: "\t", maxSplits: 1, omittingEmptySubsequences: false).map(String.init)
+            guard let name = fields.first, !name.isEmpty else { return nil }
+            let path = fields.count > 1 ? fields[1] : ""
+            return (path as NSString).lastPathComponent == "TidyMac.app" ? nil : name
+        }
+    }
+}
+
 /// Performance module: maintenance tasks, login items, background items.
 public struct PerformanceEngine: ScanEngine {
     public init() {}
@@ -142,12 +165,11 @@ public struct PerformanceEngine: ScanEngine {
         }
 
         progress(String(localized: "Login items"))
-        let loginNames = Shell.osascript("tell application \"System Events\" to get the name of every login item").output
-        let logins = loginNames.isEmpty || loginNames.contains("execution error") ? [] :
-            loginNames.components(separatedBy: ", ").map {
-                ResultItem(id: "login:\($0)", title: $0, subtitle: String(localized: "Opens when you log in"),
-                           action: .removeLoginItem(name: $0), selectedByDefault: false)
-            }
+        let listing = Shell.osascript(Self.loginItemsScript)
+        let logins = listing.status != 0 ? [] : Self.loginItemNames(listing.output).map {
+            ResultItem(id: "login:\($0)", title: $0, subtitle: String(localized: "Opens when you log in"),
+                       action: .removeLoginItem(name: $0), selectedByDefault: false)
+        }
 
         progress(String(localized: "Background items"))
         let agents = LaunchItems.all().filter { !$0.label.hasPrefix("com.apple.") }.map { li in

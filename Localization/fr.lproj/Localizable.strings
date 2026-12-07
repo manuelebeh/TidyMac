@@ -21,6 +21,8 @@
 "%@ is open" = "%@ est ouverte";
 "%@ is using it" = "%@ l’utilise";
 "%@: remove unused packages" = "%@ : retirer les paquets inutilisés";
+"'%@' is unsigned or runs from an unusual folder. It may well be legitimate: review it in Protection." = "« %@ » n’est pas signé ou s’exécute depuis un dossier inhabituel. Il peut très bien être légitime : examinez-le dans Protection.";
+"Check a background item" = "Vérifiez un élément en arrière-plan";
 "Keeps what is still used. What is removed cannot be put back." = "Garde ce qui sert encore. Ce qui est retiré ne peut pas être remis.";
 "Deleted for Good" = "Supprimé définitivement";
 "%@ is running. Try again once it is done." = "%@ est en cours d’exécution. Réessayez quand il aura terminé.";
@@ -52,10 +54,8 @@
 "%lldd %lldh" = "%1$lld j %2$lld h";
 "%lldh %lldm remaining" = "%1$lld h %2$lld min restantes";
 "%lldh %lldm" = "%1$lld h %2$lld min";
-"'%@' has traits common to adware. Review it in Protection before removing it." = "« %@ » présente des traits courants chez les logiciels publicitaires. Examinez-le dans Protection avant de le supprimer.";
 "+%@ this month" = "+%@ ce mois-ci";
 "0 KB/sec" = "0 Ko/s";
-"A background item looks suspicious" = "Un élément d’arrière-plan semble suspect";
 "A Drive Is Connected" = "Un disque est connecté";
 "A check asks GitHub for the latest release of TidyMac and sends nothing about your Mac. An automatic install downloads the signed release, checks it was made by the same developer, and swaps it in the next time you quit TidyMac." = "Une vérification demande à GitHub la dernière version de TidyMac et n’envoie rien sur votre Mac. Une installation automatique télécharge la version signée, vérifie qu’elle vient du même développeur et la remplace à la prochaine fermeture de TidyMac.";
 "A clean screen, a happy Mac. Give your screen a clean every couple of weeks - we can send you a gentle nudge when it's time." = "Écran propre, Mac heureux. Nettoyez votre écran toutes les deux semaines : nous pouvons vous le rappeler le moment venu.";

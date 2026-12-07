@@ -217,8 +217,8 @@ public enum HealthAlerts {
         if let threats = r.threats { state.threatKeys = threats.map(\.key) }
         if s.threats {
             for t in r.threats ?? [] {
-                out.append(Alert(kind: .threat, key: t.key, title: String(localized: "A background item looks suspicious"),
-                                 body: String(localized: "'\(t.name)' has traits common to adware. Review it in Protection before removing it."),
+                out.append(Alert(kind: .threat, key: t.key, title: String(localized: "Check a background item"),
+                                 body: String(localized: "'\(t.name)' is unsigned or runs from an unusual folder. It may well be legitimate: review it in Protection."),
                                  target: "protection"))
             }
         }
