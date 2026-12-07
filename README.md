@@ -97,6 +97,8 @@ Installing with Homebrew puts it on your `PATH`. Otherwise it is inside the app:
 /Applications/TidyMac.app/Contents/Helpers/tidymac --help
 ```
 
+Releases that are not notarized are blocked by macOS the first time you run `tidymac`, as the app is: it waits, or ends with `killed`. Allow it in System Settings › Privacy & Security, then run it again.
+
 | Command | What it prints |
 |---|---|
 | `tidymac scan` | what the Full Scan finds |
