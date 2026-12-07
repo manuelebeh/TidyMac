@@ -229,7 +229,7 @@ final class TidyCoreTests: XCTestCase {
     func testIssuesFlagLowDiskAndBigTrash() {
         let s = SystemMonitor.Storage(name: "HD", total: 500_000_000_000, available: 5_000_000_000)
         let m = SystemMonitor.Memory(total: 1, active: 0, wired: 0, compressed: 0, available: 1, swapUsed: 0, pressureLevel: 1)
-        let kinds = SystemMonitor.issues(storage: s, memory: m, trashSize: 2_000_000_000, trashedApps: 1).map(\.kind)
+        let kinds = SystemMonitor.issues(storage: s, memory: m, trashSize: 3_000_000_000, trashedApps: 1).map(\.kind)
         XCTAssertEqual(kinds, [.lowDiskSpace, .trashSize, .trashedApps])
     }
 
