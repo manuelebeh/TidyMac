@@ -42,7 +42,7 @@ struct LargeCommand: ParsableCommand {
         var files = ClutterEngine.index(root)
         if let unused {
             let cutoff = start.addingTimeInterval(-unused.seconds)
-            files = files.filter { $0.accessed < cutoff }
+            files = files.filter { ClutterEngine.lastOpened($0) < cutoff }
         }
         let found = ClutterEngine.largeAndOld(files, minSize: minSize.bytes)
         // The app's description names its own size limit.
