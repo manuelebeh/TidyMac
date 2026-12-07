@@ -21,8 +21,6 @@
 "%@ is open" = "%@ est ouverte";
 "%@ is using it" = "%@ l’utilise";
 "%@: remove unused packages" = "%@ : retirer les paquets inutilisés";
-"'%@' is unsigned or runs from an unusual folder. It may well be legitimate: review it in Protection." = "« %@ » n’est pas signé ou s’exécute depuis un dossier inhabituel. Il peut très bien être légitime : examinez-le dans Protection.";
-"Check a background item" = "Vérifiez un élément en arrière-plan";
 "Keeps what is still used. What is removed cannot be put back." = "Garde ce qui sert encore. Ce qui est retiré ne peut pas être remis.";
 "Deleted for Good" = "Supprimé définitivement";
 "%@ is running. Try again once it is done." = "%@ est en cours d’exécution. Réessayez quand il aura terminé.";
@@ -698,6 +696,8 @@
 "There are no applications you haven’t used in over six months." = "Aucune application n’est restée inutilisée depuis plus de six mois.";
 "There are no recommendations for today." = "Aucune recommandation pour aujourd’hui.";
 "Third party audio plugins will appear here." = "Les modules audio de tiers apparaîtront ici.";
+"'%@' is unsigned or runs from an unusual folder. It may well be legitimate: review it in Protection." = "« %@ » n’est pas signé ou s’exécute depuis un dossier inhabituel. Il peut très bien être légitime : examinez-le dans Protection.";
+"Check a background item" = "Vérifiez un élément en arrière-plan";
 "This drive is in good condition." = "Ce disque est en bon état.";
 "This folder is required for the system to operate. It’s not recommended to remove system folders." = "Ce dossier est nécessaire au fonctionnement du système. Il est déconseillé de supprimer les dossiers système.";
 "This includes items from all selected folders." = "Cela inclut les éléments de tous les dossiers sélectionnés.";
