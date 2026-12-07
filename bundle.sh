@@ -18,8 +18,11 @@ if [[ -n $UNIVERSAL ]]; then build_flags+=(--arch arm64 --arch x86_64); fi
 swift build $build_flags
 
 APP=build/TidyMac.app
-rm -rf "$APP"; mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
-cp "$(swift build $build_flags --show-bin-path)/TidyMac" "$APP/Contents/MacOS/TidyMac"
+BIN=$(swift build $build_flags --show-bin-path)
+rm -rf "$APP"; mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Helpers" "$APP/Contents/Resources"
+cp "$BIN/TidyMac" "$APP/Contents/MacOS/TidyMac"
+# The command line tool, under the name people type.
+cp "$BIN/tidymac-cli" "$APP/Contents/Helpers/tidymac"
 cp Packaging/TidyMac.icns "$APP/Contents/Resources/TidyMac.icns"
 cp -R Localization/*.lproj "$APP/Contents/Resources/"
 cat > "$APP/Contents/Info.plist" <<PL
@@ -54,7 +57,9 @@ cat > "$APP/Contents/Info.plist" <<PL
 PL
 
 # The hardened runtime is what notarization requires, so every build runs under the same rules as a release.
-sign_flags=(--force --options runtime --entitlements Packaging/TidyMac.entitlements --sign "$SIGN_ID")
+sign_flags=(--force --options runtime --sign "$SIGN_ID")
 if [[ $SIGN_ID != - ]]; then sign_flags+=(--timestamp); fi
-codesign $sign_flags "$APP"
+# Nested code is signed first, then sealed by the app's own signature.
+codesign $sign_flags --identifier $BUNDLE_ID.cli "$APP/Contents/Helpers/tidymac"
+codesign $sign_flags --entitlements Packaging/TidyMac.entitlements "$APP"
 echo "$APP"

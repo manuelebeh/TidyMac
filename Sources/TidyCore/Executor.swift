@@ -317,7 +317,8 @@ public enum Executor {
         return "\(steps[0]); if [ ! -e \(path) ] && [ ! -L \(path) ]; then \(steps.dropFirst().joined(separator: "; ")); fi"
     }
 
-    static func needsRoot(_ action: ItemAction) -> Bool {
+    /// Whether running the action asks for the administrator password.
+    public static func needsRoot(_ action: ItemAction) -> Bool {
         switch action {
         case .adminDelete: true
         case .run(_, let admin), .removeLaunchItem(_, let admin): admin
@@ -447,6 +448,12 @@ public enum Shell {
         let tools = ["/opt/homebrew/bin", "/usr/local/bin"] + [".local/bin", "Library/pnpm"].map { home.appendingPathComponent($0).path }
         env["PATH"] = (current + tools.filter { !current.contains($0) }).joined(separator: ":")
         return env
+    }
+
+    /// Where a tool is installed, looked for as `Command.tool` would find it.
+    public static func path(of tool: String) -> String? {
+        (environment()["PATH"] ?? "").split(separator: ":").map { "\($0)/\(tool)" }
+            .first { FileManager.default.isExecutableFile(atPath: $0) }
     }
 
     /// How long a reading may take. A tool that hangs, such as `docker` with a dead daemon or a Bluetooth query, would

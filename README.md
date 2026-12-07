@@ -80,18 +80,41 @@ Run it as an app bundle rather than with `swift run`: notifications and Open at 
 ```
 Sources/TidyCore   scan engines, actions, history, system readings, alert rules
 Sources/TidyMac    SwiftUI app: screens, menu bar tray, background monitor, settings
-Tests/             unit tests for the core library
+Sources/TidyCLI    the `tidymac` command line tool
+Tests/             unit tests for the core library and the command line tool
 bundle.sh          builds build/TidyMac.app
 Localization/      translations, copied into the app bundle
 Packaging/         release packaging, translation check, Homebrew cask template, app icon
 ```
 
-## Command line helpers
+## Command line
 
-These print results and quit. They never run a cleaning action.
+`tidymac` runs the same scans as the app from a terminal. It only reads: it has no command that removes or changes anything.
+
+Installing with Homebrew puts it on your `PATH`. Otherwise it is inside the app:
 
 ```bash
-build/TidyMac.app/Contents/MacOS/TidyMac --scan <module>   # smartCare, cleanup, protection, performance, applications, clutter
+/Applications/TidyMac.app/Contents/Helpers/tidymac --help
+```
+
+Releases that are not notarized are blocked by macOS the first time you run `tidymac`, as the app is: it waits, or ends with `killed`. Allow it in System Settings › Privacy & Security, then run it again.
+
+| Command | What it prints |
+|---|---|
+| `tidymac scan` | what the Full Scan finds |
+| `tidymac scan <module>` | one module: `cleanup`, `protection`, `performance`, `applications` or `clutter` (`--path <folder>` to look elsewhere than your home folder) |
+| `tidymac status` | disk, memory, battery and Trash |
+| `tidymac doctor` | version, Full Disk Access and the tools it found |
+
+- Add `--json` for scripts. The output carries a `schema_version`, sizes are in bytes, and an unknown value is `null`.
+- The app's ignore list and scan settings apply. `preselected` is what the app would tick, not a promise that removing it is safe.
+- App updates are only looked for with `--check-updates`, which asks developers' update feeds, the App Store and Homebrew. It does not refresh Homebrew's package list.
+- Full Disk Access is the one of your terminal, not of the app. Without it, `scan_status` is `partial`.
+- Exit codes: `0` done, `1` failed, `2` refused (wrong arguments, or run with `sudo`).
+
+The app itself keeps two helpers, which print and quit:
+
+```bash
 build/TidyMac.app/Contents/MacOS/TidyMac --health-check    # current readings and active alerts
 build/TidyMac.app/Contents/MacOS/TidyMac --check-update    # compares this version with the latest release
 ```

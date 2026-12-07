@@ -59,23 +59,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         MainActor.assumeIsolated { Self.applyAppearance() }
         // `--snapshot-tray <png>` renders the menu bar panel to an image and quits (for visual checks).
         let args = ProcessInfo.processInfo.arguments
-        // `--scan <module>` prints what a module's scan finds and quits. It never runs any action.
-        if let i = args.firstIndex(of: "--scan"), i + 1 < args.count, let module = Module(rawValue: args[i + 1]) {
-            let engine = module.engine(clutterRoot: Paths.home)
-            Task.detached {
-                let start = Date()
-                let groups = IgnoreList.apply(await engine.scan { _ in })
-                for g in groups {
-                    print("== \(g.title) - \(g.items.count) items, \(FileSize.format(g.totalSize)), \(g.items.filter(\.selectedByDefault).count) preselected")
-                    for item in g.items.prefix(8) {
-                        print("   [\(item.selectedByDefault ? "x" : " ")] \(item.title)\(item.badge.map { " <\($0)>" } ?? "") - \(item.subtitle ?? "") \(item.size.map(FileSize.format) ?? "")")
-                    }
-                }
-                print(String(format: "scan took %.1fs", Date().timeIntervalSince(start)))
-                exit(0)
-            }
-            return
-        }
         // `--snapshot-main <png> [module] [phase]` renders the main window (intro, or results with sample tiles, or done).
         if let i = args.firstIndex(of: "--snapshot-main"), i + 1 < args.count {
             MainActor.assumeIsolated {

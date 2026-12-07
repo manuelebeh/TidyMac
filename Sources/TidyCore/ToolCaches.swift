@@ -31,10 +31,7 @@ struct ToolCaches: Sendable {
     var isRunning: @Sendable (Tool) -> Bool?
 
     static let live = ToolCaches(
-        executable: { name in
-            (Shell.environment()["PATH"] ?? "").split(separator: ":").map { "\($0)/\(name)" }
-                .first { FileManager.default.isExecutableFile(atPath: $0) }
-        },
+        executable: { Shell.path(of: $0) },
         output: { path, arguments in
             // pnpm writes a probe file where it is started: an app's own folder is the read-only root of the disk.
             let r = Shell.run(path, arguments, in: Paths.home, timeout: 20)

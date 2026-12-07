@@ -40,5 +40,5 @@ body:
     id: scan
     attributes:
       label: Scan output
-      description: For a wrong scan result, the output of `TidyMac --scan <module>`. It never changes anything.
+      description: For a wrong scan result, the output of `/Applications/TidyMac.app/Contents/Helpers/tidymac scan <module>`. It never changes anything.
       render: text

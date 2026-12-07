@@ -12,9 +12,12 @@ cask "tidymac" do
     strategy :github_latest
   end
 
+  # TidyMac updates itself.
+  auto_updates true
   depends_on macos: ">= :ventura"
 
   app "TidyMac.app"
+  binary "#{appdir}/TidyMac.app/Contents/Helpers/tidymac"
 
   zap trash: [
     "~/Library/Caches/io.github.manuelebeh.TidyMac",

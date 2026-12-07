@@ -9,7 +9,7 @@ Open an issue with:
 - your macOS version and Mac model,
 - what you did, what you expected and what happened,
 - whether Full Disk Access and notifications are allowed for TidyMac,
-- for a wrong scan result, the output of `build/TidyMac.app/Contents/MacOS/TidyMac --scan <module>` (it never changes anything).
+- for a wrong scan result, the output of `/Applications/TidyMac.app/Contents/Helpers/tidymac scan <module>` (it never changes anything).
 
 Please do not paste personal file names or paths you would rather keep private.
 
@@ -45,12 +45,12 @@ Follow [Conventional Commits](https://www.conventionalcommits.org/):
 <type>(<scope>): <short summary in the imperative>
 ```
 
-Types: `feat`, `fix`, `refactor`, `perf`, `test`, `docs`, `build`, `chore`. Scopes in use: `core`, `ui`, `tray`. Keep commits small and each one buildable.
+Types: `feat`, `fix`, `refactor`, `perf`, `test`, `docs`, `build`, `chore`. Scopes in use: `core`, `ui`, `tray`, `cli`. Keep commits small and each one buildable.
 
 ## Code guidelines
 
 - Match the style of the surrounding code: naming, comment density and idioms.
-- `TidyCore` holds logic and has no UI. `TidyMac` holds SwiftUI views and system integration.
+- `TidyCore` holds logic and has no UI. `TidyMac` holds SwiftUI views and system integration. `TidyCLI` holds the command line tool, in English only.
 - Comments explain why, not what.
 - A command that only reads uses `Shell.run`'s default time limit, so a hung tool cannot freeze a scan. Pass `timeout: nil` only for what the user asked for. Log with `Log` (the system log), never `print`, and keep names of files and apps `privacy: .private`.
 
