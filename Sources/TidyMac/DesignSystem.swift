@@ -189,19 +189,21 @@ struct IconChip: View {
     }
 }
 
-/// "Recommended" / "Check First" tag on a result row.
+/// An item's `SafetyLevel` on a result row, with what it means on hover.
 struct StatusBadge: View {
-    enum Kind { case safe, check }
-    let kind: Kind
+    let level: SafetyLevel
 
     var body: some View {
-        let color = kind == .safe ? DS.safe : DS.caution
-        Text(kind == .safe ? String(localized: "Recommended") : String(localized: "Check First"))
+        let color = level == .safe ? DS.safe : DS.caution
+        Text(level == .safe ? String(localized: "Safe") : String(localized: "Check First"))
             .font(.system(size: 11, weight: .medium))
             .foregroundStyle(color)
             .padding(.horizontal, 8).padding(.vertical, 2.5)
             .background(Capsule().fill(color.opacity(0.13)))
             .fixedSize()
+            .help(level == .safe
+                  ? String(localized: "Nothing is deleted for good, and what is needed again comes back by itself.")
+                  : String(localized: "Look first: it can cost a download, a rebuild or a setting, or it cannot be undone."))
     }
 }
 
