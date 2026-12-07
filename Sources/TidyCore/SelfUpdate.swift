@@ -8,6 +8,8 @@ public enum SelfUpdate {
         public let page: URL
         /// The signed, notarized zip attached to the release, when it has one.
         public var archive: URL? = nil
+        /// The SHA-256 GitHub computed for the zip, in hex; nil when it gives none.
+        public var digest: String? = nil
     }
 
     public enum Outcome: Equatable, Sendable {
@@ -39,7 +41,8 @@ public enum SelfUpdate {
               root["draft"] as? Bool != true, root["prerelease"] as? Bool != true,
               let link = root["html_url"] as? String, let page = URL(string: link),
               page.scheme == "https", page.host == "github.com" else { return nil }
-        return Release(version: tag.hasPrefix("v") ? String(tag.dropFirst()) : tag, page: page, archive: archive(in: root))
+        return Release(version: tag.hasPrefix("v") ? String(tag.dropFirst()) : tag, page: page, archive: archive(in: root),
+                       digest: archive(in: root).flatMap { digest(of: $0, in: root) })
     }
 
     /// `TidyMac-<version>.zip`, served by GitHub over https. Anything else attached to the release is ignored.
@@ -52,6 +55,13 @@ public enum SelfUpdate {
             return url
         }
         return nil
+    }
+
+    static func digest(of archive: URL, in release: [String: Any]) -> String? {
+        let assets = release["assets"] as? [[String: Any]] ?? []
+        let asset = assets.first { $0["browser_download_url"] as? String == archive.absoluteString }
+        guard let value = asset?["digest"] as? String, value.hasPrefix("sha256:") else { return nil }
+        return value.dropFirst("sha256:".count).lowercased()
     }
 
     public static func outcome(current: String, latest: Release?) -> Outcome {
