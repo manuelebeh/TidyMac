@@ -84,8 +84,11 @@ public struct PutBackReport: Sendable {
 
 /// Moves things from a Trash back to where they were, only when both ends are still what the receipt says.
 public enum PutBack {
+    /// Waits for a cleaning in progress, in the app or in `tidymac`: both rewrite the receipts and History.
     public static func run(_ moves: [TrashMove], home: URL = Paths.home) -> PutBackReport {
-        run(moves, home: home, launch: LaunchJobs())
+        let turn = RunLock.acquireBlocking(home: home)
+        defer { turn.release() }
+        return run(moves, home: home, launch: LaunchJobs())
     }
 
     static func run(_ moves: [TrashMove], home: URL, launch: LaunchJobs) -> PutBackReport {

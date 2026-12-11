@@ -181,14 +181,12 @@ public enum Automations {
     /// What a rule would clean right now: its categories' preselected items, minus the Ignore List
     /// and anything that would ask for the administrator password, which nobody is there to type.
     public static func items(for rule: Rule) async -> [ResultItem] {
-        let builders = CleanupEngine.categories.filter { rule.categories.contains($0.id) && CleanupEngine.unattended.contains($0.id) }.map(\.build)
-        var groups: [ResultGroup] = []
-        // A category stuck behind a privacy prompt is skipped, as in a scan.
-        for b in builders { if let g = await withDeadline(45, b), !g.isEmpty { groups.append(g) } }
-        return IgnoreList.apply(ResultGroup.claimOnce(groups)).flatMap(\.items).filter { $0.selectedByDefault && runsUnattended($0.action) }
+        let ids = Set(rule.categories).intersection(CleanupEngine.unattended)
+        return await CleanupEngine.groups(ids: ids).flatMap(\.items).filter { $0.selectedByDefault && runsUnattended($0.action) }
     }
 
-    static func runsUnattended(_ a: ItemAction, fm: FileManager = .default) -> Bool {
+    /// Whether the action can run with nobody there: no password to type, nothing to pick one by one.
+    public static func runsUnattended(_ a: ItemAction, fm: FileManager = .default) -> Bool {
         switch a {
         case .trash, .trashFiles, .trashDuplicate, .removeLoginItem: true
         // `Executor` falls back to an administrator prompt for Trash items it cannot delete.

@@ -109,6 +109,10 @@ public enum ActivityCategory: String, CaseIterable, Codable, Sendable {
 public enum History {
     static let key = "TidyMac.history"
 
+    /// Where the list is kept. The command line tool points it at the app's own settings, so that what it cleans
+    /// shows up in the app's History, and the other way round.
+    nonisolated(unsafe) public static var defaults: UserDefaults = .standard
+
     public struct Stat: Codable, Sendable { public var items: Int; public var bytes: Int64 }
 
     public struct Entry: Codable, Sendable {
@@ -128,6 +132,8 @@ public enum History {
         /// Malware scans: how many items were checked and how many looked suspicious.
         public var scanned: Int?
         public var threats: Int?
+        /// What started the run, when it was not the app: "cli" for the command line tool.
+        public internal(set) var source: String?
 
         public var removed: Int64 { trashed + deleted + unsplit }
 
@@ -139,7 +145,7 @@ public enum History {
         }
 
         private enum CodingKeys: String, CodingKey {
-            case date, items, trashed, deleted, reclaimed, unsplit, categories, scanned, threats, receipt
+            case date, items, trashed, deleted, reclaimed, unsplit, categories, scanned, threats, receipt, source
         }
         /// The one total older versions saved. It is still written, so that going back to one keeps the history.
         private enum LegacyKeys: String, CodingKey { case total = "freed" }
@@ -157,6 +163,7 @@ public enum History {
                       scanned: try c.decodeIfPresent(Int.self, forKey: .scanned),
                       threats: try c.decodeIfPresent(Int.self, forKey: .threats))
             receipt = try c.decodeIfPresent(UUID.self, forKey: .receipt)
+            source = try c.decodeIfPresent(String.self, forKey: .source)
         }
 
         public func encode(to encoder: Encoder) throws {
@@ -171,6 +178,7 @@ public enum History {
             try c.encodeIfPresent(scanned, forKey: .scanned)
             try c.encodeIfPresent(threats, forKey: .threats)
             try c.encodeIfPresent(receipt, forKey: .receipt)
+            try c.encodeIfPresent(source, forKey: .source)
             var legacy = encoder.container(keyedBy: LegacyKeys.self)
             try legacy.encode(removed, forKey: .total)
         }
@@ -182,7 +190,7 @@ public enum History {
         }
     }
 
-    public static func record(_ r: ActionReport) {
+    public static func record(_ r: ActionReport, source: String? = nil) {
         let done = counted(r.succeeded)
         guard !done.isEmpty else { return }
         var cats: [String: Stat] = [:]
@@ -195,6 +203,7 @@ public enum History {
         var entry = Entry(date: Date(), items: done.count, trashed: r.trashed, deleted: r.deleted,
                           reclaimed: r.reclaimed, categories: cats)
         entry.receipt = r.receipt
+        entry.source = source
         append(entry)
     }
 
@@ -242,11 +251,11 @@ public enum History {
     }
 
     private static func save(_ all: [Entry]) {
-        if let d = try? JSONEncoder().encode(all) { UserDefaults.standard.set(d, forKey: key) }
+        if let d = try? JSONEncoder().encode(all) { defaults.set(d, forKey: key) }
     }
 
     public static var entries: [Entry] {
-        guard let d = UserDefaults.standard.data(forKey: key) else { return [] }
+        guard let d = defaults.data(forKey: key) else { return [] }
         return (try? JSONDecoder().decode([Entry].self, from: d)) ?? []
     }
 }

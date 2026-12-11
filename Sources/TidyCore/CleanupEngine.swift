@@ -32,6 +32,18 @@ public struct CleanupEngine: ScanEngine {
         Category(id: "trash", title: String(localized: "Trash Bins"), build: trashBins),
     ]
 
+    /// What the categories `ids` find, as the app lists it: one item in one group, minus the Ignore List. A category
+    /// stuck behind a privacy prompt is given up on after 45 seconds, as in a scan. `progress` gets each title.
+    public static func groups(ids: Set<String>, defaults: UserDefaults = .standard,
+                              progress: @Sendable (String) -> Void = { _ in }) async -> [ResultGroup] {
+        var groups: [ResultGroup] = []
+        for category in categories where ids.contains(category.id) {
+            progress(category.title)
+            if let group = await withDeadline(45, category.build), !group.isEmpty { groups.append(group) }
+        }
+        return IgnoreList.apply(ResultGroup.claimOnce(groups), defaults: defaults)
+    }
+
     /// Categories safe to clean with nobody watching: Full Scan keeps their selection and Settings › Automations offers them.
     /// Not Mail Attachments: one edited and saved in place exists nowhere else.
     /// Not Broken Login Items: a missing program may come back, so someone has to look.
