@@ -66,6 +66,6 @@ struct TidyMacCommand: AsyncParsableCommand {
         """,
         version: ToolVersion.current ?? "development build",
         subcommands: [ScanCommand.self, CleanCommand.self, AnalyzeCommand.self, LargeCommand.self, DuplicatesCommand.self,
-                      LeftoversCommand.self, UninstallCommand.self, HistoryCommand.self, ReceiptCommand.self, IgnoreCommand.self,
+                      LeftoversCommand.self, UninstallCommand.self, HistoryCommand.self, ReceiptCommand.self, MaintenanceCommand.self, IgnoreCommand.self,
                       StatusCommand.self, DoctorCommand.self, CompletionCommand.self])
 }

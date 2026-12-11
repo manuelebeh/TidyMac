@@ -113,6 +113,17 @@ final class BinaryTests: XCTestCase {
         XCTAssertEqual(try run("receipt", "show", "123").code, 2, "too short to name one")
     }
 
+    func testMaintenanceOnlyListsAndWritesNothing() throws {
+        let before = try snapshot()
+        let result = try run("maintenance", "list", "--json")
+        XCTAssertEqual(result.code, 0)
+        let tasks = try XCTUnwrap(try object(result.output)["tasks"] as? [[String: Any]])
+        XCTAssertFalse(tasks.isEmpty)
+        XCTAssertTrue(tasks.allSatisfy { $0["admin"] as? Bool == true }, "every task needs the password, so none runs from here")
+        XCTAssertEqual(try run("maintenance", "run", "flushDNSCache").code, 2, "there is no run")
+        XCTAssertEqual(try snapshot(), before)
+    }
+
     func testStatusPrintsJSON() throws {
         let result = try run("status", "--json")
         XCTAssertEqual(result.code, 0)
