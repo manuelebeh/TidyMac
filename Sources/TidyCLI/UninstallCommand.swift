@@ -166,20 +166,8 @@ struct UninstallCommand: ParsableCommand {
                                       leftovers: Uninstaller.leftovers(for: target, installed: installed),
                                       cask: HomebrewCask.owner(of: target.url)?.token,
                                       fullDiskAccess: Permissions.hasFullDiskAccess, version: ToolVersion.current,
-                                      open: Self.openApps())
+                                      open: OpenApps.current())
         Output.show(json ? try Output.json(plan) : plan.text)
-    }
-
-    /// The apps that can be asked to quit, as in the app's own window.
-    private static func openApps() -> [AppTerminator.App] {
-        NSWorkspace.shared.runningApplications.filter {
-            !$0.isTerminated && AppTerminator.canBeAsked(hasDockIcon: $0.activationPolicy == .regular,
-                                                         isBackgroundOnly: $0.activationPolicy == .prohibited,
-                                                         bundleID: $0.bundleIdentifier, bundleURL: $0.bundleURL)
-        }.map {
-            AppTerminator.App(pid: $0.processIdentifier, name: $0.localizedName ?? "", bundleID: $0.bundleIdentifier,
-                              bundleURL: $0.bundleURL)
-        }
     }
 
     private func find(_ query: String, in installed: [InstalledApp]) throws -> InstalledApp {

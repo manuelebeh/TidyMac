@@ -89,7 +89,7 @@ Packaging/         release packaging, translation check, Homebrew cask template,
 
 ## Command line
 
-`tidymac` looks at your Mac from a terminal with the same engines as the app. It removes nothing: the one thing it writes is the app's ignore list, with `ignore add` and `ignore remove`.
+`tidymac` works on your Mac from a terminal with the same engines, safeguards and History as the app. It looks, except `clean`, which moves what you choose to the Trash, and `ignore add` and `ignore remove`, which change the app's ignore list. It never asks for the administrator password and refuses to run with `sudo`: what needs the password is left for the app.
 
 Installing with Homebrew puts it on your `PATH`. Otherwise, **Settings › General › Command Line › Install** links it at `~/.local/bin/tidymac`, without a password; add `~/.local/bin` to your `PATH` if your terminal does not find it. It is also inside the app:
 
@@ -101,6 +101,7 @@ Releases that are not notarized are blocked by macOS the first time you run `tid
 
 | Command | What it prints |
 |---|---|
+| `tidymac clean [category…]` | cleans what the app cleans on its own (`--dry-run` first; see below) |
 | `tidymac scan` | what the Full Scan finds |
 | `tidymac scan <module>` | one module: `cleanup`, `protection`, `performance`, `applications` or `clutter` (`--path <folder>` to look elsewhere than your home folder) |
 | `tidymac analyze [folder]` | what takes the space, and where most of it is (`--depth 1` to `5`, `--top <n>`) |
@@ -122,7 +123,22 @@ Releases that are not notarized are blocked by macOS the first time you run `tid
 - `level` says that: `safe` means nothing is deleted for good and what is needed again comes back by itself; `review` means it can cost a download, a rebuild or a setting, or it cannot be undone. `safe_bytes` adds up the safe items.
 - App updates are only looked for with `--check-updates`, which asks developers' update feeds, the App Store and Homebrew. It does not refresh Homebrew's package list.
 - Full Disk Access is the one of your terminal, not of the app. Without it, or when part of a scan takes too long and is left out, `scan_status` is `partial`.
-- Exit codes: `0` done, `1` failed (such as no app of that name), `2` refused (wrong arguments, or run with `sudo`), `3` not allowed to read the folder.
+- Exit codes: `0` done, `1` failed (part of a cleaning failed, or no app of that name), `2` refused (wrong arguments, no `--yes` without a terminal, or run with `sudo`), `3` not allowed to read or remove (Full Disk Access of your terminal), `130` stopped with Ctrl-C.
+
+### Cleaning from the command line
+
+```bash
+tidymac clean --dry-run            # what it would take, and why it leaves the rest
+tidymac clean                      # lists it, asks, moves it to the Trash
+tidymac clean --yes --json         # no question: for scripts
+```
+
+- Without a category, `clean` takes the ones the app cleans on its own: user caches, user logs, Xcode junk, broken preferences, AI junk files and the Trash. Name others (`tidymac clean docker`) to look in them too. `--dry-run --json` lists each item with an `id`, whether it is `selected`, and `skipped`: the reason it stays.
+- Only items the app ticks and marks **Safe** are taken, and they go to the **Trash**. `--include-review` adds Check First items, `--permanent` adds what is deleted for good (`tidymac clean trash --permanent --yes` empties the Trash), and `--item <id>` takes one item, ticked or not (a tool that trims its own cache, such as `pnpm`, is only taken that way).
+- Anything that would ask for the administrator password is listed as left for the app.
+- Without a terminal, or with `--json`, nothing is removed unless you give `--yes`. Files an open app uses are left alone, and the app is named.
+- Only one cleaning runs at a time, in the app or in `tidymac`. Ctrl-C stops between two items, and the receipt of what was done is still written.
+- The run appears in the app's History, marked *from the Terminal*, and what went to the Trash can be put back from there.
 
 The app itself keeps two helpers, which print and quit:
 
