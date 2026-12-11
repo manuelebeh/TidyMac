@@ -225,7 +225,8 @@ struct ActivityScreen: View {
             IconChip(symbol: scan ? "hand.raised.fill" : "sparkles", tint: scan ? Module.protection.tint : Module.cleanup.tint, size: 30)
             VStack(alignment: .leading, spacing: 1) {
                 Text(title).font(.system(size: 13, weight: .medium)).lineLimit(1)
-                Text(e.date.formatted(date: .abbreviated, time: .shortened)).font(.system(size: 11.5)).foregroundStyle(.secondary)
+                Text(e.date.formatted(date: .abbreviated, time: .shortened) + (e.source == "cli" ? " · " + String(localized: "from the Terminal") : ""))
+                    .font(.system(size: 11.5)).foregroundStyle(.secondary)
             }
             Spacer(minLength: 8)
             VStack(alignment: .trailing, spacing: 1) {

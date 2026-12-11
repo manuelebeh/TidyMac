@@ -966,7 +966,9 @@
 "Adds the tidymac command at %@, to scan your Mac from a terminal. No password is needed." = "Ajoute la commande tidymac dans %@, pour analyser votre Mac depuis un terminal. Aucun mot de passe n’est demandé.";
 "Command Line" = "Ligne de commande";
 "Command line tool" = "Outil en ligne de commande";
+"from the Terminal" = "depuis le Terminal";
 "Install" = "Installer";
 "Installed at %@. If your terminal does not find tidymac, add ~/.local/bin to your PATH." = "Installé dans %@. Si votre terminal ne trouve pas tidymac, ajoutez ~/.local/bin à votre PATH.";
+"Needs the administrator password. Use the app." = "Demande le mot de passe administrateur. Utilisez l’app.";
 "Something else is already named tidymac there. It was left as it is." = "Autre chose porte déjà le nom tidymac à cet endroit. Il a été laissé tel quel.";
 "Update Link" = "Mettre à jour le lien";

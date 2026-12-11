@@ -17,6 +17,8 @@ struct HistoryReport: Encodable {
         @Nullable var scanned: Int?
         @Nullable var threats: Int?
         @Nullable var receipt: String?
+        /// "cli" for a run by tidymac; null for the app.
+        @Nullable var source: String?
         /// Where each file still waiting in a Trash came from.
         let inTrash: [String]
         let deletedForGood: [String]
@@ -36,7 +38,7 @@ struct HistoryReport: Encodable {
             let receipt = entry.receipt.flatMap { byID[$0] }
             return Run(date: dates.string(from: entry.date), items: entry.items, movedToTrashBytes: entry.trashed,
                        removedBytes: entry.deleted, reclaimedBytes: entry.reclaimed, unsplitBytes: entry.unsplit,
-                       scanned: entry.scanned, threats: entry.threats, receipt: entry.receipt?.uuidString,
+                       scanned: entry.scanned, threats: entry.threats, receipt: entry.receipt?.uuidString, source: entry.source,
                        inTrash: receipt?.waiting.map(\.original) ?? [], deletedForGood: receipt?.deleted ?? [])
         }
         return HistoryReport(version: version, total: entries.count, runs: Array(runs))
@@ -54,6 +56,7 @@ struct HistoryReport: Encodable {
                 if run.removedBytes > 0 { parts.append("\(FileSize.format(run.removedBytes)) deleted") }
                 if run.unsplitBytes > 0 { parts.append("\(FileSize.format(run.unsplitBytes)) removed") }
                 if !run.inTrash.isEmpty { parts.append("\(run.inTrash.count) can be put back in the app") }
+                if run.source == "cli" { parts.append("by tidymac") }
             }
             return parts.joined(separator: "  ")
         }

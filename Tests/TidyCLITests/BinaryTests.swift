@@ -13,7 +13,9 @@ final class BinaryTests: XCTestCase {
         try FileManager.default.removeItem(at: home)
     }
 
-    private func run(_ arguments: String...) throws -> (code: Int32, output: Data) {
+    private func run(_ arguments: String...) throws -> (code: Int32, output: Data) { try run(arguments: arguments) }
+
+    private func run(arguments: [String]) throws -> (code: Int32, output: Data) {
         // SwiftPM puts the tool next to the test bundle.
         let tool = Bundle(for: BinaryTests.self).bundleURL.deletingLastPathComponent().appendingPathComponent("tidymac-cli")
         let process = Process()
@@ -24,6 +26,8 @@ final class BinaryTests: XCTestCase {
         let out = Pipe()
         process.standardOutput = out
         process.standardError = Pipe()
+        // Never a terminal, even when the tests are run from one.
+        process.standardInput = FileHandle.nullDevice
         try process.run()
         let output = out.fileHandleForReading.readDataToEndOfFile()
         process.waitUntilExit()
@@ -46,7 +50,50 @@ final class BinaryTests: XCTestCase {
     func testExitCodes() throws {
         XCTAssertEqual(try run("--version").code, 0)
         XCTAssertEqual(try run("scan", "--help").code, 0)
-        XCTAssertEqual(try run("clean").code, 2)
+        XCTAssertEqual(try run("clean").code, 2, "without a terminal or --yes, nothing is removed")
+    }
+
+    /// A cache the app would clean, with a name no other app has.
+    private func makeCache() throws -> URL {
+        let cache = home.appendingPathComponent("Library/Caches/com.zzfixture.\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: cache, withIntermediateDirectories: true)
+        try Data(repeating: 7, count: 300_000).write(to: cache.appendingPathComponent("blob"))
+        return cache
+    }
+
+    /// These are the only checks that never reach the real Trash or the app's History, which the tool writes to.
+    func testCleanRemovesNothingWithoutYes() throws {
+        let cache = try makeCache()
+        let before = try snapshot()
+        for arguments in [["clean", "user-cache"], ["clean", "user-cache", "--json"], ["clean"], ["clean", "trash", "--permanent"]] {
+            XCTAssertEqual(try run(arguments: arguments).code, 2, "\(arguments)")
+        }
+        XCTAssertTrue(FileManager.default.fileExists(atPath: cache.path))
+        XCTAssertEqual(try snapshot(), before, "not even a lock file or a receipt")
+    }
+
+    func testCleanDryRunListsAndWritesNothing() throws {
+        let cache = try makeCache()
+        let before = try snapshot()
+        let result = try run("clean", "user-cache", "--dry-run", "--json")
+        XCTAssertEqual(result.code, 0)
+        let report = try object(result.output)
+        XCTAssertEqual(report["command"] as? String, "clean")
+        XCTAssertEqual(report["dry_run"] as? Bool, true)
+        XCTAssertTrue(report["result"] is NSNull)
+        let items = try XCTUnwrap(report["items"] as? [[String: Any]])
+        let item = try XCTUnwrap(items.first { ($0["path"] as? String)?.hasSuffix(cache.lastPathComponent) == true })
+        XCTAssertEqual(item["selected"] as? Bool, true)
+        XCTAssertEqual(item["level"] as? String, "safe")
+        XCTAssertEqual(item["removal"] as? String, "trash")
+        XCTAssertTrue(FileManager.default.fileExists(atPath: cache.path))
+        XCTAssertEqual(try snapshot(), before)
+    }
+
+    func testCleanRefusesWhatIsWrongBeforeLookingAtTheDisk() throws {
+        XCTAssertEqual(try run("clean", "no-such-category", "--dry-run").code, 2)
+        XCTAssertEqual(try run("clean", "user-cache", "--dry-run", "--item", "no-such-item").code, 2)
+        XCTAssertEqual(try run("clean", "--dry-run", "--yes").code, 2)
     }
 
     func testStatusPrintsJSON() throws {

@@ -2,7 +2,7 @@ import ArgumentParser
 import Foundation
 import TidyCore
 
-/// Entry point of `tidymac`. It only reads, apart from `ignore add` and `ignore remove`.
+/// Entry point of `tidymac`. It only reads, apart from `clean` and the ignore list.
 public enum CommandLineTool {
     /// 0: done. 1: failed. 2: refused, such as wrong arguments or running as root. 3: not allowed to read.
     static let refused: Int32 = 2
@@ -45,6 +45,8 @@ public enum CommandLineTool {
     private static func shareAppSettings() {
         if Bundle.main.bundleIdentifier != BundleMigration.bundleID {
             UserDefaults.standard.addSuite(named: BundleMigration.bundleID)
+            // What `clean` does goes into the app's History, not into a list of the tool's own.
+            if let app = UserDefaults(suiteName: BundleMigration.bundleID) { History.defaults = app }
         }
     }
 }
@@ -52,16 +54,17 @@ public enum CommandLineTool {
 struct TidyMacCommand: AsyncParsableCommand {
     static let configuration = CommandConfiguration(
         commandName: "tidymac",
-        abstract: "See what TidyMac would find, from the command line.",
+        abstract: "What TidyMac finds and cleans, from the command line.",
         discussion: """
-        Nothing on your disk is removed or changed. The one thing tidymac writes is the ignore list, with \
-        'ignore add' and 'ignore remove'.
+        Everything only looks, except 'clean', which moves what you choose to the Trash, and 'ignore add' and \
+        'ignore remove', which change the ignore list. 'clean --dry-run' shows what it would do. tidymac never asks \
+        for the administrator password: what needs it is left for the app.
 
         Full Disk Access is the one of the terminal you run tidymac from, not the one of the TidyMac app. \
         Run 'tidymac doctor' to check it.
         """,
         version: ToolVersion.current ?? "development build",
-        subcommands: [ScanCommand.self, AnalyzeCommand.self, LargeCommand.self, DuplicatesCommand.self,
+        subcommands: [ScanCommand.self, CleanCommand.self, AnalyzeCommand.self, LargeCommand.self, DuplicatesCommand.self,
                       LeftoversCommand.self, UninstallCommand.self, HistoryCommand.self, IgnoreCommand.self,
                       StatusCommand.self, DoctorCommand.self, CompletionCommand.self])
 }

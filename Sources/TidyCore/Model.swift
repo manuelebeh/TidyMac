@@ -196,10 +196,12 @@ public struct ActionReport: Sendable {
     /// Disk space the volumes were measured to have gained. Nil when nothing was deleted for good, or when other
     /// writing on the disk hides the difference. It is never a sum of file sizes.
     public var reclaimed: Int64?
+    /// Left alone because the run was cancelled before it got there: neither done nor failed.
+    public var notStarted: [ResultItem] = []
     /// What went to a Trash and can be put back.
     public var moved: [TrashMove] = []
     /// The id of the run's receipt.
-    var receipt = UUID()
+    public internal(set) var receipt = UUID()
     private var hasPutBack = false
     public init() {}
 

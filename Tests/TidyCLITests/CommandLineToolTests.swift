@@ -13,7 +13,7 @@ final class CommandLineToolTests: XCTestCase {
     }
 
     func testWrongArgumentsExitWithTwo() {
-        XCTAssertEqual(code(["clean"]), 2)
+        XCTAssertEqual(code(["clean", "--bogus"]), 2)
         XCTAssertEqual(code(["scan", "nothing"]), 2)
         XCTAssertEqual(code(["scan", "cleanup", "--check-updates"]), 2)
         XCTAssertEqual(code(["scan", "cleanup", "--path", "/tmp"]), 2)
@@ -32,6 +32,13 @@ final class CommandLineToolTests: XCTestCase {
         XCTAssertEqual(code(["large", "--unused", "soon"]), 2)
         XCTAssertEqual(code(["analyze", "--depth", "6"]), 2)
         XCTAssertEqual(code(["duplicates", "/nowhere"]), 2)
+    }
+
+    func testCleanTakesOnlyKnownCategoriesAndNoYesWithADryRun() {
+        XCTAssertNil(code(["clean"]))
+        XCTAssertNil(code(["clean", "user-cache", "trash", "--dry-run", "--json"]))
+        XCTAssertEqual(code(["clean", "no-such-category"]), 2)
+        XCTAssertEqual(code(["clean", "--dry-run", "--yes"]), 2)
     }
 
     func testVersionExitsWithZero() {

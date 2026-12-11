@@ -6,10 +6,21 @@ public enum Executor {
     /// shell script and run through one administrator prompt, so the user authenticates once.
     /// With `measure`, a deletion is followed by a few seconds spent reading what the disk gained.
     /// `onMeasure` is called when that reading starts.
+    /// Waits for any other run, in the app or in `tidymac`, to finish first. With `administrator` false, nothing
+    /// asks for the password: what would is refused. `source` tells History what started the run.
+    /// If the task is cancelled, the items not yet started are left alone and listed in `notStarted`.
     public static func run(_ items: [ResultItem], fm: FileManager = .default, measure: Bool = true,
+                           administrator: Bool = true, source: String? = nil,
                            onMeasure: @Sendable () -> Void = {}) async -> ActionReport {
-        await run(items, fm: fm, home: Paths.home, processes: RunningProcesses.current, space: measure ? .live : nil,
-                  onMeasure: onMeasure)
+        guard let turn = await RunLock.acquire() else {
+            var report = ActionReport()
+            report.notStarted = items
+            return report
+        }
+        defer { turn.release() }
+        return await run(items, fm: fm, home: Paths.home, processes: RunningProcesses.current,
+                         admin: administrator ? Shell.runAsAdministrator : refuseAdministrator,
+                         space: measure ? .live : nil, source: source, onMeasure: onMeasure)
     }
 
     static func run(_ items: [ResultItem], fm: FileManager = .default, home homeURL: URL,
@@ -20,15 +31,23 @@ public enum Executor {
                     launch: LaunchJobs = LaunchJobs(),
                     admin: (String) -> Shell.Result = Shell.runAsAdministrator,
                     space: VolumeSpace? = .live,
+                    source: String? = nil,
                     onMeasure: @Sendable () -> Void = {}) async -> ActionReport {
         let before = space?.before(items, home: homeURL) ?? []
         var report = perform(items, fm: fm, home: homeURL, processes: processes, artifactUsage: artifactUsage,
                              holders: holders, tools: tools, launch: launch, admin: admin)
         report.reclaimed = await space?.reclaimed(since: before, removed: report.succeeded, onMeasure: onMeasure)
         keep(&report, home: homeURL)
-        History.record(report)
+        History.record(report, source: source)
         return report
     }
+
+    /// Stands in for the administrator prompt where nobody may be asked: it runs nothing.
+    static func refuseAdministrator(_ script: String) -> Shell.Result {
+        Shell.Result(status: administratorRefused, output: "")
+    }
+
+    static let administratorRefused: Int32 = -3
 
     /// Removes `parent`, then `children` only once it is gone: an app that stays keeps its files. Children never
     /// attempted are not in the report.
@@ -144,6 +163,8 @@ public enum Executor {
 
         // The same file twice, or a file along with its folder, would fail the second time.
         for item in ResultItem.distinct(items) {
+            // Ctrl-C in `tidymac`: stop between two items, so that none is left half removed.
+            if Task.isCancelled { report.notStarted.append(item); continue }
             do {
                 switch item.action {
                 case .trash(let url):
@@ -257,7 +278,9 @@ public enum Executor {
         // The item the others depend on was refused before reaching the script: nothing else may run.
         if gate != nil, adminItems.first?.item.url != gate { adminItems = [] }
 
-        if !adminItems.isEmpty {
+        if Task.isCancelled {
+            report.notStarted += adminItems.map(\.item)
+        } else if !adminItems.isEmpty {
             let r = admin(adminScript(adminItems.map(\.command), guards: adminItems.map(\.guarded), gate: gate))
             let lines = outputLines(r.output)
             for (i, pair) in adminItems.enumerated() {
@@ -306,6 +329,7 @@ public enum Executor {
 
     /// Only error -128 means the user closed the prompt.
     static func adminFailure(_ r: Shell.Result) -> String {
+        if r.status == administratorRefused { return String(localized: "Needs the administrator password. Use the app.") }
         if r.status == 0 { return String(localized: "Command failed") }
         if r.output.contains("(-128)") { return String(localized: "Administrator authorization was cancelled") }
         return String(localized: "Administrator command failed: \(r.output)")
