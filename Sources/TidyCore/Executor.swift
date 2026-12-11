@@ -51,15 +51,25 @@ public enum Executor {
 
     /// Removes `parent`, then `children` only once it is gone: an app that stays keeps its files. Children never
     /// attempted are not in the report.
-    public static func run(_ children: [ResultItem], after parent: ResultItem, fm: FileManager = .default) async -> ParentFirstReport {
-        await run(children, after: parent, fm: fm, home: Paths.home, processes: RunningProcesses.current)
+    /// Like `run`, it waits for any other run, and `administrator` and `source` mean the same.
+    public static func run(_ children: [ResultItem], after parent: ResultItem, fm: FileManager = .default,
+                           administrator: Bool = true, source: String? = nil) async -> ParentFirstReport {
+        guard let turn = await RunLock.acquire() else {
+            var report = ActionReport()
+            report.notStarted = [parent] + children
+            return ParentFirstReport(report: report, parentRemoved: false)
+        }
+        defer { turn.release() }
+        return await run(children, after: parent, fm: fm, home: Paths.home, processes: RunningProcesses.current,
+                         admin: administrator ? Shell.runAsAdministrator : refuseAdministrator, source: source)
     }
 
     static func run(_ children: [ResultItem], after parent: ResultItem, fm: FileManager = .default, home homeURL: URL,
                     processes: () -> [AppTerminator.App]?,
                     launch: LaunchJobs = LaunchJobs(),
                     admin: (String) -> Shell.Result = Shell.runAsAdministrator,
-                    space: VolumeSpace? = .live) async -> ParentFirstReport {
+                    space: VolumeSpace? = .live,
+                    source: String? = nil) async -> ParentFirstReport {
         // When the parent needs root, what else needs it goes in the same script, so the password is asked once.
         var rootChildren: [ResultItem] = [], later = children
         var gate: URL?
@@ -84,7 +94,7 @@ public enum Executor {
         }
         report.reclaimed = await space?.reclaimed(since: before, removed: report.succeeded)
         keep(&report, home: homeURL)
-        History.record(report)
+        History.record(report, source: source)
         return ParentFirstReport(report: report, parentRemoved: removed)
     }
 

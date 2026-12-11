@@ -256,6 +256,8 @@ public struct ParentFirstReport: Sendable {
     public var report: ActionReport
     /// False means the item is still there and the others were left alone.
     public var parentRemoved: Bool
+
+    public init(report: ActionReport, parentRemoved: Bool) { self.report = report; self.parentRemoved = parentRemoved }
 }
 
 /// A module's scanner. `progress` receives the location currently being looked at.

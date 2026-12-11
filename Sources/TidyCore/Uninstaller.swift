@@ -21,6 +21,10 @@ public struct InstalledApp: Identifiable, Sendable {
     /// Spotlight's last-opened date; nil when Spotlight has none.
     public var lastUsed: Date?
 
+    public init(url: URL, name: String, bundleID: String?, size: Int64) {
+        self.url = url; self.name = name; self.bundleID = bundleID; self.size = size
+    }
+
     public var vendor: Vendor { Vendor(bundleID: bundleID) }
 
     /// Not opened for six months (the Unused filter). Apps without a Spotlight date are not counted.
@@ -76,6 +80,10 @@ public struct Leftover: Identifiable, Hashable, Sendable {
     public var selected = true
     /// Why it is not preselected.
     public var note: String?
+
+    public init(url: URL, size: Int64, kind: Kind, action: ItemAction, selected: Bool = true, note: String? = nil) {
+        self.url = url; self.size = size; self.kind = kind; self.action = action; self.selected = selected; self.note = note
+    }
 }
 
 public enum Uninstaller {
@@ -187,7 +195,8 @@ public enum Uninstaller {
     }
 
     /// Removes the app, then `leftovers` only once it is gone. With `cask`, Homebrew removes the app.
-    public static func uninstall(_ app: InstalledApp, leftovers: [Leftover], cask: HomebrewCask? = nil) async -> ParentFirstReport {
+    public static func uninstall(_ app: InstalledApp, leftovers: [Leftover], cask: HomebrewCask? = nil,
+                                 administrator: Bool = true, source: String? = nil) async -> ParentFirstReport {
         let action = cask.map { ItemAction.homebrewUninstall(app: app.url, cask: $0) } ?? removalAction(for: app)
         var bundle = ResultItem.file(app.url, size: app.size, action: action)
         bundle.category = "uninstalled"
@@ -196,7 +205,7 @@ public enum Uninstaller {
             item.category = "leftovers"
             return item
         }
-        return await Executor.run(files, after: bundle)
+        return await Executor.run(files, after: bundle, administrator: administrator, source: source)
     }
 
     /// Sizing whole bundles is slow, so it is done separately from listing.

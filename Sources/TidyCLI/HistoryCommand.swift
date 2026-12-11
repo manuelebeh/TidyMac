@@ -55,7 +55,7 @@ struct HistoryReport: Encodable {
                 if run.movedToTrashBytes > 0 { parts.append("\(FileSize.format(run.movedToTrashBytes)) to the Trash") }
                 if run.removedBytes > 0 { parts.append("\(FileSize.format(run.removedBytes)) deleted") }
                 if run.unsplitBytes > 0 { parts.append("\(FileSize.format(run.unsplitBytes)) removed") }
-                if !run.inTrash.isEmpty { parts.append("\(run.inTrash.count) can be put back in the app") }
+                if !run.inTrash.isEmpty { parts.append("\(run.inTrash.count) can be put back: receipt \(run.receipt?.prefix(8) ?? "")") }
                 if run.source == "cli" { parts.append("by tidymac") }
             }
             return parts.joined(separator: "  ")

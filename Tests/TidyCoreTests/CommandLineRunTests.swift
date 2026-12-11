@@ -109,6 +109,28 @@ extension TidyCoreTests {
         XCTAssertEqual(again.map(\.source), ["cli", nil])
     }
 
+    func testAnUninstallFromTheCommandLineIsRecordedAsSuchAndNeverAsksForAPassword() async throws {
+        let suite = "TidyMacTests.\(UUID().uuidString)"
+        let domain = try XCTUnwrap(UserDefaults(suiteName: suite))
+        let before = History.defaults
+        History.defaults = domain
+        defer { History.defaults = before; domain.removePersistentDomain(forName: suite) }
+
+        let fm = MovingTrash()
+        fm.trash = tmp.appendingPathComponent(".Trash")
+        let app = try write("Applications/Fixture.app/Contents/x", 10).deletingLastPathComponent().deletingLastPathComponent()
+        let data = try write("Library/Caches/com.example.fixture/blob", 10).deletingLastPathComponent()
+        let result = await Executor.run([ResultItem.file(data)], after: ResultItem.file(app), fm: fm, home: tmp,
+                                        processes: { [] }, admin: Executor.refuseAdministrator, space: nil, source: "cli")
+        XCTAssertTrue(result.parentRemoved)
+        XCTAssertEqual(History.entries.map(\.source), ["cli"])
+        XCTAssertEqual(Receipts.all(home: tmp).first?.moves.count, 2)
+
+        let root = ResultItem(title: "Root", url: URL(fileURLWithPath: "/Applications/Root.app"), action: .adminDelete(URL(fileURLWithPath: "/Applications/Root.app")))
+        let refused = await Executor.run([], after: root, home: tmp, processes: { [] }, admin: Executor.refuseAdministrator, space: nil)
+        XCTAssertFalse(refused.parentRemoved)
+    }
+
     func testAnEntrySavedBeforeSourcesExistedStillReads() throws {
         let old = Data(#"[{"date":0,"items":2,"trashed":10,"deleted":0,"unsplit":0,"freed":10}]"#.utf8)
         XCTAssertNil(try JSONDecoder().decode([History.Entry].self, from: old).first?.source)
