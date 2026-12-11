@@ -96,6 +96,23 @@ final class BinaryTests: XCTestCase {
         XCTAssertEqual(try run("clean", "--dry-run", "--yes").code, 2)
     }
 
+    func testRemovingAnAppOrPuttingBackNeedsYes() throws {
+        XCTAssertEqual(try run("uninstall", "Fixture").code, 2)
+        XCTAssertEqual(try run("uninstall", "Fixture", "--json").code, 2)
+        XCTAssertEqual(try run("receipt", "put-back", "12345678").code, 2)
+        let before = try snapshot()
+        XCTAssertEqual(try run("uninstall", "Fixture", "--dry-run").code, 1, "no such app")
+        XCTAssertEqual(try snapshot(), before)
+    }
+
+    func testReceiptsAreEmptyInAFreshHome() throws {
+        let listed = try run("receipt", "list", "--json")
+        XCTAssertEqual(listed.code, 0)
+        XCTAssertEqual((try object(listed.output)["receipts"] as? [Any])?.count, 0)
+        XCTAssertEqual(try run("receipt", "show", "12345678").code, 2, "no such receipt")
+        XCTAssertEqual(try run("receipt", "show", "123").code, 2, "too short to name one")
+    }
+
     func testStatusPrintsJSON() throws {
         let result = try run("status", "--json")
         XCTAssertEqual(result.code, 0)

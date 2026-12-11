@@ -89,7 +89,7 @@ Packaging/         release packaging, translation check, Homebrew cask template,
 
 ## Command line
 
-`tidymac` works on your Mac from a terminal with the same engines, safeguards and History as the app. It looks, except `clean`, which moves what you choose to the Trash, and `ignore add` and `ignore remove`, which change the app's ignore list. It never asks for the administrator password and refuses to run with `sudo`: what needs the password is left for the app.
+`tidymac` works on your Mac from a terminal with the same engines, safeguards and History as the app. It looks, except `clean` and `uninstall`, which move what you choose to the Trash, `receipt put-back`, which brings it back, and `ignore add` and `ignore remove`, which change the app's ignore list. It never asks for the administrator password and refuses to run with `sudo`: what needs the password is left for the app.
 
 Installing with Homebrew puts it on your `PATH`. Otherwise, **Settings › General › Command Line › Install** links it at `~/.local/bin/tidymac`, without a password; add `~/.local/bin` to your `PATH` if your terminal does not find it. It is also inside the app:
 
@@ -110,6 +110,9 @@ Releases that are not notarized are blocked by macOS the first time you run `tid
 | `tidymac leftovers` | support files of apps that are no longer installed |
 | `tidymac uninstall --list` | installed apps, their size and Homebrew cask |
 | `tidymac uninstall <app> --dry-run` | what removing an app would take with it, by name, bundle id or path |
+| `tidymac uninstall <app>` | moves the app and its files to the Trash (see below) |
+| `tidymac receipt list` / `show <id>` | what each cleaning moved, and what is still in the Trash |
+| `tidymac receipt put-back <id>` | moves it back where it was |
 | `tidymac history` | past cleanups, newest first (`--limit <n>`) |
 | `tidymac ignore list` | what the scans leave out |
 | `tidymac ignore add <path or item id>` | leave it out of future scans, in the app too |
@@ -138,6 +141,8 @@ tidymac clean --yes --json         # no question: for scripts
 - Anything that would ask for the administrator password is listed as left for the app.
 - Without a terminal, or with `--json`, nothing is removed unless you give `--yes`. Files an open app uses are left alone, and the app is named.
 - Only one cleaning runs at a time, in the app or in `tidymac`. Ctrl-C stops between two items, and the receipt of what was done is still written.
+- `tidymac uninstall <app>` removes the app first, then the files the app ticks, all to the Trash. It lists them and asks; without a terminal or with `--json` it needs `--yes`. `--keep <path>` leaves a file out, `--include <path>` adds one the app does not tick, and `--homebrew` has Homebrew remove an app it installed (for good). An open app, TidyMac itself, apps in system folders and anything that needs the administrator password are refused and left for the app.
+- `tidymac receipt put-back <id>` (the first 8 characters of the id are enough, from `tidymac history` or `receipt list`) moves back only what is still in the Trash, unchanged, where nothing else has taken its place. `--item <path>` puts back one. History is corrected, as in the app.
 - The run appears in the app's History, marked *from the Terminal*, and what went to the Trash can be put back from there.
 
 The app itself keeps two helpers, which print and quit:

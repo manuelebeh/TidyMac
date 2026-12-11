@@ -20,11 +20,20 @@ final class CommandLineToolTests: XCTestCase {
         XCTAssertEqual(code(["scan", "clutter", "--path", "/nowhere"]), 2)
     }
 
-    func testNothingIsUninstalled() {
-        XCTAssertEqual(code(["uninstall", "Fixture"]), 2)
+    func testUninstallOptionsMakeSense() {
         XCTAssertEqual(code(["uninstall"]), 2)
         XCTAssertEqual(code(["uninstall", "--list", "Fixture"]), 2)
+        XCTAssertEqual(code(["uninstall", "--list", "--yes"]), 2)
+        XCTAssertEqual(code(["uninstall", "Fixture", "--dry-run", "--yes"]), 2)
         XCTAssertNil(code(["uninstall", "Fixture", "--dry-run"]))
+        XCTAssertNil(code(["uninstall", "Fixture", "--yes", "--keep", "/a", "--include", "/b", "--homebrew"]))
+    }
+
+    func testReceiptCommands() {
+        XCTAssertNil(code(["receipt"]))
+        XCTAssertNil(code(["receipt", "list", "--json"]))
+        XCTAssertNil(code(["receipt", "put-back", "12345678", "--yes", "--item", "/a"]))
+        XCTAssertEqual(code(["receipt", "show"]), 2)
     }
 
     func testWrongSizesAgesAndDepthsAreRefused() {

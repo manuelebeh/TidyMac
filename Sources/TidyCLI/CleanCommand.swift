@@ -122,7 +122,7 @@ enum Interrupt {
         func next() -> Int { lock.lock(); defer { lock.unlock() }; value += 1; return value }
     }
 
-    static func watch(_ work: Task<ActionReport, Never>) -> DispatchSourceSignal {
+    static func watch<Result: Sendable>(_ work: Task<Result, Never>) -> DispatchSourceSignal {
         signal(SIGINT, SIG_IGN)
         let source = DispatchSource.makeSignalSource(signal: SIGINT, queue: .global())
         let count = Count()

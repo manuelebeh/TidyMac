@@ -59,7 +59,7 @@ struct UninstallPlan: Encodable {
 
     let schemaVersion = Output.schemaVersion
     let command = "uninstall"
-    let dryRun = true
+    var dryRun = true
     @Nullable var version: String?
     let name: String
     @Nullable var bundleId: String?
@@ -71,6 +71,10 @@ struct UninstallPlan: Encodable {
     let totalBytes: Int64
     let preselectedBytes: Int64
     let items: [Item]
+    /// Null for a dry run.
+    @Nullable var result: CleanReport.Outcome? = nil
+    /// Whether the app itself is gone. Null for a dry run.
+    @Nullable var appRemoved: Bool? = nil
 
     static func make(_ app: InstalledApp, size: Int64, leftovers: [Leftover], cask: String?, fullDiskAccess: Bool,
                      version: String?, home: URL = Paths.home, open: [AppTerminator.App] = []) -> UninstallPlan {
@@ -106,7 +110,12 @@ struct UninstallPlan: Encodable {
         }
         if !running.isEmpty { lines.append("Open now, to quit first: " + Output.plain(running.joined(separator: ", "))) }
         if let homebrewCask { lines.append("Installed by Homebrew (\(Output.plain(homebrewCask))).") }
-        lines.append("Total \(FileSize.format(totalBytes)), \(FileSize.format(preselectedBytes)) preselected. Nothing was removed.")
+        if let result {
+            lines += CleanReport.lines(of: result, selected: items.filter(\.preselected).count)
+            if appRemoved == false { lines.append("\(Output.plain(name)) is still installed, so its files were not touched.") }
+        } else {
+            lines.append("Total \(FileSize.format(totalBytes)), \(FileSize.format(preselectedBytes)) preselected. Nothing was removed.")
+        }
         if !fullDiskAccess {
             lines.append("Partial: this terminal has no Full Disk Access, so some files may be missing.")
         }
@@ -114,11 +123,22 @@ struct UninstallPlan: Encodable {
     }
 }
 
-struct UninstallCommand: ParsableCommand {
+struct UninstallCommand: AsyncParsableCommand {
     static let configuration = CommandConfiguration(
         commandName: "uninstall",
-        abstract: "List apps, or preview removing one. Nothing is removed.",
-        discussion: "tidymac cannot uninstall yet: use the app for that.")
+        abstract: "List apps, preview removing one, or remove it to the Trash.",
+        discussion: """
+        --list prints the installed apps. --dry-run shows what removing one would take with it. Without either, the \
+        app and the files the app ticks go to the Trash, and the files are only removed once the app is gone.
+
+        Without a terminal, or with --json, nothing is removed unless --yes is given. With a terminal, the list is \
+        shown and you are asked. An app that is open, TidyMac itself, apps in system folders and anything that needs \
+        the administrator password are left for the app. --keep leaves a file out; --include adds one the app does \
+        not tick. --homebrew has Homebrew remove an app it installed, which deletes it for good.
+
+        Exit status: 0 removed, 1 not removed or only partly, 2 refused (no --yes, an app that is open, wrong \
+        arguments), 3 macOS did not allow it (App Management, Full Disk Access), 130 stopped.
+        """)
 
     @Argument(help: "The app's name, bundle id or path.")
     var app: String?
@@ -129,16 +149,32 @@ struct UninstallCommand: ParsableCommand {
     @Flag(help: "Show what removing the app would take with it.")
     var dryRun = false
 
-    @Flag(help: "Print JSON.")
+    @Flag(help: "Do not ask. Needed without a terminal.")
+    var yes = false
+
+    @Flag(help: "Have Homebrew remove an app it installed. This deletes it for good.")
+    var homebrew = false
+
+    @Option(name: .customLong("keep"), help: ArgumentHelp("Leave this file or folder out. Can be repeated.", valueName: "path"),
+            completion: .file())
+    var keep: [String] = []
+
+    @Option(name: .customLong("include"), help: ArgumentHelp("Also remove this file the app does not tick. Can be repeated.", valueName: "path"),
+            completion: .file())
+    var include: [String] = []
+
+    @Flag(help: "Print JSON. It never asks: add --yes to remove.")
     var json = false
 
     func validate() throws {
         if list {
-            if app != nil || dryRun { throw ValidationError("--list takes no app.") }
+            if app != nil || dryRun || yes || homebrew || !keep.isEmpty || !include.isEmpty {
+                throw ValidationError("--list takes no app and no other option but --json.")
+            }
         } else if app == nil {
             throw ValidationError("Name an app, or use --list.")
-        } else if !dryRun {
-            throw ValidationError("tidymac cannot remove anything yet. Add --dry-run to see what the app would remove.")
+        } else if dryRun, yes || homebrew {
+            throw ValidationError("--dry-run removes nothing, so --yes and --homebrew have nothing to do.")
         }
     }
 
@@ -149,7 +185,14 @@ struct UninstallCommand: ParsableCommand {
         return apps.filter { $0.bundleID?.lowercased() == wanted || $0.name.lowercased() == name }
     }
 
-    func run() throws {
+    func run() async throws {
+        let removing = app != nil && !list && !dryRun
+        // Decided before anything is looked at, so that a script missing --yes fails every time.
+        let canAsk = !json && isatty(STDIN_FILENO) != 0
+        if removing && !yes && !canAsk {
+            Output.error("Nothing is removed without --yes when there is no terminal to ask. Try --dry-run first.")
+            throw ExitCode(CommandLineTool.refused)
+        }
         Output.progress("installed apps")
         let installed = Uninstaller.installedApps()
         guard let app, !list else {
@@ -162,12 +205,85 @@ struct UninstallCommand: ParsableCommand {
         }
         let target = try find(app, in: installed)
         Output.progress("files of " + target.name)
-        let plan = UninstallPlan.make(target, size: Uninstaller.size(of: target),
-                                      leftovers: Uninstaller.leftovers(for: target, installed: installed),
-                                      cask: HomebrewCask.owner(of: target.url)?.token,
-                                      fullDiskAccess: Permissions.hasFullDiskAccess, version: ToolVersion.current,
-                                      open: OpenApps.current())
+        let size = Uninstaller.size(of: target)
+        let cask = HomebrewCask.owner(of: target.url)
+        let selection: UninstallSelection
+        do {
+            selection = try UninstallSelection.make(Uninstaller.leftovers(for: target, installed: installed), keep: keep, include: include)
+        } catch let error as ValidationError {
+            Output.error(error.message)
+            throw ExitCode(CommandLineTool.refused)
+        }
+        let open = OpenApps.current()
+        var plan = UninstallPlan.make(target, size: size, leftovers: selection.adjusted, cask: cask?.token,
+                                      fullDiskAccess: Permissions.hasFullDiskAccess, version: ToolVersion.current, open: open)
+        guard removing else { Output.show(json ? try Output.json(plan) : plan.text); return }
+
+        if let reason = Self.refusal(for: target, cask: cask, homebrew: homebrew) {
+            Output.error(reason)
+            throw ExitCode(CommandLineTool.refused)
+        }
+        if !plan.running.isEmpty {
+            Output.error("Quit \(Output.plain(plan.running.joined(separator: ", "))) first: it uses files of \(Output.plain(target.name)).")
+            throw ExitCode(CommandLineTool.refused)
+        }
+        if !yes {
+            Output.show(plan.text)
+            let how = homebrew ? "Homebrew removes the app for good" : "to the Trash"
+            guard Self.confirm("Remove \(target.name) and \(selection.taken.count) files, \(how)? [y/N] ") else {
+                Output.error("Nothing was removed.")
+                throw ExitCode(CommandLineTool.refused)
+            }
+        }
+        if RunLock.isHeld() {
+            Output.error("TidyMac is cleaning right now. Try again when it is done.")
+            throw ExitCode.failure
+        }
+
+        var chosen = target
+        chosen.size = size
+        let leftovers = selection.taken
+        let work = Task.detached {
+            await Uninstaller.uninstall(chosen, leftovers: leftovers, cask: homebrew ? cask : nil, administrator: false, source: "cli")
+        }
+        let watch = Interrupt.watch(work)
+        let result = await work.value
+        watch.cancel()
+        signal(SIGINT, SIG_DFL)
+
+        plan.dryRun = false
+        plan.result = CleanReport.outcome(result.report)
+        plan.appRemoved = result.parentRemoved
         Output.show(json ? try Output.json(plan) : plan.text)
+        if result.parentRemoved, !homebrew, let cask {
+            Output.error("Homebrew still lists it. To clear that: brew uninstall --cask --force \(cask.token)")
+        }
+        let code = Self.exitCode(result)
+        if code != 0 { throw ExitCode(code) }
+    }
+
+    /// Why the app cannot be removed from here, when it cannot.
+    static func refusal(for app: InstalledApp, cask: HomebrewCask?, homebrew: Bool) -> String? {
+        if app.bundleID == BundleMigration.bundleID { return "tidymac does not remove TidyMac itself. Use the app's own uninstaller." }
+        if homebrew, cask == nil { return "No Homebrew cask owns \(Output.plain(app.name))." }
+        // Root owns it, or it sits in a system folder: only the administrator prompt removes it, and tidymac never asks.
+        if !homebrew, case .adminDelete = Uninstaller.removalAction(for: app) {
+            return "\(Output.plain(app.name)) needs the administrator password to be removed. Use the app."
+        }
+        return nil
+    }
+
+    /// 0 when the app is gone and nothing failed, 3 when macOS refused to move the app, 130 when stopped.
+    static func exitCode(_ result: ParentFirstReport) -> Int32 {
+        if !result.report.notStarted.isEmpty { return 130 }
+        if !result.parentRemoved { return result.report.needsAccess.isEmpty ? 1 : CommandLineTool.noPermission }
+        return result.report.failed.isEmpty && result.report.busy.isEmpty ? 0 : 1
+    }
+
+    private static func confirm(_ question: String) -> Bool {
+        FileHandle.standardError.write(Data(question.utf8))
+        guard let answer = readLine()?.trimmingCharacters(in: .whitespaces).lowercased() else { return false }
+        return answer == "y" || answer == "yes"
     }
 
     private func find(_ query: String, in installed: [InstalledApp]) throws -> InstalledApp {

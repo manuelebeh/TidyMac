@@ -2,7 +2,7 @@ import ArgumentParser
 import Foundation
 import TidyCore
 
-/// Entry point of `tidymac`. It only reads, apart from `clean` and the ignore list.
+/// Entry point of `tidymac`. It only reads, apart from `clean`, `uninstall`, `receipt put-back` and the ignore list.
 public enum CommandLineTool {
     /// 0: done. 1: failed. 2: refused, such as wrong arguments or running as root. 3: not allowed to read.
     static let refused: Int32 = 2
@@ -56,8 +56,9 @@ struct TidyMacCommand: AsyncParsableCommand {
         commandName: "tidymac",
         abstract: "What TidyMac finds and cleans, from the command line.",
         discussion: """
-        Everything only looks, except 'clean', which moves what you choose to the Trash, and 'ignore add' and \
-        'ignore remove', which change the ignore list. 'clean --dry-run' shows what it would do. tidymac never asks \
+        Everything only looks, except 'clean' and 'uninstall', which move what you choose to the Trash, 'receipt \
+        put-back', which brings it back, and 'ignore add' and 'ignore remove', which change the ignore list. \
+        'clean --dry-run' and 'uninstall --dry-run' show what they would do. tidymac never asks \
         for the administrator password: what needs it is left for the app.
 
         Full Disk Access is the one of the terminal you run tidymac from, not the one of the TidyMac app. \
@@ -65,6 +66,6 @@ struct TidyMacCommand: AsyncParsableCommand {
         """,
         version: ToolVersion.current ?? "development build",
         subcommands: [ScanCommand.self, CleanCommand.self, AnalyzeCommand.self, LargeCommand.self, DuplicatesCommand.self,
-                      LeftoversCommand.self, UninstallCommand.self, HistoryCommand.self, IgnoreCommand.self,
+                      LeftoversCommand.self, UninstallCommand.self, HistoryCommand.self, ReceiptCommand.self, IgnoreCommand.self,
                       StatusCommand.self, DoctorCommand.self, CompletionCommand.self])
 }
