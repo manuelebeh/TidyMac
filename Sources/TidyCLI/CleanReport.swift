@@ -146,7 +146,7 @@ struct CleanReport: Encodable {
         for problem in result.failed { lines.append("Failed: \(Output.plain(problem.title)) - \(Output.plain(problem.reason))") }
         for problem in result.busy { lines.append("Left for later: \(Output.plain(problem.title)) - \(Output.plain(problem.reason))") }
         if !result.notStarted.isEmpty { lines.append("Stopped: \(result.notStarted.count) items were not touched.") }
-        if let receipt = result.receipt, result.movedToTrashBytes > 0 || !result.done.isEmpty {
+        if let receipt = result.receipt, result.movedToTrashBytes > 0 {
             lines.append("Receipt \(receipt.prefix(8)). Put it back with 'tidymac receipt put-back \(receipt.prefix(8))', or from the app's History.")
         }
         return lines
