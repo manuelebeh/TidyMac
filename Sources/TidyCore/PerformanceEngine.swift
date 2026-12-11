@@ -145,7 +145,7 @@ public struct PerformanceEngine: ScanEngine {
 
     /// The tasks this Mac can run. macOS drops old tools over time (macOS 27 has no `periodic`), and a task that can only
     /// fail should not be offered.
-    static func availableTasks(isInstalled: (String) -> Bool = FileManager.default.isExecutableFile(atPath:)) -> [Task] {
+    public static func availableTasks(isInstalled: (String) -> Bool = FileManager.default.isExecutableFile(atPath:)) -> [Task] {
         tasks.filter { isInstalled($0.command.executable) }
     }
 

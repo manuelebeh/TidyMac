@@ -118,6 +118,7 @@ Releases that are not notarized are blocked by macOS the first time you run `tid
 | `tidymac ignore add <path or item id>` | leave it out of future scans, in the app too |
 | `tidymac ignore remove <path or item id>` | list it again |
 | `tidymac completion zsh` | the completion script for `zsh`, `bash` or `fish` |
+| `tidymac maintenance list` | the maintenance tasks, and when each last ran (they need the administrator password: run them from the app) |
 | `tidymac status` | disk, memory, battery and Trash |
 | `tidymac doctor` | version, Full Disk Access and the tools it found |
 
@@ -127,6 +128,10 @@ Releases that are not notarized are blocked by macOS the first time you run `tid
 - App updates are only looked for with `--check-updates`, which asks developers' update feeds, the App Store and Homebrew. It does not refresh Homebrew's package list.
 - Full Disk Access is the one of your terminal, not of the app. Without it, or when part of a scan takes too long and is left out, `scan_status` is `partial`.
 - Exit codes: `0` done, `1` failed (part of a cleaning failed, or no app of that name), `2` refused (wrong arguments, no `--yes` without a terminal, or run with `sudo`), `3` not allowed to read or remove (Full Disk Access of your terminal), `130` stopped with Ctrl-C.
+
+### For scripts and AI agents
+
+[`llms.txt`](llms.txt) and [`docs/agents/SKILL.md`](docs/agents/SKILL.md) tell an agent how to use `tidymac`: look first, preview with `--dry-run --json`, get an explicit yes from the person, only then `--yes`. They are written to be copied into an agent's instructions.
 
 ### Cleaning from the command line
 

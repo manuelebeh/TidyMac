@@ -1,0 +1,35 @@
+# TidyMac
+
+> A free, open source Mac cleaner. The `tidymac` command line tool, bundled in the app and installed by Homebrew, looks at the Mac, cleans it and uninstalls apps with the same engines, safeguards and History as the app.
+
+For an AI agent: read first, then ask, then act. Never remove anything the person has not agreed to in this conversation.
+
+## Rules
+
+1. Start with commands that only look: `tidymac status`, `tidymac scan --json`, `tidymac analyze <folder> --json`, `tidymac large`, `tidymac duplicates`, `tidymac leftovers`, `tidymac uninstall --list`, `tidymac history`, `tidymac maintenance list`.
+2. Before any removal, run the same command with `--dry-run --json` and show the person what it lists: titles, sizes, `level`, and where each item goes (`trash` or `delete`).
+3. Ask for an explicit yes. A request such as "free up space" is not a yes to a particular list.
+4. Only then run it with `--yes`. Without a terminal, tidymac refuses to remove anything without `--yes` (exit 2).
+5. Never use `sudo` (tidymac refuses to run as root) and never try to get around the password: items that need the administrator password are left for the app, and are listed as such.
+6. Prefer the default. Add `--include-review`, `--permanent` or `--item` only when the person asked for what they do.
+7. After a removal, report `moved_to_trash_bytes`, `removed_bytes` and `reclaimed_bytes` as they are. Items moved to the Trash do not free disk space until the Trash is emptied. A null `reclaimed_bytes` means unknown, not zero.
+
+## Commands that remove
+
+- `tidymac clean [category…] [--dry-run] [--yes] [--include-review] [--permanent] [--item <id>…] --json`: moves Safe, ticked items to the Trash. `--include-review` adds Check First items, `--permanent` adds what is deleted for good (emptying the Trash is `tidymac clean trash --permanent`), `--item` takes one item by the `id` the dry run prints.
+- `tidymac uninstall <app> [--dry-run] [--yes] [--keep <path>] [--include <path>] [--homebrew] --json`: the app, then its files, to the Trash. `--homebrew` has Homebrew remove it, for good.
+- `tidymac receipt list | show <id> | put-back <id> [--item <path>] [--yes]`: what a cleaning moved, and putting it back. The first 8 characters of an id are enough.
+
+## Exit status
+
+0 done. 1 part of it failed, or was left for later: read `failed`, `busy` and `skipped` in the JSON. 2 refused (wrong arguments, no `--yes` without a terminal, an app that is open, root). 3 not allowed (Full Disk Access of the terminal). 130 stopped with Ctrl-C.
+
+## JSON
+
+Every command takes `--json`. The output carries `schema_version`, sizes in bytes, and `null` for an unknown value. `scan_status` is `complete` or `partial` (no Full Disk Access, or part of the scan took too long): a partial scan may miss files, say so.
+
+## More
+
+- Skill for agents: docs/agents/SKILL.md
+- Command reference: README.md, section "Command line"
+- Safety rules and past incidents: CONTRIBUTING.md and docs/safety-notes.md
