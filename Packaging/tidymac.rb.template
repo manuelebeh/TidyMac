@@ -14,9 +14,7 @@ cask "tidymac" do
 
   # TidyMac updates itself.
   auto_updates true
-  depends_on macos: ">= :ventura"
-  # The tidymac formula installs the same tool, in the same place.
-  conflicts_with formula: "tidymac"
+  depends_on macos: :ventura
 
   app "TidyMac.app"
   binary "#{appdir}/TidyMac.app/Contents/Helpers/tidymac"

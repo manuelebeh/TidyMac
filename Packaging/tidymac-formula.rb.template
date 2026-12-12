@@ -22,7 +22,8 @@ class Tidymac < Formula
   def caveats
     <<~EOS
       tidymac uses the Full Disk Access of the terminal it runs in. Run `tidymac doctor` to check it.
-      For the app as well, install the cask: brew install --cask #{tap.name}/tidymac
+      The app's cask includes this tool: uninstall this formula before installing it, as both put tidymac in the same place.
+      brew install --cask #{tap.name}/tidymac
     EOS
   end
 
