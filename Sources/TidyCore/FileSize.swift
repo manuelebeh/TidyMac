@@ -39,10 +39,38 @@ public enum FileSize {
         }
     }
 
+    /// How far a measure has got, for whoever watches it: a read stuck behind a privacy prompt stops moving it.
+    final class Progress: @unchecked Sendable {
+        private let lock = NSLock()
+        private var entries = 0, stopped = false, began = false
+        var count: Int { lock.lock(); defer { lock.unlock() }; return entries }
+        var isCancelled: Bool { lock.lock(); defer { lock.unlock() }; return stopped }
+        /// The measure is running: before this it is only waiting for a thread, which says nothing about the disk.
+        var hasStarted: Bool { lock.lock(); defer { lock.unlock() }; return began }
+        func begin() { lock.lock(); began = true; lock.unlock() }
+        func tick() { lock.lock(); entries += 1; lock.unlock() }
+        func cancel() { lock.lock(); stopped = true; lock.unlock() }
+    }
+
+    /// What macOS refused to read while measuring.
+    enum Denied: Sendable { case nothing, partly, wholly }
+
+    private final class Refusals: @unchecked Sendable { var some = false, root = false }
+
+    static func isRefusal(_ error: Error) -> Bool {
+        let e = error as NSError
+        func refusal(_ e: NSError) -> Bool {
+            (e.domain == NSCocoaErrorDomain && (e.code == NSFileReadNoPermissionError || e.code == NSFileWriteNoPermissionError))
+                || (e.domain == NSPOSIXErrorDomain && (e.code == Int(EPERM) || e.code == Int(EACCES)))
+        }
+        return refusal(e) || (e.userInfo[NSUnderlyingErrorKey] as? NSError).map(refusal) == true
+    }
+
     /// `allocated`, with what is shared with other names or clones and how many bytes of it, so that several folders
     /// can count each of them once. A file with several names is shared in full; a clone shares its data blocks
     /// (what it holds of its own, such as a resource fork, still counts). The first one met pays for them.
-    static func measure(_ url: URL, fm: FileManager = .default) -> (total: Int64, linked: [SharedKey: Int64]) {
+    static func measure(_ url: URL, fm: FileManager = .default,
+                        progress: Progress? = nil) -> (total: Int64, linked: [SharedKey: Int64], denied: Denied) {
         let keys: [URLResourceKey] = [.totalFileAllocatedSizeKey, .fileAllocatedSizeKey, .isDirectoryKey, .isSymbolicLinkKey,
                                       .isRegularFileKey, .isVolumeKey, .linkCountKey]
         var linked: [SharedKey: Int64] = [:]
@@ -75,17 +103,27 @@ public enum FileSize {
         let top = try? url.resourceValues(forKeys: Set(keys))
         if top?.isDirectory != true || top?.isSymbolicLink == true {
             add(url, top)
-            return (total, linked)
+            return (total, linked, .nothing)
         }
-        guard let e = fm.enumerator(at: url, includingPropertiesForKeys: keys, options: [], errorHandler: { _, _ in true }) else {
-            return (0, [:])
+        let refusals = Refusals()
+        let root = url.standardizedFileURL.path
+        guard let e = fm.enumerator(at: url, includingPropertiesForKeys: keys, options: [], errorHandler: { failed, error in
+            if isRefusal(error) {
+                refusals.some = true
+                if failed.standardizedFileURL.path == root { refusals.root = true }
+            }
+            return true
+        }) else {
+            return (0, [:], .wholly)
         }
         for case let u as URL in e {
+            progress?.tick()
+            if progress?.isCancelled == true { break }
             let v = try? u.resourceValues(forKeys: Set(keys))
             if v?.isDirectory == true, v?.isVolume == true { e.skipDescendants(); continue }
             add(u, v)
         }
-        return (total, linked)
+        return (total, linked, refusals.root ? .wholly : refusals.some ? .partly : .nothing)
     }
 
     /// Sizes of several folders, measured side by side: big trees can hold hundreds of thousands of files.

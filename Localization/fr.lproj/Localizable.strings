@@ -1007,3 +1007,8 @@ Cliquez pour ouvrir l’Analyse complète.";
 "Restore images your Mac downloaded for an iPhone, iPad or Apple TV. They are downloaded again if needed." = "Images de restauration que votre Mac a téléchargées pour un iPhone, un iPad ou une Apple TV. Elles sont téléchargées de nouveau en cas de besoin.";
 "This item shares all its data with another item, which is the one that counts it." = "Cet élément partage toutes ses données avec un autre élément, qui est le seul à les compter.";
 "%@ of this item's data is shared with another item, which counts it." = "%@ des données de cet élément sont partagés avec un autre élément, qui les compte.";
+"At least %@" = "Au moins %@";
+"Part of it could not be read" = "Une partie n’a pas pu être lue";
+"Not readable without Full Disk Access" = "Illisible sans l’Accès complet au disque";
+"macOS may be asking for permission to read this folder" = "macOS demande peut-être l’autorisation de lire ce dossier";
+"Measure Again" = "Mesurer de nouveau";
