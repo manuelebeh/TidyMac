@@ -18,6 +18,7 @@ description: Look at a Mac's disk and clean it, uninstall apps and put back what
 ## What not to do
 
 - No `sudo`. tidymac refuses to run as root, and never asks for the administrator password: what needs it is listed for the person to do in the app.
+- Do not run `tidymac maintenance run`. It asks `y/N` on a terminal, then macOS opens its own password window, so someone has to be at the screen. Tell the person which task (`tidymac maintenance list`) and let them run it.
 - Do not add `--include-review`, `--permanent` or `--homebrew` by yourself. `review` items cost something to get back (a download, a rebuild, a setting); `--permanent` and `--homebrew` cannot be undone.
 - Do not remove an app that is open or TidyMac itself: tidymac refuses, and so should you.
 - Do not treat exit status 0 as "space was freed": read the figures.

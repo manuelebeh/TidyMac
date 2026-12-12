@@ -2,7 +2,7 @@ import ArgumentParser
 import Foundation
 import TidyCore
 
-/// Entry point of `tidymac`. It only reads, apart from `clean`, `uninstall`, `receipt put-back` and the ignore list.
+/// Entry point of `tidymac`. It only reads, apart from `clean`, `uninstall`, `receipt put-back`, `maintenance run` and the ignore list.
 public enum CommandLineTool {
     /// 0: done. 1: failed. 2: refused, such as wrong arguments or running as root. 3: not allowed to read.
     static let refused: Int32 = 2
@@ -57,9 +57,11 @@ struct TidyMacCommand: AsyncParsableCommand {
         abstract: "What TidyMac finds and cleans, from the command line.",
         discussion: """
         Everything only looks, except 'clean' and 'uninstall', which move what you choose to the Trash, 'receipt \
-        put-back', which brings it back, and 'ignore add' and 'ignore remove', which change the ignore list. \
+        put-back', which brings it back, 'maintenance run', which runs one maintenance task, and 'ignore add' and 'ignore remove', which change the ignore list. \
         'clean --dry-run' and 'uninstall --dry-run' show what they would do. tidymac never asks \
-        for the administrator password: what needs it is left for the app.
+        for the administrator password: what needs it is left for the app. The one exception is \
+        'maintenance run', which from a terminal, after a question, has macOS ask for it in its own window: \
+        tidymac never sees the password.
 
         Full Disk Access is the one of the terminal you run tidymac from, not the one of the TidyMac app. \
         Run 'tidymac doctor' to check it.

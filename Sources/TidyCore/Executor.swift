@@ -359,11 +359,14 @@ public enum Executor {
         return "{ \(gone); } || { \(checks.joined(separator: " && ")); }"
     }
 
+    /// What a run says when the person closed the password window.
+    public static let authorizationCancelled = String(localized: "Administrator authorization was cancelled")
+
     /// Only error -128 means the user closed the prompt.
     static func adminFailure(_ r: Shell.Result) -> String {
         if r.status == administratorRefused { return String(localized: "Needs the administrator password. Use the app.") }
         if r.status == 0 { return String(localized: "Command failed") }
-        if r.output.contains("(-128)") { return String(localized: "Administrator authorization was cancelled") }
+        if r.output.contains("(-128)") { return authorizationCancelled }
         return String(localized: "Administrator command failed: \(r.output)")
     }
 

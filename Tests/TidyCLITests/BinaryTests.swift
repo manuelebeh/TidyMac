@@ -113,14 +113,19 @@ final class BinaryTests: XCTestCase {
         XCTAssertEqual(try run("receipt", "show", "123").code, 2, "too short to name one")
     }
 
-    func testMaintenanceOnlyListsAndWritesNothing() throws {
+    func testMaintenanceListsAndWritesNothing() throws {
         let before = try snapshot()
         let result = try run("maintenance", "list", "--json")
         XCTAssertEqual(result.code, 0)
         let tasks = try XCTUnwrap(try object(result.output)["tasks"] as? [[String: Any]])
         XCTAssertFalse(tasks.isEmpty)
-        XCTAssertTrue(tasks.allSatisfy { $0["admin"] as? Bool == true }, "every task needs the password, so none runs from here")
-        XCTAssertEqual(try run("maintenance", "run", "flushDNSCache").code, 2, "there is no run")
+        XCTAssertTrue(tasks.allSatisfy { $0["admin"] as? Bool == true })
+        // Running one needs a terminal to ask first: here there is none, and a task that does not exist is refused too.
+        let id = try XCTUnwrap(tasks.first?["id"] as? String)
+        XCTAssertEqual(try run("maintenance", "run", id).code, 2, "no terminal, nothing runs")
+        XCTAssertEqual(try run("maintenance", "run", "noSuchTask").code, 2)
+        XCTAssertEqual(try run("maintenance", "run").code, 2)
+        XCTAssertEqual(try run("maintenance", "run", id, "--yes").code, 2, "there is no --yes")
         XCTAssertEqual(try snapshot(), before)
     }
 

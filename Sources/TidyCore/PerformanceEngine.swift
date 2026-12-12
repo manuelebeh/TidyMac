@@ -203,9 +203,14 @@ public struct PerformanceEngine: ScanEngine {
         ].filter { !$0.isEmpty }
     }
 
-    public static func markRun(_ items: [ResultItem]) {
-        var runs = UserDefaults.standard.dictionary(forKey: "TidyMac.taskRuns") as? [String: Date] ?? [:]
+    public static func markRun(_ items: [ResultItem], defaults: UserDefaults = .standard) {
+        var runs = defaults.dictionary(forKey: "TidyMac.taskRuns") as? [String: Date] ?? [:]
         for i in items where i.id.hasPrefix("task:") { runs[String(i.id.dropFirst(5))] = Date() }
-        UserDefaults.standard.set(runs, forKey: "TidyMac.taskRuns")
+        defaults.set(runs, forKey: "TidyMac.taskRuns")
+    }
+
+    /// What runs the task `id`, if this Mac can run it.
+    public static func item(forTask id: String) -> ResultItem? {
+        taskItems(lastRun: [:]).first { $0.id == "task:\(id)" }
     }
 }

@@ -106,7 +106,7 @@ struct CleanCommand: AsyncParsableCommand {
         if code != 0 { throw ExitCode(code) }
     }
 
-    private static func confirm(_ question: String) -> Bool {
+    static func confirm(_ question: String) -> Bool {
         FileHandle.standardError.write(Data(question.utf8))
         guard let answer = readLine()?.trimmingCharacters(in: .whitespaces).lowercased() else { return false }
         return answer == "y" || answer == "yes"
