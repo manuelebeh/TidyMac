@@ -6,26 +6,38 @@ import TidyCore
 /// A scrolling page of cards in two rows: storage and time, security and recent runs.
 struct ActivityScreen: View {
     @ObservedObject var app: AppState
-    @State private var summary = ActivitySummary()
-    @State private var recent: [History.Entry] = []
-    @State private var receipts: [Receipt] = []
+    @State private var summary: ActivitySummary
+    @State private var recent: [History.Entry]
+    @State private var receipts: [Receipt]
     @State private var putBackResult: PutBackReport?
+
+    init(app: AppState) {
+        self.app = app
+        // `--demo`: a made-up History, already loaded so that a still picture has it.
+        let entries = app.demo ? HistoryDemo.entries() : nil
+        _summary = State(initialValue: entries.map { ActivitySummary($0) } ?? ActivitySummary())
+        _recent = State(initialValue: entries.map { Array($0.suffix(6).reversed()) } ?? [])
+        _receipts = State(initialValue: app.demo ? HistoryDemo.receipts() : [])
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             ScreenHeader(title: String(localized: "History"),
                          subtitle: summary.since.map { String(localized: "From \($0.formatted(date: .abbreviated, time: .omitted))") }) { EmptyView() }
                 .headerPadding()
-            ScrollView {
-                VStack(alignment: .leading, spacing: DS.Space.section) {
-                    row { storageCard; timeCard }
-                    row { malwareCard; recentCard }
-                    if !receipts.isEmpty { receiptsCard }
-                }
-                .pagePadding()
-            }
+            // A still picture renders once and has no scrolling: it gets the cards as they are.
+            if app.demoSnapshot { cards } else { ScrollView { cards } }
         }
         .task { reload() }
+    }
+
+    private var cards: some View {
+        VStack(alignment: .leading, spacing: DS.Space.section) {
+            row { storageCard; timeCard }
+            row { malwareCard; recentCard }
+            if !receipts.isEmpty { receiptsCard }
+        }
+        .pagePadding()
     }
 
     /// Two cards side by side, the same height.
@@ -34,6 +46,7 @@ struct ActivityScreen: View {
     }
 
     private func reload() {
+        guard !app.demo else { return }
         summary = ActivitySummary()
         recent = Array(History.entries.suffix(6).reversed())
         receipts = Array(Receipts.all().prefix(6))
@@ -63,7 +76,8 @@ struct ActivityScreen: View {
             if !receipt.waiting.isEmpty {
                 Button("Put Back") { putBack(receipt) }.help(receipt.waiting.map(\.original).prefix(10).joined(separator: "\n"))
             }
-            Button("Export...") { export(receipt) }
+            // A still picture cannot draw a button, and a made-up receipt has nothing to export.
+            if !app.demo { Button("Export...") { export(receipt) } }
         }
     }
 
