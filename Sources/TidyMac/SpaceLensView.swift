@@ -133,6 +133,12 @@ struct SpaceLensScreen: View {
                                 .help("This folder is required for the system to operate. It’s not recommended to remove system folders.")
                         }
                         Spacer()
+                        if n.sharedBytes > 0 {
+                            Image(systemName: "square.on.square").font(.caption).foregroundStyle(.secondary)
+                                .help(n.size == 0
+                                      ? String(localized: "This item shares all its data with another item, which is the one that counts it.")
+                                      : String(localized: "\(formatSize(n.sharedBytes)) of this item's data is shared with another item, which counts it."))
+                        }
                         Text(formatSize(n.size)).monospacedDigit().font(.callout).foregroundStyle(.secondary)
                     }
                     .padding(.horizontal, 8).padding(.vertical, 5)
@@ -149,7 +155,7 @@ struct SpaceLensScreen: View {
 
     var bubbles: some View {
         GeometryReader { geo in
-            let shown = Array(nodes.prefix(60))
+            let shown = Array(nodes.filter { $0.size > 0 }.prefix(60))
             let radius = min(geo.size.width, geo.size.height) / 2 - 6
             let packed = SpaceLens.pack(shown.map(\.size), radius: radius)
             ZStack {
