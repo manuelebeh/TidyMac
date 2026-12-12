@@ -30,6 +30,7 @@ public enum Executor {
                     tools: ToolCaches = .live,
                     versions: ToolVersions = .live,
                     worktrees: Worktrees = .live,
+                    drives: ExternalVolumes = .live,
                     ides: IDEData = .live,
                     cloud: CloudFiles = .live,
                     launch: LaunchJobs = LaunchJobs(),
@@ -39,7 +40,7 @@ public enum Executor {
                     onMeasure: @Sendable () -> Void = {}) async -> ActionReport {
         let before = space?.before(items, home: homeURL) ?? []
         var report = perform(items, fm: fm, home: homeURL, processes: processes, artifactUsage: artifactUsage,
-                             holders: holders, tools: tools, versions: versions, worktrees: worktrees, ides: ides, cloud: cloud, launch: launch, admin: admin)
+                             holders: holders, tools: tools, versions: versions, worktrees: worktrees, drives: drives, ides: ides, cloud: cloud, launch: launch, admin: admin)
         report.reclaimed = await space?.reclaimed(since: before, removed: report.succeeded, onMeasure: onMeasure)
         keep(&report, home: homeURL)
         History.record(report, source: source)
@@ -124,6 +125,7 @@ public enum Executor {
                                 tools: ToolCaches = .live,
                                 versions: ToolVersions = .live,
                                 worktrees: Worktrees = .live,
+                                drives: ExternalVolumes = .live,
                                 ides: IDEData = .live,
                                 cloud: CloudFiles = .live,
                                 gate: URL? = nil,
@@ -155,6 +157,8 @@ public enum Executor {
         }
         // The old versions of nvm, rustup, pyenv and uv, judged and the processes read once.
         var judged: (candidates: [OldToolVersions.Candidate], processes: [String]?)?
+        // Whether each drive a file is deleted from is still an external one, asked once.
+        var externalDrives: [String: Bool] = [:]
         // The IDEs that are installed, read once.
         var ideNames: Set<String>?, ideNamesRead = false
         /// An app may have been opened, or a build started, since the scan.
@@ -233,6 +237,23 @@ public enum Executor {
                     } else {
                         adminItems.append(try rootRemoval(url, item)); continue
                     }
+                case .deleteFiles(let urls):
+                    // One refused file does not keep the others. The drive is asked about once.
+                    var firstError: Error?
+                    for url in urls where !isGone(url) {
+                        do {
+                            try unchanged(url, item, permanent: true)
+                            try allow(url, permanent: true)
+                            if let reason = ExternalDrives.refusal(for: url, isExternal: { drive in
+                                if let known = externalDrives[drive.path] { return known }
+                                let now = drives.isExternal(drive)
+                                externalDrives[drive.path] = now
+                                return now
+                            }) { throw Failure(reason) }
+                            try fm.removeItem(at: url)
+                        } catch { firstError = firstError ?? error }
+                    }
+                    if let firstError { throw firstError }
                 case .adminDelete(let url):
                     try unchanged(url, item, permanent: true)
                     try allow(url, permanent: true)
@@ -397,7 +418,7 @@ public enum Executor {
         switch action {
         case .adminDelete: true
         case .run(_, let admin), .removeLaunchItem(_, let admin): admin
-        case .trash, .trashFiles, .trashDuplicate, .delete, .deleteSnapshot, .removeLoginItem, .open, .homebrewUninstall, .prune, .evict: false
+        case .trash, .trashFiles, .trashDuplicate, .delete, .deleteFiles, .deleteSnapshot, .removeLoginItem, .open, .homebrewUninstall, .prune, .evict: false
         }
     }
 

@@ -10,7 +10,7 @@ public enum ActivityCategory: String, CaseIterable, Codable, Sendable {
     public init?(group: String) {
         switch group {
         case "user-cache", "system-cache", "user-logs", "system-logs", "xcode", "dev-tools", "sim-runtimes", "docker", "homebrew", "old-tool-versions", "old-ide-caches", "old-chromium", "app-caches", "incomplete-downloads",
-             "project-artifacts", "git-worktrees", "ios-backups", "ios-updates", "broken-prefs",
+             "project-artifacts", "git-worktrees", "external-drives", "ios-backups", "ios-updates", "broken-prefs",
              "broken-login", "deleted-users", "ai-junk", "local-models", "snapshots": self = .systemJunk
         case "mail": self = .mailAttachments
         case "trash": self = .trashBin

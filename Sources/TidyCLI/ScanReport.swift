@@ -89,6 +89,7 @@ struct ScanReport: Encodable {
         switch action {
         case .trash: "trash"
         case .trashFiles: "trash_files"
+        case .deleteFiles: "delete_files"
         case .trashDuplicate: "trash_duplicate"
         case .delete: "delete"
         case .adminDelete: "admin_delete"
