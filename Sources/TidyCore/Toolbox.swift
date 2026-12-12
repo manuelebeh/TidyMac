@@ -94,7 +94,7 @@ public enum Toolbox {
              symbol: "hammer.fill", module: "cleanup", scanTitle: String(localized: "Looking for developer junk..."),
              keywords: keywords("developer,developer junk,dev tools,build folders,node_modules,target,venv,npm,pnpm,yarn,bun,cargo,gradle,pip,uv,simulator,simulators,runtimes,xcode,docker,prune,homebrew"),
              kind: .scan({
-                 await groups([CleanupEngine.xcodeJunk, { CleanupEngine.devToolCaches() }, CleanupEngine.simulatorRuntimes, CleanupEngine.docker])()
+                 await groups([CleanupEngine.xcodeJunk, { CleanupEngine.devToolCaches() }, CleanupEngine.oldIDECaches, CleanupEngine.simulatorRuntimes, CleanupEngine.docker])()
                      + [ClutterEngine.projectArtifacts(root: Paths.home)]
              })),
         Tool(id: "deviceFiles", title: String(localized: "iPhone and iPad Files"),
