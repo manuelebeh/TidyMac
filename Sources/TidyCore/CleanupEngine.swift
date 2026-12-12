@@ -28,6 +28,7 @@ public struct CleanupEngine: ScanEngine {
         Category(id: "homebrew", title: String(localized: "Homebrew"), deadline: 120, build: homebrewCleanup),
         Category(id: "ios-backups", title: String(localized: "iOS Device Backups"), build: iosBackups),
         Category(id: "ios-updates", title: String(localized: "iOS Software Updates"), build: { iosUpdates() }),
+        Category(id: "incomplete-downloads", title: String(localized: "Incomplete Downloads"), build: incompleteDownloads),
         Category(id: "broken-prefs", title: String(localized: "Broken Preferences"), build: brokenPreferences),
         Category(id: "broken-login", title: String(localized: "Broken Login Items"), build: brokenLoginItems),
         Category(id: "deleted-users", title: String(localized: "Deleted Users"), build: deletedUsers),
@@ -501,15 +502,64 @@ public struct CleanupEngine: ScanEngine {
         return group("ios-backups", String(localized: "iOS Device Backups"), String(localized: "Local backups of your iPhone and iPad."), "iphone", items)
     }
 
-    /// Software the Mac downloaded to update or restore an iPhone or iPad. The device does not need it afterwards,
-    /// and the Mac downloads it again if it is ever needed.
-    static func iosUpdates(home: URL = Paths.home) -> ResultGroup {
-        let items = SystemData.updateFolders(home: home).flatMap { folder in
-            Paths.children(folder).map { ResultItem.file($0, subtitle: folder.lastPathComponent) }
+    /// Restore images (`.ipsw`) the Mac downloaded to update or restore an iPhone, iPad or Apple TV, from the Finder or
+    /// Apple Configurator. The device does not need them afterwards, and the Mac downloads one again if it is needed.
+    /// Only the images: another file in those folders is none of ours, and a partial download is not one yet. Apple
+    /// Configurator keeps its images in a group container, which asks for permission unless Full Disk Access is on.
+    static func iosUpdates(home: URL = Paths.home, holders: FileHolders = .current(),
+                           fullDiskAccess: Bool = Permissions.hasFullDiskAccess) -> ResultGroup {
+        var images: [(url: URL, source: String)] = SystemData.updateFolders(home: home).flatMap { folder in
+            Paths.children(folder).filter(isFirmwareImage).map { ($0, folder.lastPathComponent) }
         }
+        if fullDiskAccess {
+            for container in Paths.children(home.appendingPathComponent("Library/Group Containers"))
+            where container.lastPathComponent.hasSuffix(".group.com.apple.configurator") {
+                guard let e = FileManager.default.enumerator(at: container, includingPropertiesForKeys: nil,
+                                                             options: [.skipsHiddenFiles, .skipsPackageDescendants]) else { continue }
+                images += e.compactMap { $0 as? URL }.filter(isFirmwareImage).map { ($0, "Apple Configurator") }
+            }
+        }
+        let items = images.map { heldItem(.file($0.url, subtitle: $0.source), home: home, holders: holders) }
         return group("ios-updates", String(localized: "iOS Software Updates"),
-                     String(localized: "Update files your Mac downloaded for an iPhone or iPad. They are downloaded again if needed."),
+                     String(localized: "Restore images your Mac downloaded for an iPhone, iPad or Apple TV. They are downloaded again if needed."),
                      "arrow.down.app", items)
+    }
+
+    /// A regular `.ipsw` file with one name: never a link, and never a file that shares its bytes with another.
+    static func isFirmwareImage(_ url: URL) -> Bool {
+        url.pathExtension.lowercased() == "ipsw" && ClutterEngine.regularFile(url)?.links == 1
+    }
+
+    /// Downloads a browser left unfinished: Safari's `.download` package, Chrome's `.crdownload` and the `.part` of
+    /// Firefox and others. They do not open, and the browser starts again if it cannot resume.
+    static let incompleteExtensions: Set<String> = ["download", "crdownload", "part"]
+
+    /// How long an unfinished download has to lie untouched to be ticked: a paused one is still wanted.
+    static let incompleteAge: TimeInterval = 7 * 86_400
+
+    @Sendable static func incompleteDownloads() -> ResultGroup { incompleteDownloads(home: Paths.home, holders: .current(), now: Date()) }
+
+    /// Directly in Downloads. One a process has open is a download under way, and one written to since the scan is
+    /// refused when it is removed. Neither is ticked; a download that has not moved for a week is.
+    static func incompleteDownloads(home: URL, holders: FileHolders, now: Date) -> ResultGroup {
+        let items = Paths.children(home.appendingPathComponent("Downloads")).compactMap { url -> ResultItem? in
+            guard incompleteExtensions.contains(url.pathExtension.lowercased()),
+                  (try? FileManager.default.attributesOfItem(atPath: url.path))?[.type] as? FileAttributeType != .typeSymbolicLink,
+                  let written = lastWritten(url) else { return nil }
+            let idle = now.timeIntervalSince(written) > incompleteAge
+            let when = RelativeDateTimeFormatter().localizedString(for: written, relativeTo: now)
+            return heldItem(.file(url, subtitle: String(localized: "Last written \(when)"), selected: idle), home: home, holders: holders)
+        }
+        return group("incomplete-downloads", String(localized: "Incomplete Downloads"),
+                     String(localized: "Downloads a browser did not finish. Those untouched for a week are selected; one still being downloaded is left alone."),
+                     "arrow.down.circle.dotted", items)
+    }
+
+    /// The latest change to a file, or to a package or its files. nil when it cannot be read.
+    static func lastWritten(_ url: URL) -> Date? {
+        func modified(_ u: URL) -> Date? { (try? u.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate }
+        guard let own = modified(url) else { return nil }
+        return ([own] + Paths.children(url, hidden: true).compactMap(modified)).max()
     }
 
     @Sendable static func brokenPreferences() -> ResultGroup {
