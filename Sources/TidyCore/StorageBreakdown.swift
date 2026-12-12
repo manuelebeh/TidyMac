@@ -19,6 +19,34 @@ public enum StorageBreakdown {
     /// Without Full Disk Access, only what can be read without macOS asking for permission.
     public static func kinds(fullDiskAccess: Bool) -> [Kind] { fullDiskAccess ? Kind.allCases : [.applications] }
 
+    /// What is left of the used space once the measured groups are taken off, and what can be said about it.
+    public enum Rest: Sendable {
+        /// Some group is still being sized: what is left is not known yet.
+        case measuring
+        /// Some group was not sized (Documents, Photos and Media need Full Disk Access): what is left holds them too.
+        case notMeasured
+        /// Every group was sized: what is left is System Data, as in System Settings.
+        case systemData
+    }
+
+    public struct Split: Sendable {
+        /// The measured groups with something in them, largest first.
+        public let parts: [Part]
+        public let rest: Int64
+        public let kind: Rest
+    }
+
+    /// The groups to show and the rest of the used space. System Data is used minus measured, and only called that once
+    /// every group is measured: before, or without Full Disk Access, the rest would also hold groups that are not
+    /// measured and look like system files.
+    public static func split(used: Int64, parts: [Part], expected: [Kind]) -> Split {
+        let measured = Set(parts.map(\.kind))
+        let kind: Rest = !expected.allSatisfy(measured.contains) ? .measuring
+            : !Kind.allCases.allSatisfy(measured.contains) ? .notMeasured : .systemData
+        let shown = parts.filter { $0.bytes > 0 }.sorted { $0.bytes > $1.bytes }
+        return Split(parts: shown, rest: max(used - parts.reduce(0) { $0 + $1.bytes }, 0), kind: kind)
+    }
+
     static let cacheKey = "TidyMac.storageBreakdown"
     static let cacheLife: TimeInterval = 3_600
 
