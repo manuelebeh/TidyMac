@@ -13,6 +13,7 @@ final class SourceBansTests: XCTestCase {
         "CommandLineLink.swift": "only replaces a link to a TidyMac tool",
         "Receipts.swift": "drops the oldest receipts, which are TidyMac's own files",
         "UpdateInstaller.swift": "its own staging folder and the swap of the app being updated",
+        "Model.swift": "the empty home folder that `Paths` makes for a test run, removed when the run ends",
         "LaunchJobs.swift": "the line of a root script that `Executor` runs after the copy of the plist",
     ]
 

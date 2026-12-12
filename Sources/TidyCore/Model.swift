@@ -320,7 +320,22 @@ public enum Permissions {
 }
 
 public enum Paths {
-    public static var home: URL { FileManager.default.homeDirectoryForCurrentUser }
+    /// The person's home folder. Under a test run it is an empty folder made for that run, so that a test which forgot
+    /// to pass its own home still never reads, or removes, anything of the real one.
+    public static var home: URL { fixtureHome ?? FileManager.default.homeDirectoryForCurrentUser }
+
+    /// Only set when XCTest is loaded in this process, which no app or tool of TidyMac ever is. Nothing outside the
+    /// process can switch it on: there is no setting, no environment variable and no argument that reaches it.
+    static let fixtureHome: URL? = {
+        guard NSClassFromString("XCTestCase") != nil else { return nil }
+        let folder = URL(fileURLWithPath: NSTemporaryDirectory()).resolvingSymlinksInPath()
+            .appendingPathComponent("tidymac-test-home-\(ProcessInfo.processInfo.processIdentifier)")
+        try? FileManager.default.createDirectory(at: folder.appendingPathComponent("Library"), withIntermediateDirectories: true)
+        fixtureHomePath = folder.path
+        atexit { if let path = Paths.fixtureHomePath { try? FileManager.default.removeItem(atPath: path) } }
+        return folder
+    }()
+    nonisolated(unsafe) private static var fixtureHomePath: String?
     public static func home(_ p: String) -> URL { home.appendingPathComponent(p) }
     public static var library: URL { home("Library") }
 
