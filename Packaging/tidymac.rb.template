@@ -14,7 +14,7 @@ cask "tidymac" do
 
   # TidyMac updates itself.
   auto_updates true
-  depends_on macos: ">= :ventura"
+  depends_on macos: :ventura
 
   app "TidyMac.app"
   binary "#{appdir}/TidyMac.app/Contents/Helpers/tidymac"

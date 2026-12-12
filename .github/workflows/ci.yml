@@ -85,3 +85,14 @@ jobs:
           "$tool" status --json > /dev/null
           (cd dist && shasum -a 256 -c SHA256SUMS.txt)
           ruby -c dist/tidymac.rb
+          ruby -c dist/tidymac-formula.rb
+
+          # The tool on its own, taken out of its archive and away from the app.
+          tar -xzf dist/tidymac-*.tar.gz -C "$RUNNER_TEMP"
+          alone="$RUNNER_TEMP/tidymac-$(<VERSION)"
+          test "$(lipo -archs "$alone/tidymac")" = "x86_64 arm64"
+          codesign --verify --strict "$alone/tidymac"
+          test "$("$alone/tidymac" --version)" = "$(<VERSION)"
+          "$alone/tidymac" status --json > /dev/null
+          test -s "$alone/completions/_tidymac" -a -s "$alone/completions/tidymac.bash" -a -s "$alone/completions/tidymac.fish"
+          test -s "$alone/LICENSE"
