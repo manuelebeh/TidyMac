@@ -76,6 +76,7 @@ TidyMac deletes files on people's machines, so these are not negotiable:
 - Nothing is selected by default unless it is clearly safe to remove, and nothing runs without the user's review. The one exception is an Automations rule the user created and set to clean automatically, and those never use the administrator password or delete for good.
 - Every result item has a `SafetyLevel`, which is `review` unless its engine passes `costsNothing`. Say so only for what its owner rebuilds by itself, or what nobody needs. What is deleted for good is never `safe`. Full Scan only ticks safe items, and an Automations rule cleans nothing else without a confirmation.
 - Tests must never touch real user files. Use a temporary directory, as the existing tests do.
+  Under a test run `Paths.home` is already an empty folder made for that run, so code that forgot to take a home folder reads nothing of yours. Still pass one, to put fixtures in it.
 - Do not read or send personal data off the machine. There is no telemetry and no network access beyond what a feature explicitly needs, such as update checks.
 
 ## What not to include
