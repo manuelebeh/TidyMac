@@ -64,6 +64,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             MainActor.assumeIsolated {
                 let state = AppState()
                 if i + 2 < args.count, let m = Module(rawValue: args[i + 2]) { state.module = m }
+                state.demoSnapshot = state.demo && i + 3 < args.count && args[i + 3] == "map"
+                let scheme: ColorScheme = args.contains("--light") ? .light : .dark
                 if i + 3 < args.count, let c = state.controllers[state.module] {
                     switch args[i + 3] {
                     case "results":
@@ -83,7 +85,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                     default: break
                     }
                 }
-                let renderer = ImageRenderer(content: RootView(app: state).frame(width: 1200, height: 720).environment(\.colorScheme, .dark))
+                let renderer = ImageRenderer(content: RootView(app: state).frame(width: 1200, height: 720).environment(\.colorScheme, scheme))
                 renderer.scale = 1
                 if let tiff = renderer.nsImage?.tiffRepresentation, let png = NSBitmapImageRep(data: tiff)?.representation(using: .png, properties: [:]) {
                     try? png.write(to: URL(fileURLWithPath: args[i + 1]))
@@ -212,6 +214,10 @@ final class AppState: ObservableObject {
     /// A folder Storage Map should open on (Home, then each folder down to it); it takes it when it appears.
     @Published var storageMapPath: [URL]?
     let screenCleaning = ScreenCleaningSession()
+    /// Started with `--demo`: Storage Map shows a made-up disk and removes nothing.
+    let demo = ProcessInfo.processInfo.arguments.contains("--demo")
+    /// `--snapshot-main <png> spaceLens map --demo`: Storage Map starts already listed, for one still picture.
+    var demoSnapshot = false
     /// Opens (or brings back) the main window; set once it has appeared.
     var openMain: (() -> Void)?
 

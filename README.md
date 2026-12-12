@@ -14,6 +14,7 @@ TidyMac follows your Mac's light or dark appearance, or the one you pick in Sett
 <picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/history-dark.png"><img src="docs/screenshots/history-light.png" alt="The History screen: what was removed, time saved, background item checks and the latest runs" width="49%"></picture>
 <picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/toolkit-dark.png"><img src="docs/screenshots/toolkit-light.png" alt="The Toolkit: a grid of single-purpose tools" width="49%"></picture>
 <picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/settings-dark.png"><img src="docs/screenshots/settings-light.png" alt="The Settings page with appearance, menu bar and startup options" width="49%"></picture>
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/storage-map-dark.png"><img src="docs/screenshots/storage-map-light.png" alt="Storage Map on a made-up disk: a size list with the reason each item takes room, beside a bubble map" width="49%"></picture>
 
 ## Features
 

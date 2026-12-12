@@ -22,9 +22,27 @@ struct SpaceLensScreen: View {
     @State private var purgeable: Int64?
     @State private var purgeableInfo = false
     @State private var refresh = 0
+    /// What the demo's "removal" took off its fictional disk.
+    @State private var demoRemoved: Set<URL> = []
     /// Why each item listed so far takes room, kept across folders so the review sheet can show it too.
     @State private var reasons: [URL: SpaceReason] = [:]
+    /// Answered "Measure Again" in the demo: its folder waiting for permission is sized.
+    @State private var demoAnswered = false
     private let module = Module.spaceLens
+    private var home: URL { app.demo ? SpaceLensDemo.home : Paths.home }
+
+    init(app: AppState) {
+        _app = ObservedObject(wrappedValue: app)
+        // A snapshot renders once, before anything has loaded: start on the demo's home folder, already listed.
+        if app.demoSnapshot {
+            let nodes = SpaceLensDemo.children(of: SpaceLensDemo.home)
+            _path = State(initialValue: [SpaceLensDemo.home])
+            _nodes = State(initialValue: nodes)
+            _reasons = State(initialValue: Dictionary(nodes.compactMap { n in SpaceLensDemo.reason(for: n).map { (n.url, $0) } },
+                                                       uniquingKeysWith: { a, _ in a }))
+            _purgeable = State(initialValue: SpaceLensDemo.purgeable)
+        }
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -33,7 +51,7 @@ struct SpaceLensScreen: View {
                     .headerPadding()
                 Spacer(minLength: 0)
                 EmptyState(symbol: module.symbol, tint: module.tint, title: nil, message: module.tagline,
-                           actionTitle: String(localized: "Scan")) { selected = [:]; message = nil; moved = []; putBackResult = nil; path = [Paths.home] } extra: {
+                           actionTitle: String(localized: "Scan")) { selected = [:]; message = nil; moved = []; putBackResult = nil; path = [home]; demoAnswered = false } extra: {
                     FeaturePills(features: module.features, tint: module.tint)
                 }
                 Spacer(minLength: 0)
@@ -47,17 +65,22 @@ struct SpaceLensScreen: View {
         .task(id: "\(path.last?.path ?? "")#\(refresh)") {
             guard let dir = path.last else { return }
             loading = true; nodes = []
-            purgeable = await Task.detached { SpaceLens.purgeableSpace() }.value
-            for await partial in SpaceLens.childrenProgressively(of: dir) { nodes = partial }
+            if app.demo {
+                purgeable = SpaceLensDemo.purgeable
+                for await partial in SpaceLensDemo.childrenProgressively(of: dir, removed: demoRemoved, answered: demoAnswered) { nodes = partial }
+            } else {
+                purgeable = await Task.detached { SpaceLens.purgeableSpace() }.value
+                for await partial in SpaceLens.childrenProgressively(of: dir) { nodes = partial }
+            }
             loading = false
         }
         .task(id: nodes.map(\.url)) {
             let missing = nodes.filter { reasons[$0.url] == nil }.prefix(300)
-            let found = await Task.detached { missing.compactMap { n in SpaceLens.reason(for: n).map { (n.url, $0) } } }.value
+            let found = await Task.detached { missing.compactMap { n in (app.demo ? SpaceLensDemo.reason(for: n) : SpaceLens.reason(for: n)).map { (n.url, $0) } } }.value
             for (url, reason) in found { reasons[url] = reason }
         }
         .sheet(isPresented: $reviewing, onDismiss: { if !reviewed.isEmpty { remove(reviewed); reviewed = [] } }) {
-            SpaceLensReviewSheet(items: selected.map { ($0.key, $0.value) }.sorted { $0.1 > $1.1 }, reasons: reasons) { reviewed = $0 }
+            SpaceLensReviewSheet(items: selected.map { ($0.key, $0.value) }.sorted { $0.1 > $1.1 }, reasons: reasons, home: home) { reviewed = $0 }
         }
         .sheet(isPresented: $showLog) { RemovalLogSheet() }
         .sheet(item: $pending) { p in
@@ -67,7 +90,7 @@ struct SpaceLensScreen: View {
 
     /// A folder another page asked for (Overview's System Data card); the selection carries over.
     private func takeRequestedPath() {
-        guard let requested = app.storageMapPath else { return }
+        guard let requested = app.storageMapPath, !app.demo else { return }
         app.storageMapPath = nil
         message = nil
         path = requested
@@ -95,7 +118,11 @@ struct SpaceLensScreen: View {
                 bubbles
             }
             HStack {
-                Button("View Log") { showLog = true }.buttonStyle(.plain).foregroundStyle(.primary.opacity(0.8))
+                if app.demo {
+                    Label("Demo: nothing here is real, and nothing is removed.", systemImage: "play.rectangle").font(.callout).foregroundStyle(DS.caution)
+                } else {
+                    Button("View Log") { showLog = true }.buttonStyle(.plain).foregroundStyle(.primary.opacity(0.8))
+                }
                 if let message { Text(message).foregroundStyle(.primary.opacity(0.8)) }
                 if !moved.isEmpty { Button("Put Back") { putBack() } }
                 if let putBackResult { PutBackSummary(result: putBackResult) }
@@ -124,18 +151,22 @@ struct SpaceLensScreen: View {
         }
     }
 
-    var list: some View {
-        ScrollView {
+    private var rows: some View {
             VStack(spacing: 2) {
                 ForEach(nodes) { n in
-                    let protection = SpaceLens.protection(of: n.url)
+                    let protection = SpaceLens.protection(of: n.url, home: home)
                     HStack {
                         if protection == .essential {
                             Image(systemName: "lock.fill").foregroundStyle(.secondary).frame(width: 18)
                                 .help("This is an essential system item and it cannot be deleted.")
                         } else {
-                            Toggle(n.name, isOn: Binding(get: { selected[n.url] != nil }, set: { _ in toggle(n) })).labelsHidden()
-                                .disabled(n.isUnmeasured)
+                            if app.demoSnapshot {
+                                // Native toggles come out as "prohibited" signs in a still picture.
+                                Image(systemName: "square").foregroundStyle(.secondary).frame(width: 18)
+                            } else {
+                                Toggle(n.name, isOn: Binding(get: { selected[n.url] != nil }, set: { _ in toggle(n) })).labelsHidden()
+                                    .disabled(n.isUnmeasured)
+                            }
                         }
                         Image(systemName: n.isDirectory ? "folder.fill" : "doc.fill").foregroundStyle(.primary.opacity(n.isHidden ? 0.5 : 0.9))
                         VStack(alignment: .leading, spacing: 1) {
@@ -160,7 +191,7 @@ struct SpaceLensScreen: View {
                         if n.state == .unreadable {
                             Button("Allow Access") { NSWorkspace.shared.open(Permissions.fullDiskAccessSettings) }.buttonStyle(SecondaryButtonStyle())
                         } else if n.state == .waitingForPermission {
-                            Button("Measure Again") { refresh += 1 }.buttonStyle(SecondaryButtonStyle())
+                            Button("Measure Again") { demoAnswered = app.demo; refresh += 1 }.buttonStyle(SecondaryButtonStyle()).fixedSize()
                         } else {
                             Text(formatSize(n.size)).monospacedDigit().font(.callout).foregroundStyle(.secondary)
                         }
@@ -172,6 +203,12 @@ struct SpaceLensScreen: View {
                     .onTapGesture(count: 2) { if n.isDirectory { path.append(n.url) } }
                 }
             }
+    }
+
+    var list: some View {
+        // A still picture is drawn without scrolling: a scroll view comes out empty in it.
+        Group {
+            if app.demoSnapshot { rows } else { ScrollView { rows } }
         }
         .padding(8)
         .card()
@@ -221,12 +258,13 @@ struct SpaceLensScreen: View {
     }
 
     func toggle(_ n: SpaceNode) {
-        guard SpaceLens.protection(of: n.url) != .essential, !n.isUnmeasured else { return }
+        guard SpaceLens.protection(of: n.url, home: home) != .essential, !n.isUnmeasured else { return }
         selected[n.url] = selected[n.url] == nil ? n.size : nil
     }
 
     /// Asks to quit the apps holding the reviewed items first.
     func remove(_ urls: [URL]) {
+        if app.demo { trash(urls); return }
         let apps = RunningApps.related(to: urls)
         if apps.isEmpty { trash(urls) } else { pending = PendingRemoval(urls: urls, apps: apps) }
     }
@@ -242,6 +280,15 @@ struct SpaceLensScreen: View {
 
     /// Moves the reviewed items to the Trash through the executor, which also refuses anything outside the home folder.
     func trash(_ urls: [URL]) {
+        // The demo has no disk: the items only leave its list, and nothing is logged or put in the Trash.
+        if app.demo {
+            demoRemoved.formUnion(urls)
+            for u in urls { selected[u] = nil }
+            moved = []; putBackResult = nil
+            message = String(localized: "Removal complete! \(urls.count) items successfully removed.") + " (demo)"
+            refresh += 1
+            return
+        }
         let items = urls.map { u -> ResultItem in
             var item = ResultItem(title: u.lastPathComponent, size: selected[u], url: u, action: .trash(u))
             item.category = "space-lens"
@@ -302,6 +349,7 @@ private struct PendingRemoval: Identifiable {
 struct SpaceLensReviewSheet: View {
     let items: [(URL, Int64)]
     var reasons: [URL: SpaceReason] = [:]
+    var home: URL = Paths.home
     let remove: ([URL]) -> Void
     @Environment(\.dismiss) private var dismiss
     @State private var kept: Set<URL> = []
@@ -320,7 +368,7 @@ struct SpaceLensReviewSheet: View {
                         Text(url.lastPathComponent).lineLimit(1)
                         Text(Paths.abbreviate(url.deletingLastPathComponent())).font(.caption).foregroundStyle(.secondary).lineLimit(1)
                         if let reason = reasons[url] { ReasonLine(reason: reason, open: nil) }
-                        if SpaceLens.protection(of: url) == .systemFolder {
+                        if SpaceLens.protection(of: url, home: home) == .systemFolder {
                             Label("This folder is required for the system to operate. It’s not recommended to remove system folders.",
                                   systemImage: "exclamationmark.triangle.fill").font(.caption).foregroundStyle(DS.caution)
                         }
