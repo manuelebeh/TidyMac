@@ -75,6 +75,7 @@ struct UpdateSettingsView: View {
     @State private var status = Status.idle
     @State private var installing = false
     @State private var installError: String?
+    @State private var copied = false
 
     private var versionLabel: String {
         guard let version = SelfUpdate.currentVersion else { return String(localized: "Development build") }
@@ -102,8 +103,31 @@ struct UpdateSettingsView: View {
             SettingsSection {
                 Link("Project page", destination: SelfUpdate.projectPage)
                 Link("Report a problem", destination: SelfUpdate.issuesPage)
+                HStack {
+                    Button("Copy Diagnostic Info") { Task { await copyDiagnostics() } }
+                    if copied { Label("Copied", systemImage: "checkmark").font(.caption).foregroundStyle(.secondary) }
+                }
+            } footer: {
+                Text("Version, macOS, Mac model, permissions and settings, for a bug report. No file, app or user names.")
+                    .font(.caption).foregroundStyle(.secondary)
             }
         }
+    }
+
+    /// Puts the report on the pasteboard. The user pastes it where they choose: nothing is sent.
+    private func copyDiagnostics() async {
+        var notifications: String?
+        if Bundle.main.bundleIdentifier != nil {
+            let names: [UNAuthorizationStatus: String] = [.notDetermined: "not asked yet", .denied: "denied", .authorized: "allowed", .provisional: "provisional"]
+            let status = await UNUserNotificationCenter.current().notificationSettings().authorizationStatus
+            notifications = names[status] ?? "unknown"
+        }
+        let text = DiagnosticInfo.current(notifications: notifications, opensAtLogin: HealthMonitor.opensAtLogin).text
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(text, forType: .string)
+        copied = true
+        try? await Task.sleep(nanoseconds: 2_000_000_000)
+        copied = false
     }
 
     @ViewBuilder private var statusView: some View {

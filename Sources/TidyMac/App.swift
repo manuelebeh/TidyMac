@@ -1,3 +1,4 @@
+import ServiceManagement
 import SwiftUI
 import TidyCore
 import UserNotifications
@@ -129,7 +130,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
             return
         }
-        // `--check-update` prints what Settings › Updates would say. Installs nothing.
+        // `--diagnostics` prints what Settings › General › Copy Diagnostic Info would put on the pasteboard.
+        if args.contains("--diagnostics") {
+            Task.detached {
+                var notifications: String?
+                if Bundle.main.bundleIdentifier != nil {
+                    let names: [UNAuthorizationStatus: String] = [.notDetermined: "not asked yet", .denied: "denied", .authorized: "allowed", .provisional: "provisional"]
+                    let status = await UNUserNotificationCenter.current().notificationSettings().authorizationStatus
+                    notifications = names[status] ?? "unknown"
+                }
+                print(DiagnosticInfo.current(notifications: notifications, opensAtLogin: SMAppService.mainApp.status == .enabled).text)
+                exit(0)
+            }
+            return
+        }
+        // `--check-update` prints what Settings › General › Check Now would say. Installs nothing.
         if args.contains("--check-update") {
             Task.detached {
                 do { print("version \(SelfUpdate.currentVersion ?? "unknown"): \(try await SelfUpdate.check())"); exit(0) }

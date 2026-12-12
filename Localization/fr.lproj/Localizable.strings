@@ -1048,3 +1048,6 @@ Cliquez pour ouvrir l’Analyse complète.";
 "In a terminal:" = "Dans un terminal :";
 "Copy the command: %@" = "Copier la commande : %@";
 "Demo: nothing here is real, and nothing is removed." = "Démo : rien ici n’est réel, et rien n’est supprimé.";
+"Copy Diagnostic Info" = "Copier les infos de diagnostic";
+"Copied" = "Copié";
+"Version, macOS, Mac model, permissions and settings, for a bug report. No file, app or user names." = "Version, macOS, modèle du Mac, autorisations et réglages, pour un rapport de bug. Aucun nom de fichier, d’app ni d’utilisateur.";
