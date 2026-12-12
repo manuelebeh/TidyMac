@@ -20,6 +20,7 @@ public struct CleanupEngine: ScanEngine {
         Category(id: "user-logs", title: String(localized: "User Log Files"), build: userLogs),
         Category(id: "system-logs", title: String(localized: "System Log Files"), build: systemLogs),
         Category(id: "xcode", title: String(localized: "Xcode Junk"), build: xcodeJunk),
+        Category(id: "old-chromium", title: String(localized: "Old Chromium Versions"), build: oldChromiumVersions),
         Category(id: "dev-tools", title: String(localized: "Developer Tool Caches"), build: { devToolCaches() }),
         Category(id: "sim-runtimes", title: String(localized: "Simulator Runtimes"), build: simulatorRuntimes),
         Category(id: "docker", title: String(localized: "Docker"), build: docker),
