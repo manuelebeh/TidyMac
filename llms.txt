@@ -10,7 +10,7 @@ For an AI agent: read first, then ask, then act. Never remove anything the perso
 2. Before any removal, run the same command with `--dry-run --json` and show the person what it lists: titles, sizes, `level`, and where each item goes (`trash` or `delete`).
 3. Ask for an explicit yes. A request such as "free up space" is not a yes to a particular list.
 4. Only then run it with `--yes`. Without a terminal, tidymac refuses to remove anything without `--yes` (exit 2).
-5. Never use `sudo` (tidymac refuses to run as root) and never try to get around the password: items that need the administrator password are left for the app, and are listed as such.
+5. Never use `sudo` (tidymac refuses to run as root) and never try to get around the password: items that need the administrator password are left for the app, and are listed as such. `tidymac maintenance run <id>` is the one command that brings up macOS's password window: it needs a person at a terminal, so never run it for them. Name the task from `tidymac maintenance list` and let them run it.
 6. Prefer the default. Add `--include-review`, `--permanent` or `--item` only when the person asked for what they do.
 7. After a removal, report `moved_to_trash_bytes`, `removed_bytes` and `reclaimed_bytes` as they are. Items moved to the Trash do not free disk space until the Trash is emptied. A null `reclaimed_bytes` means unknown, not zero.
 

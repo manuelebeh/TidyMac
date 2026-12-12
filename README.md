@@ -125,7 +125,8 @@ Releases that are not notarized are blocked by macOS the first time you run `tid
 | `tidymac ignore add <path or item id>` | leave it out of future scans, in the app too |
 | `tidymac ignore remove <path or item id>` | list it again |
 | `tidymac completion zsh` | the completion script for `zsh`, `bash` or `fish` |
-| `tidymac maintenance list` | the maintenance tasks, and when each last ran (they need the administrator password: run them from the app) |
+| `tidymac maintenance list` | the maintenance tasks, and when each last ran |
+| `tidymac maintenance run <id>` | one task. Only from a terminal: it asks `y/N`, then macOS asks for the administrator password in its own window (tidymac never sees it) |
 | `tidymac status` | disk, memory, battery and Trash |
 | `tidymac doctor` | version, Full Disk Access and the tools it found |
 

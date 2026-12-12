@@ -9,7 +9,7 @@ final class MaintenanceAndDocsTests: XCTestCase {
         let listing = MaintenanceCommand.Listing.make([task], lastRun: [task.id: when], version: nil)
         XCTAssertEqual(listing.tasks.first?.lastRun, "2023-11-14T22:13:20Z")
         XCTAssertTrue(listing.text.contains("administrator password"))
-        XCTAssertTrue(listing.text.hasSuffix("Nothing was run."))
+        XCTAssertTrue(listing.text.contains("Nothing was run."))
         XCTAssertNil(MaintenanceCommand.Listing.make([task], lastRun: [:], version: nil).tasks.first?.lastRun)
         XCTAssertTrue(MaintenanceCommand.Listing.make([], lastRun: [:], version: nil).text.contains("No maintenance task"))
     }
@@ -36,5 +36,31 @@ final class MaintenanceAndDocsTests: XCTestCase {
         let options = Set(Self.captures(#"(--[a-z-]+)"#, in: CleanCommand.configuration.discussion ?? ""))
         for flag in ["--include-review", "--permanent", "--item", "--dry-run", "--yes"] { XCTAssertTrue(options.contains(flag), flag) }
         XCTAssertFalse(docs.contains { $0.localizedCaseInsensitiveContains("claude") }, "docs name no assistant")
+    }
+
+    func testWhatRunSaysAndReturns() throws {
+        let task = try XCTUnwrap(PerformanceEngine.tasks.first { $0.id == "flushDNSCache" })
+        let done = ResultItem(title: "x", action: .open(URL(fileURLWithPath: "/")))
+        var report = ActionReport()
+        report.succeeded = [done]
+        XCTAssertEqual(MaintenanceCommand.outcome(report, task: task).code, 0)
+        XCTAssertTrue(MaintenanceCommand.outcome(report, task: task).text.hasSuffix("done."))
+        var cancelled = ActionReport()
+        cancelled.failed = [(done, Executor.authorizationCancelled)]
+        XCTAssertEqual(MaintenanceCommand.outcome(cancelled, task: task).code, 130, "closing the password window is a stop, not a failure")
+        var failed = ActionReport()
+        failed.failed = [(done, "Exit 1")]
+        XCTAssertEqual(MaintenanceCommand.outcome(failed, task: task).code, 1)
+        var interrupted = ActionReport()
+        interrupted.notStarted = [done]
+        XCTAssertEqual(MaintenanceCommand.outcome(interrupted, task: task).code, 130)
+    }
+
+    func testATaskIsOnlyOfferedWhereTheMacHasItsTool() {
+        for task in PerformanceEngine.availableTasks() {
+            XCTAssertEqual(PerformanceEngine.item(forTask: task.id)?.id, "task:\(task.id)")
+            XCTAssertTrue(PerformanceEngine.item(forTask: task.id).map { Executor.needsRoot($0.action) } ?? false, "every task needs root")
+        }
+        XCTAssertNil(PerformanceEngine.item(forTask: "noSuchTask"))
     }
 }
