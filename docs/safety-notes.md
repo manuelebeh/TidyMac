@@ -357,6 +357,57 @@ unticked too.
 
 `Tests/TidyCoreTests/UninstallerSiblingTests.swift`: `testChromeLeavesBetaAndCanary` and `testSteamLibraryNeverOffered`.
 
+## 2026-12-05: Uninstalling an app took folders that the vendor's other apps use
+
+Found in an internal review, no report. **Affected:** 1.0.0-rc.1 and 1.0.0-rc.2.
+**Introduced:** 9f7e1f1 (2026-11-01). **Fixed in:** #46.
+
+### What happened
+
+An uninstall offered the folder named after the app's vendor, such as `Application Support/JetBrains`, and the group
+containers of the app, although other apps of the same vendor were still installed and used them. The sound libraries of
+Apple's music apps were offered too.
+
+### What could be lost
+
+The settings, projects and plug-ins of the other apps of a vendor, and sound libraries that several apps share. They
+went to the Trash.
+
+### What changed
+
+A vendor folder stays while another app of that vendor is installed, and each product's folder inside it is still
+matched on its own. A group container that another app declares in its signature stays, and the groups of an app and
+of what it embeds are read from their signatures. The sound libraries are never offered.
+
+### What catches it now
+
+`Tests/TidyCoreTests/UninstallerSharedDataTests.swift`: `testSoundLibrariesNeverOffered`,
+`testVendorFolderStaysWhileAnotherAppOfTheVendorIsInstalled` and `testGroupContainerAnotherAppDeclaresStays`.
+
+## 2026-12-05: Uninstalling an app preselected the disks of its virtual machines
+
+Found in an internal review, no report. **Affected:** 1.0.0-rc.1 and 1.0.0-rc.2.
+**Introduced:** 4446681 (2026-10-27). **Fixed in:** #47.
+
+### What happened
+
+An uninstall preselected everything it found with the app's identifier, including the data folder of a container or
+virtual machine tool, which holds the disk images of the machines.
+
+### What could be lost
+
+Virtual machines and containers with their data, which may have no other copy. They went to the Trash.
+
+### What changed
+
+A folder that holds a virtual machine disk, and the data of Docker, is shown with a note and left unticked. A folder
+without a disk stays preselected.
+
+### What catches it now
+
+`Tests/TidyCoreTests/UninstallerVirtualMachineTests.swift`: `testDockerContainerIsNotPreselected`,
+`testFolderHoldingAVirtualMachineIsNotPreselected` and `testFolderWithoutADiskStaysPreselected`.
+
 ## 2026-12-05: Browser data could be removed under an open browser
 
 Found in an internal review, no report. **Affected:** 1.0.0-rc.1 and 1.0.0-rc.2.

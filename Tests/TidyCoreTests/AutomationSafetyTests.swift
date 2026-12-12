@@ -47,6 +47,14 @@ extension TidyCoreTests {
         XCTAssertEqual(Automations.decide(rule(["user-logs"]), items: [measured], announced: nil), .ask([measured.id]))
     }
 
+    /// A category that an automation can run, or that deletes for good, has to be one a scan still makes. Renaming one
+    /// would otherwise leave a rule, or the "asks first" list, naming nothing.
+    func testEveryUnattendedAndPermanentCategoryExists() {
+        let known = Set(CleanupEngine.categories.map(\.id))
+        XCTAssertTrue(CleanupEngine.unattended.isSubset(of: known), "\(CleanupEngine.unattended.subtracting(known))")
+        XCTAssertTrue(CleanupEngine.permanent.isSubset(of: known), "\(CleanupEngine.permanent.subtracting(known))")
+    }
+
     func testCleanOnlyRemovesWhatWasAnnounced() {
         let old = item("old", delete: true), late = item("late", delete: true)
         let trash = rule(["trash"], .ask)
