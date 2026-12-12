@@ -288,3 +288,82 @@ extension TidyCoreTests {
         XCTAssertEqual(RunningProcesses.name(sleeper.processIdentifier), "sleep")
     }
 }
+
+extension TidyCoreTests {
+    // MARK: Caches kept in an app's own folders
+
+    private func process(_ name: String, _ id: String?) -> AppTerminator.App { app(name, id) }
+    private var nobody: FileHolders { FileHolders(openFiles: [:], process: { _ in nil }) }
+
+    func testElectronCachesAreOneLinePerAppAndWaitForTheApp() throws {
+        for p in ["Obsidian/Local State", "Obsidian/Cache/a", "Obsidian/Code Cache/a", "Obsidian/GPUCache/a", "Obsidian/Local Storage/keep",
+                  "Notes/Cache/a", "Bitwarden/Local State", "Bitwarden/Cache/a", "Claude/Local State", "Claude/Cache/a", "Claude/GPUCache/a",
+                  "Code/Local State", "Code/Cache/a", "Code/GPUCache/a", "Microsoft Edge/Local State", "Microsoft Edge/GPUCache/a"] {
+            _ = try write("Library/Application Support/\(p)", 5_000)
+        }
+        let support = tmp.appendingPathComponent("Library/Application Support")
+        let items = CleanupEngine.electronCacheItems(home: tmp, running: [], holders: nobody)
+        let byTitle = Dictionary(uniqueKeysWithValues: items.map { ($0.title, $0) })
+        // No `Local State`, no Chromium data folder; a password manager's is never offered; the AI and developer lists own theirs.
+        XCTAssertEqual(Set(byTitle.keys), ["Obsidian", "Code", "Microsoft Edge"])
+        XCTAssertEqual(byTitle["Obsidian"]?.action.paths.map(\.lastPathComponent), ["Cache", "Code Cache", "GPUCache"])
+        XCTAssertEqual(byTitle["Code"]?.action.paths.map(\.lastPathComponent), ["GPUCache"])
+        XCTAssertEqual(byTitle["Obsidian"]?.selectedByDefault, true)
+        XCTAssertEqual(byTitle["Obsidian"]?.level, .safe)
+        XCTAssertGreaterThanOrEqual(byTitle["Obsidian"]?.size ?? 0, 15_000)
+        // A browser costs more to refill than an app's own rendering cache.
+        XCTAssertEqual(byTitle["Microsoft Edge"]?.selectedByDefault, false)
+
+        let open = CleanupEngine.electronCacheItems(home: tmp, running: [process("Obsidian", "md.obsidian")], holders: nobody)
+        XCTAssertEqual(open.first { $0.title == "Obsidian" }?.badge, "In Use")
+        XCTAssertEqual(open.first { $0.title == "Obsidian" }?.selectedByDefault, false)
+        XCTAssertEqual(CleanupEngine.electronCacheItems(home: tmp, running: nil, holders: nobody).first { $0.title == "Obsidian" }?.badge, "Not Checked")
+        // A process with a file open in one of the folders counts, whatever its name says.
+        let busy = FileHolders(openFiles: [RemovalGuard.physicalPath(support.appendingPathComponent("Obsidian/GPUCache/a").path).lowercased(): "helper"],
+                               process: { _ in nil })
+        let held = CleanupEngine.electronCacheItems(home: tmp, running: [], holders: busy).first { $0.title == "Obsidian" }
+        XCTAssertEqual(held?.badge, "In Use")
+        XCTAssertEqual(held?.selectedByDefault, false)
+        XCTAssertEqual(held?.level, .review)
+        XCTAssertFalse(CleanupEngine.unattended.contains("app-caches"))
+    }
+
+    func testContainerCachesKeepTheFolderAndSkipAppleAndUnnamedContainers() throws {
+        for p in ["com.acme.app", "com.apple.mail", "com.agilebits.onepassword7", "11111111-2222-3333-4444-555555555555", "com.empty.app"] {
+            _ = try write("Library/Containers/\(p)/Data/Library/Caches/a/blob", 5_000)
+            _ = try write("Library/Containers/\(p)/Data/Library/Caches/b", 5_000)
+        }
+        try FileManager.default.removeItem(at: tmp.appendingPathComponent("Library/Containers/com.empty.app/Data/Library/Caches/a"))
+        try FileManager.default.removeItem(at: tmp.appendingPathComponent("Library/Containers/com.empty.app/Data/Library/Caches/b"))
+        let items = CleanupEngine.containerCacheItems(home: tmp, running: [], holders: nobody)
+        XCTAssertEqual(items.map(\.title), ["com.acme.app"])
+        XCTAssertEqual(Set(items[0].action.paths.map(\.lastPathComponent)), ["a", "b"])
+        // Reading another app's data needs Full Disk Access: without it the group has no container line at all.
+        XCTAssertTrue(CleanupEngine.appDataCaches(home: tmp, running: [], holders: nobody, fullDiskAccess: false).items.isEmpty)
+        XCTAssertEqual(CleanupEngine.appDataCaches(home: tmp, running: [], holders: nobody, fullDiskAccess: true).items.map(\.title), ["com.acme.app"])
+        XCTAssertEqual(CleanupEngine.containerCacheItems(home: tmp, running: [process("Acme", "com.acme.app")], holders: nobody).first?.badge, "In Use")
+    }
+
+    func testAnAppDataCacheIsRefusedWhileItsAppIsOpenAndTheCachesFolderStays() async throws {
+        _ = try write("Library/Containers/com.acme.app/Data/Library/Caches/a/blob", 5_000)
+        _ = try write("Library/Application Support/Obsidian/Local State", 100)
+        _ = try write("Library/Application Support/Obsidian/Cache/a", 5_000)
+        let items = CleanupEngine.containerCacheItems(home: tmp, running: [], holders: nobody)
+            + CleanupEngine.electronCacheItems(home: tmp, running: [], holders: nobody)
+        XCTAssertEqual(items.count, 2)
+        let open = [process("Acme", "com.acme.app"), process("Obsidian", "md.obsidian")]
+        let refused = await Executor.run(items, home: tmp, processes: { open }, holders: { self.nobody }, space: nil)
+        XCTAssertTrue(refused.succeeded.isEmpty)
+        XCTAssertEqual(Set(refused.failed.map(\.1)), ["Acme is open", "Obsidian is open"])
+        XCTAssertTrue(Paths.exists(tmp.appendingPathComponent("Library/Containers/com.acme.app/Data/Library/Caches/a")))
+
+        let fm = MovingTrash()
+        fm.trash = tmp.appendingPathComponent(".Trash")
+        let done = await Executor.run(items, fm: fm, home: tmp, processes: { [] }, holders: { self.nobody }, space: nil)
+        XCTAssertEqual(done.succeeded.count, 2)
+        XCTAssertFalse(Paths.exists(tmp.appendingPathComponent("Library/Containers/com.acme.app/Data/Library/Caches/a")))
+        XCTAssertTrue(Paths.exists(tmp.appendingPathComponent("Library/Containers/com.acme.app/Data/Library/Caches")), "the folder stays")
+        XCTAssertTrue(Paths.exists(tmp.appendingPathComponent("Library/Application Support/Obsidian/Local State")))
+        XCTAssertFalse(Paths.exists(tmp.appendingPathComponent("Library/Application Support/Obsidian/Cache")))
+    }
+}
