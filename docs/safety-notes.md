@@ -3,6 +3,33 @@
 Every time TidyMac removed, or could have removed, something it should not have. Each entry names the test that would
 catch it again. A lesson that is only written down is not done.
 
+## 2026-12-12: Uninstalling a release-channel build offered the stable app's folders
+
+Found in an internal review, no report. **Affected:** 1.0.0-rc.1, 1.0.0-rc.2 and 1.0.0-rc.3.
+**Introduced:** 9f7e1f1 (2026-11-01). **Fixed in:** #99.
+
+### What happened
+
+A build on a release channel, such as Firefox Nightly, has an executable named like the stable app ("firefox"). The
+uninstaller searched for the app's own folders by that name, so uninstalling Nightly while the stable app was not
+installed listed `Application Support/Firefox`, with the stable profiles in it. It was never ticked, but it was offered.
+
+### What could be lost
+
+The profiles, bookmarks and passwords of the stable build, which another install or a backup would have to bring back.
+
+### What changed
+
+An app whose name or ID ends in a channel word (nightly, beta, canary, dev, preview, insiders, alpha, next, edge,
+stable) is searched for only by the names that carry that word. The names of every other installed app are still taken
+out of the search, a channel build's executable name included, so the stable app keeps what it shares with a build
+that is still installed.
+
+### What catches it now
+
+`Tests/TidyCoreTests/UninstallerSiblingTests.swift`: `testChannelBuildLeavesTheStableAppsFolders` and
+`testStableAppStillFindsItsOwnFoldersNextToAChannelBuild`.
+
 ## 2026-12-12: Unavailable simulators were always offered and ticked, and looking for them could open an installer
 
 Found in an internal review, no report. **Affected:** 1.0.0-rc.1, 1.0.0-rc.2 and 1.0.0-rc.3.

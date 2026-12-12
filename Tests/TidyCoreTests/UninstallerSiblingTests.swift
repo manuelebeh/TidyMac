@@ -30,6 +30,25 @@ extension TidyCoreTests {
         XCTAssertEqual(items["Application Support/Google/Chrome"]?.selected, false)
     }
 
+    /// A build on a release channel is named after the app, and its executable often is too: that name belongs to the stable build.
+    func testChannelBuildLeavesTheStableAppsFolders() throws {
+        let nightly = try installedApp("Firefox Nightly", id: "org.mozilla.nightly")
+        try (["CFBundleIdentifier": "org.mozilla.nightly", "CFBundleName": "Firefox", "CFBundleExecutable": "firefox"] as NSDictionary)
+            .write(to: nightly.url.appendingPathComponent("Contents/Info.plist"))
+        let items = try found(nightly, among: [nightly], files: [
+            "Application Support/Firefox/Profiles/p/prefs.js", "Caches/Firefox/c", "Application Support/Firefox Nightly/x",
+            "Caches/org.mozilla.nightly/c"])
+        XCTAssertEqual(Set(items.keys), ["Application Support/Firefox Nightly", "Caches/org.mozilla.nightly"])
+    }
+
+    func testStableAppStillFindsItsOwnFoldersNextToAChannelBuild() throws {
+        let stable = try installedApp("Firefox", id: "org.mozilla.firefox")
+        let nightly = try installedApp("Firefox Nightly", id: "org.mozilla.nightly")
+        let items = try found(stable, among: [stable, nightly], files: [
+            "Application Support/Firefox/Profiles/p/prefs.js", "Application Support/Firefox Nightly/x"])
+        XCTAssertEqual(Set(items.keys), ["Application Support/Firefox"])
+    }
+
     func testInstalledSiblingIsKept() throws {
         let tool = try installedApp("Tool", id: "com.acme.Tool"), pro = try installedApp("Tool Pro", id: "com.acme.Tool.pro")
         let items = try found(tool, among: [tool, pro], files: [
