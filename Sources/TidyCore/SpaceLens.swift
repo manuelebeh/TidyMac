@@ -62,7 +62,7 @@ public enum SpaceLens {
                     for k in kids {
                         group.addTask {
                             let v = try? k.resourceValues(forKeys: keys)
-                            if v?.isVolume == true, !drives { cont.yield(board.settle(k)); return }
+                            if v?.isVolume == true, !drives { board.settle(k) { cont.yield($0) }; return }
                             let isDir = (v?.isDirectory ?? false) && !(v?.isSymbolicLink ?? false) && !(v?.isPackage ?? false)
                             let hidden = v?.isHidden ?? k.lastPathComponent.hasPrefix(".")
                             @Sendable func node(_ size: Int64, _ state: SpaceNode.State) -> SpaceNode {
@@ -70,15 +70,15 @@ public enum SpaceLens {
                             }
                             let outcome = await watch(k, stall: stall, grace: waitingGrace, measure: measure) {
                                 // Stood still: listed now, sized when the answer comes.
-                                cont.yield(board.set(node(0, .waitingForPermission), linked: [:], settles: true))
+                                board.set(node(0, .waitingForPermission), linked: [:], settles: true) { cont.yield($0) }
                             }
                             switch outcome {
                             case .finished(let m):
                                 let state: SpaceNode.State = m.denied == .wholly ? .unreadable : m.denied == .partly ? .partial : .measured
-                                if state == .measured, m.total == 0 { cont.yield(board.settle(k)); return }
-                                cont.yield(board.set(node(state == .unreadable ? 0 : m.total, state), linked: m.linked, settles: true))
+                                if state == .measured, m.total == 0 { board.settle(k) { cont.yield($0) }; return }
+                                board.set(node(state == .unreadable ? 0 : m.total, state), linked: m.linked, settles: true) { cont.yield($0) }
                             case .abandoned:
-                                cont.yield(board.settle(k))
+                                board.settle(k) { cont.yield($0) }
                             case .cancelled:
                                 break
                             }
@@ -130,7 +130,7 @@ public enum SpaceLens {
     }
 
     /// The children measured so far, shared by the tasks that measure them.
-    private final class Board: @unchecked Sendable {
+    final class Board: @unchecked Sendable {
         private let lock = NSLock()
         private var found: [URL: (node: SpaceNode, linked: [FileSize.SharedKey: Int64])] = [:]
         private var pending: Int
@@ -139,17 +139,19 @@ public enum SpaceLens {
         init(pending: Int) { self.pending = pending }
 
         /// `url` is done, or can be no more than listed as waiting: another child less to wait for.
-        func settle(_ url: URL) -> [SpaceNode] {
+        /// Every change hands its list to `emit` while the lock is still held: the lists then leave in the order they were
+        /// made, and the last one out is the whole one. Yielding after the lock let an older list overtake a newer.
+        func settle(_ url: URL, emit: ([SpaceNode]) -> Void) {
             lock.lock(); defer { lock.unlock() }
             noteSettled(url)
-            return listLocked()
+            emit(listLocked())
         }
 
-        func set(_ node: SpaceNode, linked: [FileSize.SharedKey: Int64], settles: Bool) -> [SpaceNode] {
+        func set(_ node: SpaceNode, linked: [FileSize.SharedKey: Int64], settles: Bool, emit: ([SpaceNode]) -> Void) {
             lock.lock(); defer { lock.unlock() }
             found[node.url] = (node, linked)
             if settles { noteSettled(node.url) }
-            return listLocked()
+            emit(listLocked())
         }
 
         private func noteSettled(_ url: URL) { if settled.insert(url).inserted { pending -= 1 } }
