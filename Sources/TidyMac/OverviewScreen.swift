@@ -9,6 +9,8 @@ struct OverviewScreen: View {
     @ObservedObject var controller: ModuleController
     @State private var storage = SystemMonitor.storage()
     @State private var parts: [StorageBreakdown.Part] = []
+    /// The groups this Mac lets us measure; known once Full Disk Access has been checked.
+    @State private var expectedKinds = StorageBreakdown.Kind.allCases
     @State private var hoveredSlice: String?
     /// The "Hidden in System Data" panel, opened from the System Data legend or its slice of the bar.
     @State private var showsSystemData = false
@@ -72,7 +74,11 @@ struct OverviewScreen: View {
         }
         .task { consumers = await Task.detached { SystemMonitor.consumers() }.value }
         .task { await readTrash() }
-        .task { for await measured in StorageBreakdown.measure(kinds: StorageBreakdown.kinds(fullDiskAccess: Permissions.hasFullDiskAccess)) { parts = measured } }
+        .task {
+            let kinds = StorageBreakdown.kinds(fullDiskAccess: await Task.detached { Permissions.hasFullDiskAccess }.value)
+            expectedKinds = kinds
+            for await measured in StorageBreakdown.measure(kinds: kinds) { parts = measured }
+        }
     }
 
     /// Off the main thread: the first reading of a large Trash takes a while.
@@ -198,6 +204,7 @@ struct OverviewScreen: View {
         let title: String
         let bytes: Int64
         let color: Color
+        var note: String?
     }
 
     private func color(_ kind: StorageBreakdown.Kind) -> Color {
@@ -218,12 +225,19 @@ struct OverviewScreen: View {
         }
     }
 
-    /// The measured groups, largest first, then whatever is left of the used space as System Data (grey, as in System Settings).
+    /// The measured groups, largest first, then whatever is left of the used space (grey, as in System Settings): System
+    /// Data once every group is measured, otherwise what is not known yet.
     private var slices: [Slice] {
-        let known = parts.filter { $0.bytes > 0 }.sorted { $0.bytes > $1.bytes }
-            .map { Slice(id: $0.kind.rawValue, title: title($0.kind), bytes: $0.bytes, color: color($0.kind)) }
-        let rest = max(used - known.reduce(0) { $0 + $1.bytes }, 0)
-        return known + [Slice(id: "system", title: String(localized: "System Data"), bytes: rest, color: Color.gray)]
+        let split = StorageBreakdown.split(used: used, parts: parts, expected: expectedKinds)
+        let known = split.parts.map { Slice(id: $0.kind.rawValue, title: title($0.kind), bytes: $0.bytes, color: color($0.kind)) }
+        switch split.kind {
+        case .systemData: return known + [Slice(id: "system", title: String(localized: "System Data"), bytes: split.rest, color: Color.gray)]
+        case .notMeasured:
+            return known + [Slice(id: "system", title: String(localized: "Not measured"), bytes: split.rest, color: Color.gray.opacity(0.6),
+                                      note: String(localized: "Documents, Photos, Media and System Data together. Allow Full Disk Access to tell them apart."))]
+        case .measuring:
+            return known + [Slice(id: "measuring", title: String(localized: "Measuring…"), bytes: split.rest, color: Color.gray.opacity(0.35))]
+        }
     }
 
     private var diskCard: some View {
@@ -251,7 +265,7 @@ struct OverviewScreen: View {
                             .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
-                        .help(String(localized: "See what’s in System Data"))
+                        .help(slice.note ?? String(localized: "See what’s in System Data"))
                         .onHover { hoveredSlice = $0 ? slice.id : nil }
                         .popover(isPresented: $showsSystemData, arrowEdge: .bottom) {
                             SystemDataPanel(app: app) { showsSystemData = false }
