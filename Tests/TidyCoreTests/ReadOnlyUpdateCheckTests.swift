@@ -34,4 +34,14 @@ final class ReadOnlyUpdateCheckTests: XCTestCase {
         XCTAssertEqual(count, 1)
         XCTAssertTrue(found.isEmpty)
     }
+
+    func testFullScanNeverAsksToRefreshHomebrew() {
+        var asked = 0
+        let due = { asked += 1; return true }
+        XCTAssertFalse(ApplicationsEngine.refreshesHomebrew(check: .full, allowed: false, due: due))
+        XCTAssertFalse(ApplicationsEngine.refreshesHomebrew(check: .readOnly, allowed: true, due: due))
+        XCTAssertEqual(asked, 0, "a refusal must not note the time of a refresh that did not happen")
+        XCTAssertTrue(ApplicationsEngine.refreshesHomebrew(check: .full, allowed: true, due: due))
+        XCTAssertEqual(asked, 1)
+    }
 }
