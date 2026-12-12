@@ -125,7 +125,7 @@ public enum CacheSafety {
     }
 
     /// Categories of files a running process may be writing, checked for open files right before they are removed.
-    static let heldCategories: Set<String> = ["user-cache", "user-logs", "dev-tools", "ai-junk", "xcode"]
+    static let heldCategories: Set<String> = ["user-cache", "user-logs", "dev-tools", "ai-junk", "xcode", "ios-updates", "incomplete-downloads"]
 
     /// Why this removal must not happen while a process holds what it takes, or nil. `holders` is only read for the
     /// categories that need it.
