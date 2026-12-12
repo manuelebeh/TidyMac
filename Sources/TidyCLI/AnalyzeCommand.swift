@@ -10,6 +10,10 @@ struct AnalyzeReport: Encodable {
         let folder: Bool
         /// What it holds that is counted for another item, whose name came first (other names, APFS clones).
         let sharedBytes: Int64
+        /// Why it takes the room it does, when that is known.
+        @Nullable var reason: String?
+        /// What the tool that keeps it offers to shrink it.
+        @Nullable var command: String?
         /// The biggest items inside, down to the depth asked for.
         let children: [Entry]
         /// How many smaller items are not listed.
@@ -68,7 +72,9 @@ struct AnalyzeReport: Encodable {
                 progress(Paths.abbreviate(node.url))
                 inside = await SpaceLens.children(of: node.url)
             }
+            let reason = SpaceLens.reason(for: node)
             entries.append(Entry(path: node.url.path, sizeBytes: node.size, folder: node.isDirectory, sharedBytes: node.sharedBytes,
+                                 reason: reason?.text, command: reason?.command,
                                  children: await self.entries(inside, depth: depth - 1, top: top, progress: progress),
                                  more: max(inside.count - top, 0)))
         }
@@ -93,7 +99,8 @@ struct AnalyzeReport: Encodable {
             for entry in entries {
                 let name = URL(fileURLWithPath: entry.path).lastPathComponent + (entry.folder ? "/" : "")
                 let shared = entry.sharedBytes > 0 ? " (\(FileSize.format(entry.sharedBytes)) shared, counted elsewhere)" : ""
-                lines.append(indent + FileSize.format(entry.sizeBytes) + "  " + Output.plain(name) + shared)
+                let why = entry.reason.map { "  · " + Output.plain($0) + (entry.command.map { " (" + Output.plain($0) + ")" } ?? "") } ?? ""
+                lines.append(indent + FileSize.format(entry.sizeBytes) + "  " + Output.plain(name) + shared + why)
                 add(entry.children, more: entry.more, indent: indent + "   ")
             }
             if more > 0 { lines.append(indent + "… \(more) smaller") }

@@ -22,6 +22,8 @@ struct SpaceLensScreen: View {
     @State private var purgeable: Int64?
     @State private var purgeableInfo = false
     @State private var refresh = 0
+    /// Why each item listed so far takes room, kept across folders so the review sheet can show it too.
+    @State private var reasons: [URL: SpaceReason] = [:]
     private let module = Module.spaceLens
 
     var body: some View {
@@ -49,8 +51,13 @@ struct SpaceLensScreen: View {
             for await partial in SpaceLens.childrenProgressively(of: dir) { nodes = partial }
             loading = false
         }
+        .task(id: nodes.map(\.url)) {
+            let missing = nodes.filter { reasons[$0.url] == nil }.prefix(300)
+            let found = await Task.detached { missing.compactMap { n in SpaceLens.reason(for: n).map { (n.url, $0) } } }.value
+            for (url, reason) in found { reasons[url] = reason }
+        }
         .sheet(isPresented: $reviewing, onDismiss: { if !reviewed.isEmpty { remove(reviewed); reviewed = [] } }) {
-            SpaceLensReviewSheet(items: selected.map { ($0.key, $0.value) }.sorted { $0.1 > $1.1 }) { reviewed = $0 }
+            SpaceLensReviewSheet(items: selected.map { ($0.key, $0.value) }.sorted { $0.1 > $1.1 }, reasons: reasons) { reviewed = $0 }
         }
         .sheet(isPresented: $showLog) { RemovalLogSheet() }
         .sheet(item: $pending) { p in
@@ -135,6 +142,8 @@ struct SpaceLensScreen: View {
                             Text(n.name).lineLimit(1).foregroundStyle(.primary.opacity(n.isHidden ? 0.6 : 1))
                             if let note = note(for: n.state) {
                                 Text(note).font(.caption2).foregroundStyle(DS.caution).lineLimit(2)
+                            } else if let reason = reasons[n.url] {
+                                ReasonLine(reason: reason) { tool in app.openTool(tool) }
                             }
                         }
                         if protection == .systemFolder {
@@ -252,6 +261,37 @@ struct SpaceLensScreen: View {
     }
 }
 
+/// One line saying why an item takes room, with the TidyMac tool that deals with it and the owner's command to copy.
+struct ReasonLine: View {
+    let reason: SpaceReason
+    /// nil where there is nowhere to go (the review sheet).
+    let open: ((String) -> Void)?
+
+    private var tint: Color {
+        switch reason.kind {
+        case .rebuilds: DS.safe
+        case .unused, .cloud: DS.caution
+        case .system, .managed, .yours: .secondary
+        }
+    }
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Text(reason.text).font(.caption2).foregroundStyle(tint).lineLimit(1).truncationMode(.tail)
+                .help(reason.command.map { "\(reason.text)\n\(String(localized: "In a terminal:")) \($0)" } ?? reason.text)
+            if let tool = reason.tool, let open {
+                Button("Open") { open(tool) }.buttonStyle(.plain).font(.caption2).foregroundStyle(Color.accentColor)
+            }
+            if let command = reason.command {
+                Button { NSPasteboard.general.clearContents(); NSPasteboard.general.setString(command, forType: .string) } label: {
+                    Image(systemName: "terminal").font(.caption2)
+                }
+                .buttonStyle(.plain).foregroundStyle(.secondary).help(String(localized: "Copy the command: \(command)"))
+            }
+        }
+    }
+}
+
 private struct PendingRemoval: Identifiable {
     let id = UUID()
     let urls: [URL]
@@ -261,6 +301,7 @@ private struct PendingRemoval: Identifiable {
 /// "Review files before removal": everything selected across folders, each item can still be unticked.
 struct SpaceLensReviewSheet: View {
     let items: [(URL, Int64)]
+    var reasons: [URL: SpaceReason] = [:]
     let remove: ([URL]) -> Void
     @Environment(\.dismiss) private var dismiss
     @State private var kept: Set<URL> = []
@@ -278,6 +319,7 @@ struct SpaceLensReviewSheet: View {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(url.lastPathComponent).lineLimit(1)
                         Text(Paths.abbreviate(url.deletingLastPathComponent())).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                        if let reason = reasons[url] { ReasonLine(reason: reason, open: nil) }
                         if SpaceLens.protection(of: url) == .systemFolder {
                             Label("This folder is required for the system to operate. It’s not recommended to remove system folders.",
                                   systemImage: "exclamationmark.triangle.fill").font(.caption).foregroundStyle(DS.caution)
