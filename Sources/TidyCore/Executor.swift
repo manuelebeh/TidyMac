@@ -165,6 +165,8 @@ public enum Executor {
                 guard let now = running() else { throw Failure(String(localized: "Could not check whether its app is open")) }
                 if let browser = AppTerminator.browsers(using: url, among: now).first { throw Failure(String(localized: "\(browser.name) is open")) }
             }
+            // An old Chromium version is only old while `Current` points elsewhere and its app is closed.
+            if item.category == "old-chromium", let reason = OldFrameworkVersions.refusal(for: url, running: running()) { throw Failure(reason) }
             if item.category == "old-tool-versions" {
                 let now = judged ?? (versions.candidates(homeURL), versions.processes())
                 judged = now

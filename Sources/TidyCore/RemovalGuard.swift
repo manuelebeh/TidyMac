@@ -76,10 +76,11 @@ public enum RemovalGuard {
     }
 
     /// True when both where `url` is written and where it really leads stay in the home folder, or it is an app in
-    /// /Applications. A link in the home folder can point at another drive; only the link itself counts as being here.
+    /// /Applications, or an old version of an app's Chromium framework (`OldFrameworkVersions`). A link in the home folder can point at another drive; only the link itself counts as being here.
     static func isTrashable(_ url: URL, home: String) -> Bool {
         func allowed(_ path: String, home: String) -> Bool {
             path.hasPrefix(home + "/") || (path.hasPrefix("/Applications/") && (path as NSString).pathExtension == "app")
+                || OldFrameworkVersions.isInApplications(path)
         }
         let literal = url.standardizedFileURL.path
         return allowed(literal, home: home) && allowed(physicalPath(literal), home: resolved(home))
