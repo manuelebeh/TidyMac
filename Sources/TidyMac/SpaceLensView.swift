@@ -172,7 +172,15 @@ struct SpaceLensScreen: View {
                         VStack(alignment: .leading, spacing: 1) {
                             Text(n.name).lineLimit(1).foregroundStyle(.primary.opacity(n.isHidden ? 0.6 : 1))
                             if let note = note(for: n.state) {
-                                Text(note).font(.caption2).foregroundStyle(DS.caution).lineLimit(2)
+                                // The button goes under the note: beside it, it left the note too narrow to read.
+                                Text(note).font(.caption2).foregroundStyle(DS.caution).fixedSize(horizontal: false, vertical: true)
+                                if n.state == .unreadable {
+                                    Button("Allow Access") { NSWorkspace.shared.open(Permissions.fullDiskAccessSettings) }
+                                        .buttonStyle(SecondaryButtonStyle()).padding(.top, 3)
+                                } else if n.state == .waitingForPermission {
+                                    Button("Measure Again") { demoAnswered = app.demo; refresh += 1 }
+                                        .buttonStyle(SecondaryButtonStyle()).padding(.top, 3)
+                                }
                             } else if let reason = reasons[n.url] {
                                 ReasonLine(reason: reason) { tool in app.openTool(tool) }
                             }
@@ -188,11 +196,7 @@ struct SpaceLensScreen: View {
                                       ? String(localized: "This item shares all its data with another item, which is the one that counts it.")
                                       : String(localized: "\(formatSize(n.sharedBytes)) of this item's data is shared with another item, which counts it."))
                         }
-                        if n.state == .unreadable {
-                            Button("Allow Access") { NSWorkspace.shared.open(Permissions.fullDiskAccessSettings) }.buttonStyle(SecondaryButtonStyle())
-                        } else if n.state == .waitingForPermission {
-                            Button("Measure Again") { demoAnswered = app.demo; refresh += 1 }.buttonStyle(SecondaryButtonStyle()).fixedSize()
-                        } else {
+                        if !n.isUnmeasured {
                             Text(formatSize(n.size)).monospacedDigit().font(.callout).foregroundStyle(.secondary)
                         }
                     }
