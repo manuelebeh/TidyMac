@@ -249,7 +249,8 @@ public enum Uninstaller {
         let otherPaths = others.map { real($0.url) }
         let otherIDs = Set(others.compactMap { $0.bundleID?.lowercased() })
         let ids = Set([bid]).union(helperIDs(app, fm: fm).subtracting(otherIDs))
-        let names = nameVariants(app).subtracting(others.flatMap { nameVariants($0) })
+        // Another app's names are all taken out, a channel build's executable name included: it may share the stable app's folder.
+        let names = channelNames(app).subtracting(others.flatMap { nameVariants($0) })
         let homePath = home.standardizedFileURL.path
         let userData = isListed(app, in: userLibraryApps), runsMachines = isListed(app, in: virtualMachineApps)
         // Another copy of the app uses the same files: only what points into this bundle goes with it.
@@ -502,6 +503,23 @@ public enum Uninstaller {
         let info = Bundle(url: app.url)?.infoDictionary
         let raw = [app.name, info?["CFBundleName"] as? String, info?["CFBundleExecutable"] as? String].compactMap { $0?.lowercased() }
         return Set((raw + raw.map { $0.replacingOccurrences(of: " ", with: "") }).filter { $0.count >= 4 && !genericNames.contains($0) })
+    }
+
+    /// The release channel an app is on ("nightly" for Firefox Nightly), read from the end of its name or of its ID.
+    static func channelWord(of app: InstalledApp) -> String? {
+        let tail = { (text: String, separators: CharacterSet) -> String? in
+            text.lowercased().components(separatedBy: separators).filter { !$0.isEmpty }.last.flatMap { channelWords.contains($0) ? $0 : nil }
+        }
+        let words = CharacterSet.alphanumerics.inverted
+        return tail(app.name, words) ?? app.bundleID.flatMap { tail($0, words) }
+    }
+
+    /// The names an app's own folders carry. On a channel, only the names that say so: Firefox Nightly's executable is
+    /// "firefox", which is also the folder of the stable build and of its profiles.
+    static func channelNames(_ app: InstalledApp) -> Set<String> {
+        let names = nameVariants(app)
+        guard let word = channelWord(of: app) else { return names }
+        return names.filter { $0.contains(word) }
     }
 
     static let genericNames: Set<String> = ["applet", "launcher", "helper", "electron", "java", "python", "node", "main",
