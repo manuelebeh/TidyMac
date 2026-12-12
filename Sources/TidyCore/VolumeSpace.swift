@@ -45,7 +45,7 @@ struct VolumeSpace: Sendable {
         let unsized = gone.contains {
             switch $0.action {
             case .deleteSnapshot, .prune: true
-            case .trash, .trashFiles, .trashDuplicate, .delete, .adminDelete, .homebrewUninstall, .run, .removeLaunchItem,
+            case .trash, .trashFiles, .trashDuplicate, .delete, .deleteFiles, .adminDelete, .homebrewUninstall, .run, .removeLaunchItem,
                  .removeLoginItem, .evict, .open: false
             }
         }

@@ -193,7 +193,7 @@ public enum Automations {
         case .delete(let url): fm.isDeletableFile(atPath: url.path)
         case .run(_, let admin), .removeLaunchItem(_, let admin): !admin
         // A snapshot or a pruned package cannot be put back: someone has to pick it.
-        case .adminDelete, .deleteSnapshot, .homebrewUninstall, .prune, .evict, .open: false
+        case .adminDelete, .deleteFiles, .deleteSnapshot, .homebrewUninstall, .prune, .evict, .open: false
         }
     }
 }

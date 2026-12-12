@@ -10,7 +10,7 @@ extension ResultItem {
         case .trash(let url), .trashDuplicate(let url, _, _), .delete(let url), .adminDelete(let url), .removeLaunchItem(let url, _),
              .homebrewUninstall(let url, _), .evict(let url):
             RemovalGuard.resolved(url.deletingLastPathComponent().path) + "/" + url.lastPathComponent
-        case .trashFiles, .deleteSnapshot, .prune, .run, .removeLoginItem, .open: nil
+        case .trashFiles, .deleteFiles, .deleteSnapshot, .prune, .run, .removeLoginItem, .open: nil
         }
     }
 

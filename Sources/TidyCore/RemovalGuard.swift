@@ -57,6 +57,8 @@ public enum RemovalGuard {
     static func mayGoForGood(_ path: String) -> Bool {
         let parent = (path as NSString).deletingLastPathComponent
         if hasTrashFolder(parent) { return true }
+        // The Finder's files on a drive: `Executor` also checks that the drive is an external one, right before.
+        if ExternalDrives.mayGoForGood(path) { return true }
         // "/Volumes/Backup.app" would be a whole drive, not an app.
         if (path as NSString).pathExtension == "app", parent != "/Volumes", applicationRoots.contains(where: { path.hasPrefix($0 + "/") }) { return true }
         guard let root = permanentRoots.first(where: { path.hasPrefix($0 + "/") }) else { return false }

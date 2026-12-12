@@ -35,6 +35,9 @@ public enum ItemAction: Hashable, Sendable {
     case trashDuplicate(URL, keeping: URL, digest: String)
     /// Permanently delete. Only used for items that already sit in a Trash bin.
     case delete(URL)
+    /// Permanently delete Finder files on an external drive, shown as one item. Each is checked on its own, and so is the
+    /// drive, right before (`ExternalDrives`): a drive's Trash stays on the drive.
+    case deleteFiles([URL])
     /// Permanently delete what needs root and has no Trash to go to, batched into one admin prompt.
     /// `RemovalGuard` limits it to a fixed list of folders.
     case adminDelete(URL)
@@ -63,7 +66,7 @@ public enum ItemAction: Hashable, Sendable {
         switch self {
         case .trash(let u), .trashDuplicate(let u, _, _), .delete(let u), .adminDelete(let u), .removeLaunchItem(let u, _),
              .homebrewUninstall(let u, _), .evict(let u): [u]
-        case .trashFiles(let urls): urls
+        case .trashFiles(let urls), .deleteFiles(let urls): urls
         case .deleteSnapshot, .prune, .run, .removeLoginItem, .open: []
         }
     }
@@ -112,7 +115,7 @@ public struct ResultItem: Identifiable, Hashable, Sendable {
     public var removal: Removal {
         switch action {
         case .trash, .trashFiles, .trashDuplicate: .trash
-        case .delete, .adminDelete, .deleteSnapshot, .homebrewUninstall, .prune: .delete
+        case .delete, .deleteFiles, .adminDelete, .deleteSnapshot, .homebrewUninstall, .prune: .delete
         // A root plist is copied aside before it goes, so its bytes stay.
         case .removeLaunchItem(_, let admin): admin ? .none : .trash
         // A command with a size removes what it was measured on: a simulator runtime, a model.
@@ -130,7 +133,7 @@ public struct ResultItem: Identifiable, Hashable, Sendable {
         // The file comes back by downloading it again.
         case .evict: .review
         // Every other action is named, so that a new one has to be placed here by whoever adds it.
-        case .trash, .trashFiles, .trashDuplicate, .delete, .adminDelete, .homebrewUninstall, .deleteSnapshot, .prune, .run,
+        case .trash, .trashFiles, .trashDuplicate, .delete, .deleteFiles, .adminDelete, .homebrewUninstall, .deleteSnapshot, .prune, .run,
              .removeLaunchItem(_, admin: false), .removeLoginItem, .open:
             costsNothing && removal != .delete ? .safe : .review
         }
