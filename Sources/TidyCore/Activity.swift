@@ -9,7 +9,7 @@ public enum ActivityCategory: String, CaseIterable, Codable, Sendable {
     /// Result group IDs from the engines (see `ResultItem.category`).
     public init?(group: String) {
         switch group {
-        case "user-cache", "system-cache", "user-logs", "system-logs", "xcode", "dev-tools", "sim-runtimes", "docker", "homebrew",
+        case "user-cache", "system-cache", "user-logs", "system-logs", "xcode", "dev-tools", "sim-runtimes", "docker", "homebrew", "incomplete-downloads",
              "project-artifacts", "ios-backups", "ios-updates", "broken-prefs",
              "broken-login", "deleted-users", "ai-junk", "local-models", "snapshots": self = .systemJunk
         case "mail": self = .mailAttachments

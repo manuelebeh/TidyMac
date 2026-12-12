@@ -65,4 +65,79 @@ extension TidyCoreTests {
         XCTAssertEqual(updates.items.first?.subtitle, "iPhone Software Updates")
         XCTAssertTrue(CleanupEngine.iosUpdates(home: tmp.appendingPathComponent("nowhere")).isEmpty)
     }
+
+    func testOnlyRestoreImagesAreOfferedAndNotLinksOrSharedFiles() throws {
+        let fm = FileManager.default
+        let idle = FileHolders(openFiles: [:], process: { _ in nil })
+        _ = try write("Library/iTunes/iPhone Software Updates/a.ipsw", 20_000)
+        _ = try write("Library/iTunes/iPad Software Updates/b.IPSW", 20_000)
+        _ = try write("Library/iTunes/Apple TV Software Updates/c.ipsw", 20_000)
+        _ = try write("Library/iTunes/iPhone Software Updates/notes.txt", 20_000)
+        _ = try write("Library/iTunes/iPhone Software Updates/d.ipsw.part", 20_000)
+        let shared = try write("Library/iTunes/iPhone Software Updates/shared.ipsw", 20_000)
+        try fm.linkItem(at: shared, to: tmp.appendingPathComponent("Library/iTunes/iPhone Software Updates/second-name.ipsw"))
+        try fm.createSymbolicLink(at: tmp.appendingPathComponent("Library/iTunes/iPhone Software Updates/link.ipsw"), withDestinationURL: shared)
+        // Apple Configurator, two levels down; reading it needs Full Disk Access.
+        _ = try write("Library/Group Containers/K36BKF7T3D.group.com.apple.configurator/Library/Caches/Firmware/e.ipsw", 20_000)
+        _ = try write("Library/Group Containers/K36BKF7T3D.group.com.apple.other/f.ipsw", 20_000)
+
+        let without = CleanupEngine.iosUpdates(home: tmp, holders: idle, fullDiskAccess: false)
+        XCTAssertEqual(Set(without.items.map(\.title)), ["a.ipsw", "b.IPSW", "c.ipsw"])
+        let with = CleanupEngine.iosUpdates(home: tmp, holders: idle, fullDiskAccess: true)
+        XCTAssertEqual(Set(with.items.map(\.title)), ["a.ipsw", "b.IPSW", "c.ipsw", "e.ipsw"])
+        XCTAssertEqual(with.items.first { $0.title == "e.ipsw" }?.subtitle, "Apple Configurator")
+        XCTAssertTrue(with.items.allSatisfy { $0.level == .review })
+    }
+
+    func testAnImageSomethingHasOpenIsNotTicked() throws {
+        let image = try write("Library/iTunes/iPhone Software Updates/a.ipsw", 20_000)
+        let busy = FileHolders(openFiles: [RemovalGuard.physicalPath(image.path).lowercased(): "Finder"], process: { _ in nil })
+        let item = try XCTUnwrap(CleanupEngine.iosUpdates(home: tmp, holders: busy, fullDiskAccess: false).items.first)
+        XCTAssertEqual(item.badge, "In Use")
+        XCTAssertFalse(item.selectedByDefault)
+        XCTAssertNotNil(CacheSafety.openRefusal(for: image, category: "ios-updates", home: tmp, holders: { busy }))
+    }
+
+    func testIncompleteDownloadsWaitAWeekAndForTheirBrowser() throws {
+        let fm = FileManager.default
+        let idle = FileHolders(openFiles: [:], process: { _ in nil })
+        let now = Date()
+        let long = now.addingTimeInterval(-10 * 86_400)
+        let files = ["old.crdownload", "fresh.crdownload", "open.part", "movie.download/Info.plist", "movie.download/movie.mp4", "done.zip", "notes.part.txt"]
+        for f in files { _ = try write("Downloads/\(f)", 20_000) }
+        let downloads = tmp.appendingPathComponent("Downloads")
+        for f in ["old.crdownload", "open.part", "movie.download/Info.plist", "movie.download/movie.mp4", "movie.download"] {
+            try fm.setAttributes([.modificationDate: long], ofItemAtPath: downloads.appendingPathComponent(f).path)
+        }
+        try fm.createSymbolicLink(at: downloads.appendingPathComponent("link.crdownload"), withDestinationURL: downloads.appendingPathComponent("done.zip"))
+        _ = try write("Downloads/sub/deep.crdownload", 20_000)
+        let open = FileHolders(openFiles: [RemovalGuard.physicalPath(downloads.appendingPathComponent("open.part").path).lowercased(): "Firefox"], process: { _ in nil })
+
+        let group = CleanupEngine.incompleteDownloads(home: tmp, holders: open, now: now)
+        XCTAssertEqual(group.id, "incomplete-downloads")
+        let byTitle = Dictionary(uniqueKeysWithValues: group.items.map { ($0.title, $0) })
+        XCTAssertEqual(Set(byTitle.keys), ["old.crdownload", "fresh.crdownload", "open.part", "movie.download"])
+        XCTAssertEqual(byTitle["old.crdownload"]?.selectedByDefault, true)
+        XCTAssertEqual(byTitle["movie.download"]?.selectedByDefault, true, "a package's files count, not only the folder")
+        XCTAssertEqual(byTitle["fresh.crdownload"]?.selectedByDefault, false)
+        XCTAssertEqual(byTitle["open.part"]?.selectedByDefault, false)
+        XCTAssertEqual(byTitle["open.part"]?.badge, "In Use")
+        // Getting it back means starting again: it is never "safe".
+        XCTAssertTrue(group.items.allSatisfy { $0.level == .review })
+        XCTAssertFalse(CleanupEngine.unattended.contains("incomplete-downloads"))
+        // A file written into the package since the scan makes it fresh.
+        try fm.setAttributes([.modificationDate: now], ofItemAtPath: downloads.appendingPathComponent("movie.download/movie.mp4").path)
+        let again = CleanupEngine.incompleteDownloads(home: tmp, holders: idle, now: now)
+        XCTAssertEqual(again.items.first { $0.title == "movie.download" }?.selectedByDefault, false)
+        XCTAssertTrue(CleanupEngine.incompleteDownloads(home: tmp.appendingPathComponent("nowhere"), holders: idle, now: now).isEmpty)
+    }
+
+    func testAFinishedOrUnfinishedDownloadIsNoFileToReview() throws {
+        let downloads = Paths.home("Downloads")
+        XCTAssertTrue(ClutterEngine.isIncompleteDownload(downloads.appendingPathComponent("a.crdownload")))
+        XCTAssertTrue(ClutterEngine.isIncompleteDownload(downloads.appendingPathComponent("a.DOWNLOAD")))
+        XCTAssertFalse(ClutterEngine.isIncompleteDownload(downloads.appendingPathComponent("a.zip")))
+        XCTAssertFalse(ClutterEngine.isIncompleteDownload(downloads.appendingPathComponent("sub/a.part")))
+        XCTAssertFalse(ClutterEngine.isIncompleteDownload(Paths.home("Documents/a.part")))
+    }
 }

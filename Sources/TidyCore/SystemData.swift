@@ -39,7 +39,7 @@ public enum SystemData {
     static func backupFolder(home: URL) -> URL { home.appendingPathComponent("Library/Application Support/MobileSync/Backup") }
 
     static func updateFolders(home: URL) -> [URL] {
-        ["iPhone", "iPad", "iPod"].map { home.appendingPathComponent("Library/iTunes/\($0) Software Updates") }
+        ["iPhone", "iPad", "iPod", "Apple TV"].map { home.appendingPathComponent("Library/iTunes/\($0) Software Updates") }
     }
 
     /// Yields the parts measured so far each time another one is done. Parts with nothing worth showing are left out,
