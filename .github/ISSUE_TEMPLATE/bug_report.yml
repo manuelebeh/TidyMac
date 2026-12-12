@@ -27,6 +27,12 @@ body:
       label: What you did, what you expected, what happened
     validations:
       required: true
+  - type: textarea
+    id: diagnostics
+    attributes:
+      label: Diagnostic info
+      description: Settings › General › Copy Diagnostic Info, then paste it here. It holds no file, app or user names.
+      render: text
   - type: dropdown
     id: permissions
     attributes:
