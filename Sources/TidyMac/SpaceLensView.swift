@@ -76,9 +76,12 @@ struct SpaceLensScreen: View {
                     if i < path.count - 1 { Image(systemName: "chevron.right").font(.caption).foregroundStyle(.secondary) }
                 }
                 Spacer()
-                if loading { ProgressView().controlSize(.small) }
+                // A folder waiting for permission holds the listing open: its row says so, a spinner would not.
+                if loading, !nodes.contains(where: { $0.state == .waitingForPermission }) { ProgressView().controlSize(.small) }
                 if let purgeable, purgeable > 0 { purgeableChip(purgeable) }
-                Text(formatSize(nodes.reduce(0) { $0 + $1.size })).foregroundStyle(.primary.opacity(0.8))
+                let total = formatSize(nodes.reduce(0) { $0 + $1.size })
+                Text(nodes.contains { $0.isUnmeasured || $0.state == .partial } ? String(localized: "At least \(total)") : total)
+                    .foregroundStyle(.primary.opacity(0.8))
             }
             HStack(spacing: DS.Space.section) {
                 list.frame(width: 320)
@@ -125,15 +128,33 @@ struct SpaceLensScreen: View {
                                 .help("This is an essential system item and it cannot be deleted.")
                         } else {
                             Toggle(n.name, isOn: Binding(get: { selected[n.url] != nil }, set: { _ in toggle(n) })).labelsHidden()
+                                .disabled(n.isUnmeasured)
                         }
                         Image(systemName: n.isDirectory ? "folder.fill" : "doc.fill").foregroundStyle(.primary.opacity(n.isHidden ? 0.5 : 0.9))
-                        Text(n.name).lineLimit(1).foregroundStyle(.primary.opacity(n.isHidden ? 0.6 : 1))
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text(n.name).lineLimit(1).foregroundStyle(.primary.opacity(n.isHidden ? 0.6 : 1))
+                            if let note = note(for: n.state) {
+                                Text(note).font(.caption2).foregroundStyle(DS.caution).lineLimit(2)
+                            }
+                        }
                         if protection == .systemFolder {
                             Text("System folder").font(.caption2).foregroundStyle(DS.caution)
                                 .help("This folder is required for the system to operate. It’s not recommended to remove system folders.")
                         }
                         Spacer()
-                        Text(formatSize(n.size)).monospacedDigit().font(.callout).foregroundStyle(.secondary)
+                        if n.sharedBytes > 0 {
+                            Image(systemName: "square.on.square").font(.caption).foregroundStyle(.secondary)
+                                .help(n.size == 0
+                                      ? String(localized: "This item shares all its data with another item, which is the one that counts it.")
+                                      : String(localized: "\(formatSize(n.sharedBytes)) of this item's data is shared with another item, which counts it."))
+                        }
+                        if n.state == .unreadable {
+                            Button("Allow Access") { NSWorkspace.shared.open(Permissions.fullDiskAccessSettings) }.buttonStyle(SecondaryButtonStyle())
+                        } else if n.state == .waitingForPermission {
+                            Button("Measure Again") { refresh += 1 }.buttonStyle(SecondaryButtonStyle())
+                        } else {
+                            Text(formatSize(n.size)).monospacedDigit().font(.callout).foregroundStyle(.secondary)
+                        }
                     }
                     .padding(.horizontal, 8).padding(.vertical, 5)
                     .background(RoundedRectangle(cornerRadius: 8).fill(hovered == n.url ? DS.selection : Color.clear))
@@ -147,9 +168,19 @@ struct SpaceLensScreen: View {
         .card()
     }
 
+    /// Why an item has no size, or not all of it.
+    private func note(for state: SpaceNode.State) -> String? {
+        switch state {
+        case .measured: nil
+        case .partial: String(localized: "Part of it could not be read")
+        case .unreadable: String(localized: "Not readable without Full Disk Access")
+        case .waitingForPermission: String(localized: "macOS may be asking for permission to read this folder")
+        }
+    }
+
     var bubbles: some View {
         GeometryReader { geo in
-            let shown = Array(nodes.prefix(60))
+            let shown = Array(nodes.filter { $0.size > 0 }.prefix(60))
             let radius = min(geo.size.width, geo.size.height) / 2 - 6
             let packed = SpaceLens.pack(shown.map(\.size), radius: radius)
             ZStack {
@@ -181,7 +212,7 @@ struct SpaceLensScreen: View {
     }
 
     func toggle(_ n: SpaceNode) {
-        guard SpaceLens.protection(of: n.url) != .essential else { return }
+        guard SpaceLens.protection(of: n.url) != .essential, !n.isUnmeasured else { return }
         selected[n.url] = selected[n.url] == nil ? n.size : nil
     }
 

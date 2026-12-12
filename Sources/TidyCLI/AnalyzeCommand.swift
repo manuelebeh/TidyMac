@@ -8,6 +8,8 @@ struct AnalyzeReport: Encodable {
         let path: String
         let sizeBytes: Int64
         let folder: Bool
+        /// What it holds that is counted for another item, whose name came first (other names, APFS clones).
+        let sharedBytes: Int64
         /// The biggest items inside, down to the depth asked for.
         let children: [Entry]
         /// How many smaller items are not listed.
@@ -34,6 +36,11 @@ struct AnalyzeReport: Encodable {
     @Nullable var culprit: Culprit?
     /// Folders directly inside that could not be read: their size is missing.
     let unreadable: [String]
+    /// Folders directly inside whose read stopped, as it does while macOS asks for permission in a window: their size is
+    /// missing. Allow the terminal, then run the command again.
+    let waitingForPermission: [String]
+    /// Folders directly inside that have unreadable parts: their size is what could be read.
+    let partlyReadable: [String]
 
     /// Folders that make one thing: pointing inside one would not help anybody.
     static let wholes = ClutterEngine.generatedFolders.union([".git"])
@@ -43,16 +50,14 @@ struct AnalyzeReport: Encodable {
         progress(Paths.abbreviate(root))
         let nodes = await SpaceLens.children(of: root)
         let total = nodes.reduce(0) { $0 + $1.size }
-        let unreadable = Paths.children(root, hidden: true).filter { child in
-            let values = try? child.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey])
-            guard values?.isDirectory == true, values?.isSymbolicLink != true else { return false }
-            return (try? FileManager.default.contentsOfDirectory(atPath: child.path)) == nil
-        }
+        func paths(_ state: SpaceNode.State) -> [String] { nodes.filter { $0.state == state }.map(\.url.path).sorted() }
+        let unreadable = paths(.unreadable), waiting = paths(.waitingForPermission), partly = paths(.partial)
         return AnalyzeReport(
-            version: version, path: root.path, scanStatus: fullDiskAccess && unreadable.isEmpty ? "complete" : "partial",
+            version: version, path: root.path, scanStatus: fullDiskAccess && unreadable.isEmpty && waiting.isEmpty ? "complete" : "partial",
             fullDiskAccess: fullDiskAccess, totalBytes: total,
             entries: await entries(nodes, depth: depth, top: top, progress: progress), more: max(nodes.count - top, 0),
-            culprit: await culprit(nodes, total: total), unreadable: unreadable.map(\.path).sorted())
+            culprit: await culprit(nodes, total: total), unreadable: unreadable,
+            waitingForPermission: waiting, partlyReadable: partly)
     }
 
     private static func entries(_ nodes: [SpaceNode], depth: Int, top: Int, progress: (String) -> Void) async -> [Entry] {
@@ -63,7 +68,7 @@ struct AnalyzeReport: Encodable {
                 progress(Paths.abbreviate(node.url))
                 inside = await SpaceLens.children(of: node.url)
             }
-            entries.append(Entry(path: node.url.path, sizeBytes: node.size, folder: node.isDirectory,
+            entries.append(Entry(path: node.url.path, sizeBytes: node.size, folder: node.isDirectory, sharedBytes: node.sharedBytes,
                                  children: await self.entries(inside, depth: depth - 1, top: top, progress: progress),
                                  more: max(inside.count - top, 0)))
         }
@@ -87,7 +92,8 @@ struct AnalyzeReport: Encodable {
         func add(_ entries: [Entry], more: Int, indent: String) {
             for entry in entries {
                 let name = URL(fileURLWithPath: entry.path).lastPathComponent + (entry.folder ? "/" : "")
-                lines.append(indent + FileSize.format(entry.sizeBytes) + "  " + Output.plain(name))
+                let shared = entry.sharedBytes > 0 ? " (\(FileSize.format(entry.sharedBytes)) shared, counted elsewhere)" : ""
+                lines.append(indent + FileSize.format(entry.sizeBytes) + "  " + Output.plain(name) + shared)
                 add(entry.children, more: entry.more, indent: indent + "   ")
             }
             if more > 0 { lines.append(indent + "… \(more) smaller") }
@@ -100,6 +106,15 @@ struct AnalyzeReport: Encodable {
         if !unreadable.isEmpty {
             lines.append("Not readable, so not counted: "
                             + unreadable.map { Output.plain(Paths.abbreviate(URL(fileURLWithPath: $0))) }.joined(separator: ", "))
+        }
+        if !waitingForPermission.isEmpty {
+            lines.append("Waiting for permission, so not counted: "
+                            + waitingForPermission.map { Output.plain(Paths.abbreviate(URL(fileURLWithPath: $0))) }.joined(separator: ", ")
+                            + ". Allow the terminal in the window macOS shows, then run this again.")
+        }
+        if !partlyReadable.isEmpty {
+            lines.append("Partly not readable, so counted for what could be read: "
+                            + partlyReadable.map { Output.plain(Paths.abbreviate(URL(fileURLWithPath: $0))) }.joined(separator: ", "))
         }
         if !fullDiskAccess {
             lines.append("Partial: this terminal has no Full Disk Access. See 'tidymac doctor'.")
@@ -114,7 +129,7 @@ struct AnalyzeCommand: AsyncParsableCommand {
         abstract: "What takes the space in a folder.",
         discussion: """
         Hidden items are counted. A file with several names is counted once, with the first folder by name that holds \
-        it. Volumes mounted inside the folder are left out. APFS copies that share their content are counted each.
+        it, and so is what APFS copies (clones) share. Volumes mounted inside the folder are left out.
         """)
 
     @Argument(help: ArgumentHelp("Default: your home folder.", valueName: "folder"), completion: .directory)
