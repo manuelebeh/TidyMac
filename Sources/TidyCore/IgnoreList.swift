@@ -45,7 +45,7 @@ public enum IgnoreList {
                  "broken-prefs", "broken-login", "deleted-users": self = .systemJunk
             case "ai-junk", "local-models": self = .aiClutter
             case "mail": self = .mail
-            case "large-old": self = .largeOld
+            case "large-old", "icloud-downloads": self = .largeOld
             case "duplicates": self = .duplicates
             case "similar": self = .similar
             case "downloads", "installers": self = .downloads

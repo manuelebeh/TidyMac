@@ -28,6 +28,7 @@ public enum Executor {
                     artifactUsage: () -> ClutterEngine.ArtifactUsage = ClutterEngine.ArtifactUsage.current,
                     holders: () -> FileHolders = FileHolders.current,
                     tools: ToolCaches = .live,
+                    cloud: CloudFiles = .live,
                     launch: LaunchJobs = LaunchJobs(),
                     admin: (String) -> Shell.Result = Shell.runAsAdministrator,
                     space: VolumeSpace? = .live,
@@ -35,7 +36,7 @@ public enum Executor {
                     onMeasure: @Sendable () -> Void = {}) async -> ActionReport {
         let before = space?.before(items, home: homeURL) ?? []
         var report = perform(items, fm: fm, home: homeURL, processes: processes, artifactUsage: artifactUsage,
-                             holders: holders, tools: tools, launch: launch, admin: admin)
+                             holders: holders, tools: tools, cloud: cloud, launch: launch, admin: admin)
         report.reclaimed = await space?.reclaimed(since: before, removed: report.succeeded, onMeasure: onMeasure)
         keep(&report, home: homeURL)
         History.record(report, source: source)
@@ -118,6 +119,7 @@ public enum Executor {
                                 artifactUsage: () -> ClutterEngine.ArtifactUsage = ClutterEngine.ArtifactUsage.current,
                                 holders: () -> FileHolders = FileHolders.current,
                                 tools: ToolCaches = .live,
+                                cloud: CloudFiles = .live,
                                 gate: URL? = nil,
                                 launch: LaunchJobs = LaunchJobs(),
                                 admin: (String) -> Shell.Result = Shell.runAsAdministrator) -> ActionReport {
@@ -267,6 +269,13 @@ public enum Executor {
                 case .removeLoginItem(let name):
                     let r = Shell.osascript("tell application \"System Events\" to delete login item \(Shell.appleScriptString(name))", timeout: nil)
                     if r.status != 0 { throw Failure(r.output) }
+                case .evict(let url):
+                    // The copy may have changed, or stopped being droppable, since the scan: read it all again.
+                    try unchanged(url, item)
+                    try allowNoLinkOnTheWay(url, home: homeURL)
+                    try checkCache(url, item)
+                    if let reason = cloud.refusal(for: url) { throw Failure(reason) }
+                    try fm.evictUbiquitousItem(at: url)
                 case .open(let url):
                     // Store pages are macappstore:// links, which `open` takes whole.
                     _ = Shell.run("/usr/bin/open", [url.isFileURL ? url.path : url.absoluteString], timeout: 30)
@@ -365,7 +374,7 @@ public enum Executor {
         switch action {
         case .adminDelete: true
         case .run(_, let admin), .removeLaunchItem(_, let admin): admin
-        case .trash, .trashFiles, .trashDuplicate, .delete, .deleteSnapshot, .removeLoginItem, .open, .homebrewUninstall, .prune: false
+        case .trash, .trashFiles, .trashDuplicate, .delete, .deleteSnapshot, .removeLoginItem, .open, .homebrewUninstall, .prune, .evict: false
         }
     }
 

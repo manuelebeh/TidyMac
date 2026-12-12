@@ -24,7 +24,7 @@ public enum ActivityCategory: String, CaseIterable, Codable, Sendable {
         case "updates": self = .applicationsUpdated
         case "uninstalled": self = .applicationsUninstalled
         case "duplicates": self = .duplicates
-        case "large-old": self = .largeFiles
+        case "large-old", "icloud-downloads": self = .largeFiles
         case "similar": self = .similarImages
         case "downloads": self = .downloads
         case "malware": self = .malwares
@@ -121,6 +121,8 @@ public enum History {
         /// Bytes moved to a Trash, and bytes deleted for good.
         public internal(set) var trashed: Int64
         public let deleted: Int64
+        /// Bytes of iCloud files whose copy on this Mac was dropped: they stay in iCloud.
+        public internal(set) var evicted: Int64 = 0
         /// The receipt of the run, to correct the figures when something is put back.
         public internal(set) var receipt: UUID?
         /// The measured gain in disk space; nil when it was not measured or could not be told.
@@ -135,7 +137,7 @@ public enum History {
         /// What started the run, when it was not the app: "cli" for the command line tool.
         public internal(set) var source: String?
 
-        public var removed: Int64 { trashed + deleted + unsplit }
+        public var removed: Int64 { trashed + deleted + evicted + unsplit }
 
         init(date: Date, items: Int, trashed: Int64 = 0, deleted: Int64 = 0, reclaimed: Int64? = nil, unsplit: Int64 = 0,
              categories: [String: Stat]? = nil, scanned: Int? = nil, threats: Int? = nil) {
@@ -145,7 +147,7 @@ public enum History {
         }
 
         private enum CodingKeys: String, CodingKey {
-            case date, items, trashed, deleted, reclaimed, unsplit, categories, scanned, threats, receipt, source
+            case date, items, trashed, deleted, evicted, reclaimed, unsplit, categories, scanned, threats, receipt, source
         }
         /// The one total older versions saved. It is still written, so that going back to one keeps the history.
         private enum LegacyKeys: String, CodingKey { case total = "freed" }
@@ -162,6 +164,7 @@ public enum History {
                       categories: try c.decodeIfPresent([String: Stat].self, forKey: .categories),
                       scanned: try c.decodeIfPresent(Int.self, forKey: .scanned),
                       threats: try c.decodeIfPresent(Int.self, forKey: .threats))
+            evicted = try c.decodeIfPresent(Int64.self, forKey: .evicted) ?? 0
             receipt = try c.decodeIfPresent(UUID.self, forKey: .receipt)
             source = try c.decodeIfPresent(String.self, forKey: .source)
         }
@@ -172,6 +175,7 @@ public enum History {
             try c.encode(items, forKey: .items)
             try c.encode(trashed, forKey: .trashed)
             try c.encode(deleted, forKey: .deleted)
+            try c.encode(evicted, forKey: .evicted)
             try c.encodeIfPresent(reclaimed, forKey: .reclaimed)
             try c.encode(unsplit, forKey: .unsplit)
             try c.encodeIfPresent(categories, forKey: .categories)
@@ -202,6 +206,7 @@ public enum History {
         }
         var entry = Entry(date: Date(), items: done.count, trashed: r.trashed, deleted: r.deleted,
                           reclaimed: r.reclaimed, categories: cats)
+        entry.evicted = r.evicted
         entry.receipt = r.receipt
         entry.source = source
         append(entry)
@@ -263,12 +268,13 @@ public enum History {
 /// The figures on the History dashboard, computed from `History` entries.
 public struct ActivitySummary: Sendable {
     public let since: Date?
-    /// Everything removed, wherever it went: the sum of `trashed`, `deleted` and `unsplit`.
+    /// Everything removed, wherever it went: the sum of `trashed`, `deleted`, `evicted` and `unsplit`.
     public let removed: Int64
     public let removedThisMonth: Int64
     public let removedBy: [(ActivityCategory.Storage, Int64)]
     public let trashed: Int64
     public let deleted: Int64
+    public let evicted: Int64
     public let unsplit: Int64
     /// The sum of the gains that could be measured.
     public let reclaimed: Int64
@@ -288,6 +294,7 @@ public struct ActivitySummary: Sendable {
         removedThisMonth = entries.filter { $0.date >= monthStart }.reduce(0) { $0 + $1.removed }
         trashed = entries.reduce(0) { $0 + $1.trashed }
         deleted = entries.reduce(0) { $0 + $1.deleted }
+        evicted = entries.reduce(0) { $0 + $1.evicted }
         unsplit = entries.reduce(0) { $0 + $1.unsplit }
         reclaimed = entries.reduce(0) { $0 + ($1.reclaimed ?? 0) }
         var storage: [ActivityCategory.Storage: Int64] = [:], minutes: [ActivityCategory: Double] = [:]

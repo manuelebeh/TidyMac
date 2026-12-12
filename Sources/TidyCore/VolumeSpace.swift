@@ -28,7 +28,7 @@ struct VolumeSpace: Sendable {
     /// One reading per volume that `items` are about to delete from. An item without a file is on the home folder's.
     func before(_ items: [ResultItem], home: URL) -> [(url: URL, reading: Reading)] {
         var volumes: [String: (url: URL, reading: Reading)] = [:]
-        for item in items where item.removal == .delete {
+        for item in items where item.removal == .delete || item.removal == .evict {
             // The home folder stays after the deletion; the item does not, and its volume's root does.
             guard let found = read(item.url ?? home), volumes[found.volume] == nil else { continue }
             volumes[found.volume] = (item.url == nil ? home : URL(fileURLWithPath: found.volume), found)
@@ -40,7 +40,7 @@ struct VolumeSpace: Sendable {
     /// their free space, so only the largest of their gains counts.
     func reclaimed(since before: [(url: URL, reading: Reading)], removed: [ResultItem],
                    onMeasure: @Sendable () -> Void = {}) async -> Int64? {
-        let gone = removed.filter { $0.removal == .delete }
+        let gone = removed.filter { $0.removal == .delete || $0.removal == .evict }
         // A snapshot or a pruned cache has no size of its own: only the volume can tell.
         let unsized = gone.contains {
             switch $0.action {

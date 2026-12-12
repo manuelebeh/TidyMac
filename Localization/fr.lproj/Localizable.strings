@@ -977,3 +977,16 @@
 "Homebrew: old versions and downloads" = "Homebrew : anciennes versions et téléchargements";
 "What `brew cleanup` removes: old versions of installed packages and old downloads." = "Ce que supprime `brew cleanup` : les anciennes versions des paquets installés et les anciens téléchargements.";
 "Old versions and downloads Homebrew no longer needs, as `brew cleanup` would remove them." = "Anciennes versions et téléchargements dont Homebrew n’a plus besoin, comme les retirerait `brew cleanup`.";
+"iCloud downloads" = "Téléchargements iCloud";
+"Keep Only in iCloud" = "Garder uniquement dans iCloud";
+"Large iCloud files downloaded to this Mac. Removing the download frees the space: the file stays in iCloud and downloads again when you open it." = "Gros fichiers iCloud téléchargés sur ce Mac. Retirer le téléchargement libère l’espace : le fichier reste dans iCloud et se télécharge de nouveau quand vous l’ouvrez.";
+"changed %@" = "modifié %@";
+"Not a file" = "Pas un fichier";
+"Also linked from another place on this Mac" = "Aussi lié depuis un autre endroit de ce Mac";
+"Not stored in iCloud" = "Pas stocké dans iCloud";
+"Has a sync conflict" = "Conflit de synchronisation";
+"Not fully uploaded to iCloud yet" = "Pas encore entièrement envoyé vers iCloud";
+"Not downloaded on this Mac" = "Pas téléchargé sur ce Mac";
+"macOS keeps it on this Mac" = "macOS le garde sur ce Mac";
+"Changed in the last few minutes" = "Modifié ces dernières minutes";
+"%@ kept only in iCloud" = "%@ gardés uniquement dans iCloud";
