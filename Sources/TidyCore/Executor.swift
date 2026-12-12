@@ -29,6 +29,7 @@ public enum Executor {
                     holders: () -> FileHolders = FileHolders.current,
                     tools: ToolCaches = .live,
                     versions: ToolVersions = .live,
+                    worktrees: Worktrees = .live,
                     drives: ExternalVolumes = .live,
                     ides: IDEData = .live,
                     cloud: CloudFiles = .live,
@@ -39,7 +40,7 @@ public enum Executor {
                     onMeasure: @Sendable () -> Void = {}) async -> ActionReport {
         let before = space?.before(items, home: homeURL) ?? []
         var report = perform(items, fm: fm, home: homeURL, processes: processes, artifactUsage: artifactUsage,
-                             holders: holders, tools: tools, versions: versions, drives: drives, ides: ides, cloud: cloud, launch: launch, admin: admin)
+                             holders: holders, tools: tools, versions: versions, worktrees: worktrees, drives: drives, ides: ides, cloud: cloud, launch: launch, admin: admin)
         report.reclaimed = await space?.reclaimed(since: before, removed: report.succeeded, onMeasure: onMeasure)
         keep(&report, home: homeURL)
         History.record(report, source: source)
@@ -123,6 +124,7 @@ public enum Executor {
                                 holders: () -> FileHolders = FileHolders.current,
                                 tools: ToolCaches = .live,
                                 versions: ToolVersions = .live,
+                                worktrees: Worktrees = .live,
                                 drives: ExternalVolumes = .live,
                                 ides: IDEData = .live,
                                 cloud: CloudFiles = .live,
@@ -177,6 +179,8 @@ public enum Executor {
             }
             // An old Chromium version is only old while `Current` points elsewhere and its app is closed.
             if item.category == "old-chromium", let reason = OldFrameworkVersions.refusal(for: url, running: running()) { throw Failure(reason) }
+            // A worktree is only finished while git still says so: it may have been used since the scan.
+            if item.category == "git-worktrees", let reason = worktrees.refusal(url) { throw Failure(reason) }
             if item.category == "old-tool-versions" {
                 let now = judged ?? (versions.candidates(homeURL), versions.processes())
                 judged = now
