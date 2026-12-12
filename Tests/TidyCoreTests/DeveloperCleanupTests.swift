@@ -306,7 +306,7 @@ extension TidyCoreTests {
     // MARK: Catalog
 
     func testNewGroupsAreMappedEverywhere() {
-        for id in ["sim-runtimes", "docker", "homebrew", "project-artifacts", "old-tool-versions"] {
+        for id in ["sim-runtimes", "docker", "homebrew", "project-artifacts", "old-tool-versions", "ios-updates", "incomplete-downloads"] {
             XCTAssertEqual(ActivityCategory(group: id), .systemJunk, id)
             XCTAssertEqual(IgnoreList.Section(group: id), .systemJunk, id)
             XCTAssertFalse(CleanupEngine.unattended.contains(id), id)
