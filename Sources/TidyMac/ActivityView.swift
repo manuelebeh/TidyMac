@@ -208,6 +208,7 @@ struct ActivityScreen: View {
         var lines: [String] = []
         if summary.trashed > 0 { lines.append(String(localized: "\(formatSize(summary.trashed)) moved to the Trash")) }
         if summary.deleted > 0 { lines.append(String(localized: "\(formatSize(summary.deleted)) deleted")) }
+        if summary.evicted > 0 { lines.append(String(localized: "\(formatSize(summary.evicted)) kept only in iCloud")) }
         if summary.unsplit > 0 { lines.append(String(localized: "\(formatSize(summary.unsplit)) removed before the two were counted apart")) }
         if summary.reclaimed > 0 { lines.append(String(localized: "\(formatSize(summary.reclaimed)) of disk space freed")) }
         return lines

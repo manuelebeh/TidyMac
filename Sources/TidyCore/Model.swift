@@ -52,6 +52,9 @@ public enum ItemAction: Hashable, Sendable {
     case removeLaunchItem(URL, admin: Bool)
     /// Remove a login item registered with System Events.
     case removeLoginItem(name: String)
+    /// Drop the copy of an iCloud file on this Mac and keep it in iCloud (Finder's Remove Download), once it is read
+    /// again and confirmed to be uploaded and droppable. Nothing is deleted, and nothing goes to the Trash.
+    case evict(URL)
     /// Nothing to execute; the item is informational or opened by the user.
     case open(URL)
 
@@ -59,7 +62,7 @@ public enum ItemAction: Hashable, Sendable {
     public var paths: [URL] {
         switch self {
         case .trash(let u), .trashDuplicate(let u, _, _), .delete(let u), .adminDelete(let u), .removeLaunchItem(let u, _),
-             .homebrewUninstall(let u, _): [u]
+             .homebrewUninstall(let u, _), .evict(let u): [u]
         case .trashFiles(let urls): urls
         case .deleteSnapshot, .prune, .run, .removeLoginItem, .open: []
         }
@@ -72,6 +75,9 @@ public enum Removal: Sendable {
     case trash
     /// Gone for good.
     case delete
+    /// The copy on this Mac is dropped and the file stays in iCloud: the space comes back at once, and so does the file
+    /// when it is opened.
+    case evict
     /// Nothing of a known size leaves the disk.
     case none
 }
@@ -111,6 +117,7 @@ public struct ResultItem: Identifiable, Hashable, Sendable {
         case .removeLaunchItem(_, let admin): admin ? .none : .trash
         // A command with a size removes what it was measured on: a simulator runtime, a model.
         case .run: (size ?? 0) > 0 ? .delete : .none
+        case .evict: .evict
         case .removeLoginItem, .open: .none
         }
     }
@@ -120,6 +127,8 @@ public struct ResultItem: Identifiable, Hashable, Sendable {
         switch action {
         // A root plist is copied aside, but nothing puts it back.
         case .removeLaunchItem(_, admin: true): .review
+        // The file comes back by downloading it again.
+        case .evict: .review
         default: costsNothing && removal != .delete ? .safe : .review
         }
     }
@@ -212,8 +221,10 @@ public struct ActionReport: Sendable {
     public var trashed: Int64 { bytes(.trash) }
     /// Bytes deleted for good.
     public var deleted: Int64 { bytes(.delete) }
+    /// Bytes of iCloud files whose copy on this Mac was dropped.
+    public var evicted: Int64 { bytes(.evict) }
     /// Bytes no longer where the scan found them.
-    public var removed: Int64 { trashed + deleted }
+    public var removed: Int64 { trashed + deleted + evicted }
 
     private func bytes(_ removal: Removal) -> Int64 {
         succeeded.reduce(0) { $0 + ($1.removal == removal ? $1.size ?? 0 : 0) }
@@ -234,6 +245,7 @@ public struct ActionReport: Sendable {
         var parts: [String] = []
         if trashed > 0 { parts.append(String(localized: "\(FileSize.format(trashed)) moved to the Trash")) }
         if deleted > 0 { parts.append(String(localized: "\(FileSize.format(deleted)) deleted")) }
+        if evicted > 0 { parts.append(String(localized: "\(FileSize.format(evicted)) kept only in iCloud")) }
         return parts.joined(separator: " · ")
     }
 

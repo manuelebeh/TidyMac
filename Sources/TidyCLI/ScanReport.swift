@@ -80,6 +80,7 @@ struct ScanReport: Encodable {
         switch removal {
         case .trash: "trash"
         case .delete: "delete"
+        case .evict: "evict"
         case .none: "none"
         }
     }
@@ -92,6 +93,7 @@ struct ScanReport: Encodable {
         case .delete: "delete"
         case .adminDelete: "admin_delete"
         case .homebrewUninstall: "homebrew_uninstall"
+        case .evict: "evict"
         case .deleteSnapshot: "delete_snapshot"
         case .prune: "prune"
         case .run: "run"
@@ -110,6 +112,7 @@ struct ScanReport: Encodable {
                 let removal = switch item.removal {
                 case "trash": "to the Trash"
                 case "delete": "deleted for good"
+                case "evict": "kept only in iCloud"
                 default: ""
                 }
                 let details = [item.sizeBytes.map(FileSize.format) ?? "", item.level, removal,

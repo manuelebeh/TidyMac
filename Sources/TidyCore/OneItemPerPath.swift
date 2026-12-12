@@ -8,7 +8,7 @@ extension ResultItem {
     private var removedPath: String? {
         switch action {
         case .trash(let url), .trashDuplicate(let url, _, _), .delete(let url), .adminDelete(let url), .removeLaunchItem(let url, _),
-             .homebrewUninstall(let url, _):
+             .homebrewUninstall(let url, _), .evict(let url):
             RemovalGuard.resolved(url.deletingLastPathComponent().path) + "/" + url.lastPathComponent
         case .trashFiles, .deleteSnapshot, .prune, .run, .removeLoginItem, .open: nil
         }
@@ -43,7 +43,7 @@ extension ResultItem {
 
 extension ResultGroup {
     /// Which group keeps an item found by several: the one that says the most about it. The others come after, in order.
-    private static let mostSpecificFirst = ["duplicates", "similar", "ai-junk", "project-artifacts", "installers", "downloads"]
+    private static let mostSpecificFirst = ["icloud-downloads", "duplicates", "similar", "ai-junk", "project-artifacts", "installers", "downloads"]
     /// Lists to look through, which never preselect: finding an item says nothing against removing it.
     private static let reviewOnly: Set<String> = ["large-old", "similar", "downloads"]
 

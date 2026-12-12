@@ -108,6 +108,7 @@ struct CleanReport: Encodable {
             let removal = switch item.removal {
             case "trash": "to the Trash"
             case "delete": "deleted for good"
+            case "evict": "kept only in iCloud"
             default: ""
             }
             let note = item.skipped.flatMap { CleanPlan.Reason(rawValue: $0)?.advice }.map { "- " + $0 }

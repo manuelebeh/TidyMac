@@ -10,6 +10,8 @@ public struct ClutterEngine: ScanEngine {
     public func scan(progress: @escaping @Sendable (String) -> Void) async -> [ResultGroup] {
         progress(String(localized: "Indexing \(Paths.abbreviate(root))"))
         let files = Self.index(root)
+        progress(String(localized: "iCloud downloads"))
+        let icloud = Self.icloudDownloads(files: files, home: root)
         progress(String(localized: "Large and old files"))
         let large = Self.largeAndOld(files)
         progress(String(localized: "Duplicates"))
@@ -20,7 +22,7 @@ public struct ClutterEngine: ScanEngine {
         let downloads = Self.downloads()
         progress(String(localized: "Project build folders"))
         let artifacts = Self.projectArtifacts(root: root)
-        return ResultGroup.claimOnce([large, dups, similar, downloads, artifacts])
+        return ResultGroup.claimOnce([icloud, large, dups, similar, downloads, artifacts])
     }
 
     public struct FileInfo: Sendable { public let url: URL; public let size: Int64; public let modified: Date; public let accessed: Date }
