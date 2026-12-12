@@ -6,12 +6,16 @@ public struct SpaceNode: Identifiable, Sendable {
     public let size: Int64
     public let isDirectory: Bool
     public let isHidden: Bool
+    /// What this item holds that is counted for another item instead: a file with other names, or a copy that shares
+    /// its data with a clone (APFS). Such an item is listed, even when nothing is left to count for it.
+    public var sharedBytes: Int64 = 0
     public var name: String { url.lastPathComponent }
 }
 
 public enum SpaceLens {
     /// Sizes of the direct children of `url`, hidden ones included, largest first. Volumes mounted there are left out,
-    /// except in /Volumes. A file with names in several children counts for the first of them by name.
+    /// except in /Volumes. A file with names in several children, or
+    /// data shared with its APFS clones, counts for the first of them by name.
     public static func children(of url: URL, fm: FileManager = .default) async -> [SpaceNode] {
         var last: [SpaceNode] = []
         for await partial in childrenProgressively(of: url, fm: fm) { last = partial }
@@ -26,7 +30,7 @@ public enum SpaceLens {
                 let keys: Set<URLResourceKey> = [.isDirectoryKey, .isSymbolicLinkKey, .isPackageKey, .isHiddenKey, .isVolumeKey]
                 let drives = url.standardizedFileURL.path == "/Volumes"
                 let kids = (try? fm.contentsOfDirectory(at: url, includingPropertiesForKeys: Array(keys))) ?? []
-                await withTaskGroup(of: (node: SpaceNode, linked: [FileSize.FileKey: Int64])?.self) { group in
+                await withTaskGroup(of: (node: SpaceNode, linked: [FileSize.SharedKey: Int64])?.self) { group in
                     for k in kids {
                         group.addTask {
                             let v = try? k.resourceValues(forKeys: keys)
@@ -39,7 +43,7 @@ public enum SpaceLens {
                         }
                     }
                     var out: [SpaceNode] = []
-                    var found: [(node: SpaceNode, linked: [FileSize.FileKey: Int64])] = []
+                    var found: [(node: SpaceNode, linked: [FileSize.SharedKey: Int64])] = []
                     for await child in group {
                         guard let child, child.node.size > 0 else { continue }
                         found.append(child)
@@ -56,14 +60,16 @@ public enum SpaceLens {
         }
     }
 
-    private static func countingOnce(_ children: [(node: SpaceNode, linked: [FileSize.FileKey: Int64])]) -> [SpaceNode] {
-        var counted = Set<FileSize.FileKey>()
+    private static func countingOnce(_ children: [(node: SpaceNode, linked: [FileSize.SharedKey: Int64])]) -> [SpaceNode] {
+        var counted = Set<FileSize.SharedKey>()
         return children.sorted { $0.node.name < $1.node.name }.compactMap { child in
             let again = child.linked.reduce(Int64(0)) { $0 + (counted.contains($1.key) ? $1.value : 0) }
             counted.formUnion(child.linked.keys)
             let node = child.node
-            return node.size > again ? SpaceNode(url: node.url, size: node.size - again, isDirectory: node.isDirectory,
-                                                 isHidden: node.isHidden) : nil
+            return again > 0 && node.size <= again && !node.isDirectory
+                ? SpaceNode(url: node.url, size: 0, isDirectory: false, isHidden: node.isHidden, sharedBytes: node.size)
+                : node.size > again ? SpaceNode(url: node.url, size: node.size - again, isDirectory: node.isDirectory,
+                                                isHidden: node.isHidden, sharedBytes: again) : nil
         }.sorted { $0.size > $1.size }
     }
 

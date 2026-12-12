@@ -8,6 +8,8 @@ struct AnalyzeReport: Encodable {
         let path: String
         let sizeBytes: Int64
         let folder: Bool
+        /// What it holds that is counted for another item, whose name came first (other names, APFS clones).
+        let sharedBytes: Int64
         /// The biggest items inside, down to the depth asked for.
         let children: [Entry]
         /// How many smaller items are not listed.
@@ -63,7 +65,7 @@ struct AnalyzeReport: Encodable {
                 progress(Paths.abbreviate(node.url))
                 inside = await SpaceLens.children(of: node.url)
             }
-            entries.append(Entry(path: node.url.path, sizeBytes: node.size, folder: node.isDirectory,
+            entries.append(Entry(path: node.url.path, sizeBytes: node.size, folder: node.isDirectory, sharedBytes: node.sharedBytes,
                                  children: await self.entries(inside, depth: depth - 1, top: top, progress: progress),
                                  more: max(inside.count - top, 0)))
         }
@@ -87,7 +89,8 @@ struct AnalyzeReport: Encodable {
         func add(_ entries: [Entry], more: Int, indent: String) {
             for entry in entries {
                 let name = URL(fileURLWithPath: entry.path).lastPathComponent + (entry.folder ? "/" : "")
-                lines.append(indent + FileSize.format(entry.sizeBytes) + "  " + Output.plain(name))
+                let shared = entry.sharedBytes > 0 ? " (\(FileSize.format(entry.sharedBytes)) shared, counted elsewhere)" : ""
+                lines.append(indent + FileSize.format(entry.sizeBytes) + "  " + Output.plain(name) + shared)
                 add(entry.children, more: entry.more, indent: indent + "   ")
             }
             if more > 0 { lines.append(indent + "… \(more) smaller") }
@@ -114,7 +117,7 @@ struct AnalyzeCommand: AsyncParsableCommand {
         abstract: "What takes the space in a folder.",
         discussion: """
         Hidden items are counted. A file with several names is counted once, with the first folder by name that holds \
-        it. Volumes mounted inside the folder are left out. APFS copies that share their content are counted each.
+        it, and so is what APFS copies (clones) share. Volumes mounted inside the folder are left out.
         """)
 
     @Argument(help: ArgumentHelp("Default: your home folder.", valueName: "folder"), completion: .directory)

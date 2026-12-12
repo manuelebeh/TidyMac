@@ -19,7 +19,7 @@ final class FileSizeTests: XCTestCase {
     }
 
     private func write(_ url: URL) throws {
-        try Data(repeating: 1, count: 1_000_000).write(to: url)
+        try Data(repeating: 1, count: 2_000_000).write(to: url)
     }
 
     func testAFileWithTwoNamesCountsOnce() throws {
@@ -56,5 +56,83 @@ final class FileSizeTests: XCTestCase {
         XCTAssertEqual(FileSize.allocated(outer), before)
         let names = await SpaceLens.children(of: outer).map(\.name)
         XCTAssertEqual(names, ["file"])
+    }
+
+    // MARK: APFS clones
+
+    private func clone(_ from: URL, to: URL) throws {
+        guard clonefile(from.path, to.path, 0) == 0 else { throw XCTSkip("This volume cannot make clones") }
+    }
+
+    func testSmallClonesAreNotLookedFor() throws {
+        let one = try folder("one")
+        try Data(repeating: 1, count: 100_000).write(to: one.appendingPathComponent("small"))
+        let alone = FileSize.allocated(one)
+        try clone(one.appendingPathComponent("small"), to: one.appendingPathComponent("copy"))
+        XCTAssertEqual(FileSize.allocated(one), alone * 2)
+    }
+
+    func testClonesInOneFolderCountOnce() throws {
+        let one = try folder("one")
+        try write(one.appendingPathComponent("original"))
+        let alone = FileSize.allocated(one)
+        try clone(one.appendingPathComponent("original"), to: one.appendingPathComponent("copy"))
+        try clone(one.appendingPathComponent("original"), to: one.appendingPathComponent("copy 2"))
+        XCTAssertEqual(FileSize.allocated(one), alone)
+    }
+
+    func testACloneInTwoFoldersCountsForTheFirstByName() async throws {
+        let a = try folder("a"), b = try folder("b")
+        try write(a.appendingPathComponent("original"))
+        try write(b.appendingPathComponent("own"))
+        try clone(a.appendingPathComponent("original"), to: b.appendingPathComponent("copy"))
+        let children = await SpaceLens.children(of: tmp)
+        let sizes = Dictionary(uniqueKeysWithValues: children.map { ($0.name, $0.size) })
+        XCTAssertEqual(sizes["a"], sizes["b"])
+        XCTAssertEqual(children.reduce(0) { $0 + $1.size }, FileSize.allocated(tmp))
+    }
+
+    func testACopyThatSharesAllItsDataStaysListed() async throws {
+        let one = try folder("one")
+        try write(one.appendingPathComponent("original"))
+        try clone(one.appendingPathComponent("original"), to: one.appendingPathComponent("zcopy"))
+        let children = await SpaceLens.children(of: one)
+        XCTAssertEqual(children.map(\.name), ["original", "zcopy"])
+        XCTAssertEqual(children.last?.size, 0)
+        XCTAssertEqual(children.last?.sharedBytes, children.first?.size)
+    }
+
+    func testAChangedCloneCountsForWhatItNowHoldsOfItsOwn() throws {
+        let one = try folder("one")
+        try write(one.appendingPathComponent("original"))
+        let alone = FileSize.allocated(one)
+        try clone(one.appendingPathComponent("original"), to: one.appendingPathComponent("copy"))
+        let handle = try FileHandle(forWritingTo: one.appendingPathComponent("copy"))
+        try handle.write(contentsOf: Data(repeating: 2, count: 1_000_000))
+        try handle.close()
+        // Whatever APFS does with the blocks, the copy holds at least the megabyte it was given.
+        XCTAssertGreaterThanOrEqual(FileSize.allocated(one), alone + 1_000_000)
+        XCTAssertLessThanOrEqual(FileSize.allocated(one), alone * 2 + 1_000_000)
+    }
+
+    func testACloneKeepsWhatItHoldsOfItsOwn() throws {
+        let one = try folder("one")
+        let original = one.appendingPathComponent("original"), copy = one.appendingPathComponent("copy")
+        try write(original)
+        let alone = FileSize.allocated(one)
+        try clone(original, to: copy)
+        try Data(repeating: 3, count: 500_000).write(to: URL(fileURLWithPath: copy.path + "/..namedfork/rsrc"))
+        let size = FileSize.allocated(one)
+        XCTAssertGreaterThan(size, alone)
+        XCTAssertLessThan(size, alone + 1_000_000)
+    }
+
+    func testANameAndACloneOfTheSameFileCountOnce() throws {
+        let one = try folder("one")
+        try write(one.appendingPathComponent("original"))
+        let alone = FileSize.allocated(one)
+        try fm.linkItem(at: one.appendingPathComponent("original"), to: one.appendingPathComponent("name"))
+        try clone(one.appendingPathComponent("original"), to: one.appendingPathComponent("copy"))
+        XCTAssertEqual(FileSize.allocated(one), alone)
     }
 }
