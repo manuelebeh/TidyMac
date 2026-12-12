@@ -17,7 +17,7 @@ public struct SmartCareEngine: ScanEngine {
         async let cleanup = s.scansSmartCare("cleanup") ? CleanupEngine(settings: s).scan(progress: progress) : []
         async let performance = s.scansSmartCare("performance") ? PerformanceEngine().scan(progress: progress) : []
         async let protection = s.scansSmartCare("protection") ? ProtectionEngine.suspiciousLaunchItems().items : []
-        async let updates = scans("applications") ? ApplicationsEngine.updates(for: Uninstaller.installedApps(), check: check).items : []
+        async let updates = scans("applications") ? ApplicationsEngine.updates(for: Uninstaller.installedApps(), check: check, refreshHomebrew: false).items : []
         async let clutter = s.scansSmartCare("clutter") ? Self.clutter(progress: progress) : []
 
         // Only categories offered to run unattended are listed under Cleanup.

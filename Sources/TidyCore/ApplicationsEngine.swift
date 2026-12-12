@@ -51,11 +51,12 @@ public struct ApplicationsEngine: ScanEngine {
     }
 
     /// Sparkle feeds, the App Store and Homebrew, checked side by side.
-    static func updates(for apps: [InstalledApp], check: UpdateCheck = .full) async -> ResultGroup {
+    /// `refreshHomebrew: false` reads Homebrew's list as it is: the Full Scan does that, so it never runs `brew update`.
+    static func updates(for apps: [InstalledApp], check: UpdateCheck = .full, refreshHomebrew: Bool = true) async -> ResultGroup {
         async let sparkle = sparkleUpdates(for: apps)
         async let store = appStoreUpdates(for: apps)
         // `brew update` can take a while, or hang without a network.
-        async let brew = withDeadline(120) { homebrewUpdates(refresh: check == .full && homebrewRefreshIsDue()) }
+        async let brew = withDeadline(120) { homebrewUpdates(refresh: refreshesHomebrew(check: check, allowed: refreshHomebrew, due: { homebrewRefreshIsDue() })) }
         let casks = await brew ?? []
         // An app Homebrew can upgrade is listed once, with the entry that does the work.
         let found = await (sparkle + store).filter { u in !casks.contains { $0.isSameApp(as: u.app) } }
@@ -92,6 +93,11 @@ public struct ApplicationsEngine: ScanEngine {
         }
     }
 
+    /// Whether this check runs `brew update`. `due` is asked last, because it notes the time when it says yes.
+    static func refreshesHomebrew(check: UpdateCheck, allowed: Bool, due: () -> Bool) -> Bool {
+        check == .full && allowed && due()
+    }
+
     /// `brew update` changes Homebrew's own state and takes a while: once a day is enough. Notes the time when it says yes.
     static func homebrewRefreshIsDue(now: Date = Date(), _ d: UserDefaults = .standard) -> Bool {
         let key = "TidyMac.homebrewRefreshed"
@@ -108,7 +114,7 @@ public struct ApplicationsEngine: ScanEngine {
         // `brew outdated` refreshes the list on its own once it is a day old.
         if !refresh { brew.append("HOMEBREW_NO_AUTO_UPDATE=1") }
         brew.append("brew")
-        if refresh, run(brew + ["update", "--quiet"], 300).status == 127 { return [] }
+        if refresh, run(brew + ["update", "--quiet"], 120).status == 127 { return [] }
         let r = run(brew + ["outdated", "--cask", "--json=v2"], 120)
         return r.status == 0 ? parseHomebrewOutdated(r.jsonObject) : []
     }
