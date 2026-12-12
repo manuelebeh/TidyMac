@@ -13,6 +13,15 @@ final class UpdateChoiceTests: XCTestCase {
         XCTAssertEqual(AppcastParser.latest(in: Data(feed.utf8))?.version, "2.5")
     }
 
+    /// OBS's real feed lists a beta first and names its default channel "stable".
+    func testAFeedThatNamesItsDefaultChannelStableIsStillOffered() {
+        func item(_ version: String, _ channel: String) -> String {
+            "<item><sparkle:channel>\(channel)</sparkle:channel><enclosure url=\"https://example.com/a.zip\" sparkle:shortVersionString=\"\(version)\" sparkle:version=\"\(version)\"/></item>"
+        }
+        let feed = "<rss><channel>" + item("33.1.0", "beta") + item("33.0.3", "stable") + item("33.0.2", "Stable") + "</channel></rss>"
+        XCTAssertEqual(AppcastParser.latest(in: Data(feed.utf8))?.version, "33.0.3")
+    }
+
     func testACaskIsMatchedByTheAppItLinked() {
         let cask = ApplicationsEngine.HomebrewUpdate(token: "iterm2", current: "1", latest: "2")
         let app = InstalledApp(url: URL(fileURLWithPath: "/Applications/iTerm.app"), name: "iTerm", bundleID: nil, size: 0)

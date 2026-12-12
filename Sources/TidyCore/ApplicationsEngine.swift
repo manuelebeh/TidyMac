@@ -273,6 +273,8 @@ public enum AppcastParser {
         var inItem = false, text = "", short: String?, build: String?, url: URL?
         /// An update on a channel is for those who asked for it; one may also need a newer macOS.
         var channel: String?, minimumSystem: String?
+        /// An item with no channel is the default one. Some feeds (OBS) name it "stable" and keep betas on another.
+        var isDefaultChannel: Bool { channel.map { $0.lowercased() == "stable" } ?? true }
         var system = Delegate.currentSystem
         static var currentSystem: String {
             let v = ProcessInfo.processInfo.operatingSystemVersion
@@ -298,7 +300,7 @@ public enum AppcastParser {
             if name == "item" {
                 inItem = false
                 let runsHere = minimumSystem.map { Version($0) <= Version(system) } ?? true
-                if channel == nil, runsHere, let v = short ?? build { entries.append(Entry(version: v, build: short == nil ? nil : build, url: url)) }
+                if isDefaultChannel, runsHere, let v = short ?? build { entries.append(Entry(version: v, build: short == nil ? nil : build, url: url)) }
             }
         }
     }
