@@ -44,7 +44,7 @@ extension SpaceLens {
         if protection(of: url, home: home) == .essential {
             // Your own standard folders (Desktop, Documents…) cannot be removed from here, but they are not the system's.
             if let rel, !rel.contains("/"), rel != "Library" {
-                return SpaceReason(text: String(localized: "One of your standard folders: it stays, what is in it can go"), kind: .yours)
+                return SpaceReason(text: String(localized: "One of your standard folders"), kind: .yours)
             }
             return SpaceReason(text: String(localized: "macOS and your apps need this"), kind: .system)
         }
