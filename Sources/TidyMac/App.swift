@@ -65,7 +65,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             MainActor.assumeIsolated {
                 let state = AppState()
                 if i + 2 < args.count, let m = Module(rawValue: args[i + 2]) { state.module = m }
-                state.demoSnapshot = state.demo && i + 3 < args.count && args[i + 3] == "map"
+                state.demoSnapshot = state.demo && i + 3 < args.count && ["map", "still"].contains(args[i + 3])
                 let scheme: ColorScheme = args.contains("--light") ? .light : .dark
                 if i + 3 < args.count, let c = state.controllers[state.module] {
                     switch args[i + 3] {
@@ -86,7 +86,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                     default: break
                     }
                 }
-                let renderer = ImageRenderer(content: RootView(app: state).frame(width: 1200, height: 720).environment(\.colorScheme, scheme))
+                let renderer = ImageRenderer(content: RootView(app: state).frame(width: 1200, height: state.demoSnapshot && state.module == .activity ? 1060 : 720).environment(\.colorScheme, scheme))
                 renderer.scale = 1
                 if let tiff = renderer.nsImage?.tiffRepresentation, let png = NSBitmapImageRep(data: tiff)?.representation(using: .png, properties: [:]) {
                     try? png.write(to: URL(fileURLWithPath: args[i + 1]))
