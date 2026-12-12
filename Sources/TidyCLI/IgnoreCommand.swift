@@ -11,7 +11,7 @@ struct IgnoreCommand: ParsableCommand {
         subcommands: [List.self, Add.self, Remove.self],
         defaultSubcommand: List.self)
 
-    struct Listing: Encodable {
+    struct Listing: TextReport {
         struct Item: Encodable {
             let id: String
             let title: String
@@ -30,8 +30,8 @@ struct IgnoreCommand: ParsableCommand {
             })
         }
 
-        var text: String {
-            items.isEmpty ? "Nothing is ignored." : items.map { Output.plain($0.id) }.joined(separator: "\n")
+        func text(_ paint: Paint) -> String {
+            items.isEmpty ? paint.dim("Nothing is ignored.") : items.map { Output.plain($0.id) }.joined(separator: "\n")
         }
     }
 
@@ -79,7 +79,7 @@ struct IgnoreCommand: ParsableCommand {
 
         func run() throws {
             let listing = Listing.make(IgnoreList.entries(), version: ToolVersion.current)
-            Output.show(json ? try Output.json(listing) : listing.text)
+            try Output.show(listing, json: json)
         }
     }
 

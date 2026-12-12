@@ -2,7 +2,7 @@ import Foundation
 import TidyCore
 
 /// What `scan`, `large`, `duplicates` and `leftovers` print.
-struct ScanReport: Encodable {
+struct ScanReport: TextReport {
     struct Item: Encodable {
         let id: String
         let title: String
@@ -104,30 +104,81 @@ struct ScanReport: Encodable {
         }
     }
 
-    var text: String {
+    func text(_ paint: Paint) -> String {
         var lines: [String] = []
-        for group in groups {
+        for group in groups where !group.items.isEmpty || groups.count == 1 {
+            if !lines.isEmpty { lines.append("") }
             let ticked = group.items.filter(\.preselected).count
-            lines.append("== \(group.title): \(group.items.count) items, \(FileSize.format(group.totalBytes)), \(ticked) preselected")
-            for item in group.items {
-                let removal = switch item.removal {
-                case "trash": "to the Trash"
-                case "delete": "deleted for good"
-                case "evict": "kept only in iCloud"
-                default: ""
-                }
-                let details = [item.sizeBytes.map(FileSize.format) ?? "", item.level, removal,
-                               item.path.map { Paths.abbreviate(URL(fileURLWithPath: $0)) } ?? item.subtitle ?? ""]
-                let line = ([item.title] + details).filter { !$0.isEmpty }.joined(separator: "  ")
-                lines.append("   [\(item.preselected ? "x" : " ")] " + Output.plain(line))
-            }
+            lines.append(paint.bold(Output.plain(group.title)) + "  " + FileSize.format(group.totalBytes)
+                            + paint.dim(" · \(group.items.count) items · \(ticked) preselected"))
+            lines += Table.lines(group.items.map { item in
+                ItemRow.cells(mark: item.preselected, size: item.sizeBytes, title: item.title, level: item.level, removal: item.removal,
+                              path: item.path, otherwise: item.subtitle, paint: paint)
+            })
         }
-        if groups.allSatisfy(\.items.isEmpty) { lines.append("Nothing found.") }
-        lines.append("Total \(FileSize.format(totalBytes)), \(FileSize.format(preselectedBytes)) preselected, \(FileSize.format(safeBytes)) safe. Nothing was removed.")
+        if groups.allSatisfy(\.items.isEmpty) { lines.append(paint.dim("Nothing found.")) }
+        lines.append("")
+        // Once the items have scrolled by: each group's weight at a glance, the biggest first.
+        let found = groups.filter { !$0.items.isEmpty }.sorted { $0.totalBytes > $1.totalBytes }
+        if found.count > 1 {
+            let largest = max(found.first?.totalBytes ?? 1, 1)
+            lines += Table.lines(found.map { group in
+                let safe = group.items.filter { $0.level == "safe" }.reduce(0) { $0 + ($1.sizeBytes ?? 0) }
+                return [Cell(Output.plain(group.title)), Cell(FileSize.format(group.totalBytes), right: true),
+                        Cell(String(repeating: "■", count: 12)) { _ in paint.bar(Double(group.totalBytes) / Double(largest), width: 12, color: paint.accent) },
+                        Cell(safe > 0 ? FileSize.format(safe) + " safe" : "", right: true, paint.green),
+                        Cell("\(group.items.count) items", paint.dim)]
+            })
+            lines.append("")
+        }
+        // What can go without a second thought comes first, as the figure to act on.
+        lines.append(paint.green(paint.bold(FileSize.format(safeBytes))) + paint.green(" safe to clear") + paint.separator
+                        + FileSize.format(preselectedBytes) + paint.dim(" preselected") + paint.separator
+                        + FileSize.format(totalBytes) + paint.dim(" found. Nothing was removed."))
         if !fullDiskAccess {
-            lines.append("Partial scan: this terminal has no Full Disk Access. See 'tidymac doctor'.")
+            lines.append(paint.amber("Partial scan: this terminal has no Full Disk Access. See 'tidymac doctor'."))
         }
-        if fullDiskAccess, scanStatus == "partial" { lines.append("Partial scan: part of it took too long and was left out.") }
+        if fullDiskAccess, scanStatus == "partial" { lines.append(paint.amber("Partial scan: part of it took too long and was left out.")) }
+        if !groups.allSatisfy(\.items.isEmpty) {
+            lines += paint.hints([("tidymac clean --dry-run", "preview a cleanup"), ("--json", "for scripts")])
+        }
         return lines.joined(separator: "\n")
+    }
+}
+
+/// One item a command would take or leave, as `scan` and `clean` list them: ticked or not, its size, its name, how safe
+/// it is and where it goes, then where it is.
+enum ItemRow {
+    static func removalText(_ removal: String) -> String {
+        switch removal {
+        case "trash": "to the Trash"
+        case "delete": "deleted for good"
+        case "evict": "kept only in iCloud"
+        default: ""
+        }
+    }
+
+    /// Where an item is, without repeating its name: the folder that holds it when the title is the file's own name.
+    static func place(path: String?, title: String) -> String? {
+        guard let path else { return nil }
+        let url = URL(fileURLWithPath: path)
+        guard url.lastPathComponent == title, url.pathComponents.count > 2 else { return Paths.abbreviate(url) }
+        return Paths.abbreviate(url.deletingLastPathComponent()) + "/"
+    }
+
+    /// `otherwise` is said when there is no path.
+    static func cells(mark: Bool, size: Int64?, title: String, level: String, removal: String, path: String?, otherwise: String? = nil,
+                      notes: [Cell] = [], paint: Paint) -> [Cell] {
+        let removal = removalText(removal)
+        // A long name is cut so the columns after it stay in line; the whole path then says the rest.
+        let name = Output.plain(title)
+        let cut = name.count > Table.widest
+        let shown = cut ? String(name.prefix(Table.widest - 1)) + "…" : name
+        let place = (cut ? path.map { Paths.abbreviate(URL(fileURLWithPath: $0)) } : self.place(path: path, title: title)) ?? otherwise ?? ""
+        return [Cell(mark ? "●" : "○") { _ in paint.mark(mark) },
+                Cell(size.map(FileSize.format) ?? "", right: true),
+                Cell(shown),
+                Cell(joining: [Cell(level, paint.level), Cell(removal, paint.removal)], paint: paint),
+                Cell(joining: [Cell(Output.plain(place), paint.dim)] + notes, with: "  ", paint: paint)]
     }
 }

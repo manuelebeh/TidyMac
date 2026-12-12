@@ -16,6 +16,14 @@ enum Output {
         write(message + "\n")
     }
 
+    /// A yes-or-no question for the error stream: the question first, the answers dim.
+    static func question(_ text: String) -> String {
+        let paint = Paint.stderr
+        let answers = "[y/N] "
+        guard text.hasSuffix(answers) else { return paint.bold(text) }
+        return "\n" + paint.bold(String(text.dropLast(answers.count))) + " " + paint.dim(answers)
+    }
+
     /// Prints a result, once the line of progress is gone.
     static func show(_ text: String) {
         endProgress()
@@ -26,18 +34,27 @@ enum Output {
     /// place of the one before, unless the terminal cannot go back on its line.
     static func progress(_ step: String) {
         guard isatty(STDERR_FILENO) != 0 else { return }
-        let line = "Scanning: " + plain(step)
+        let step = plain(step)
         guard ProcessInfo.processInfo.environment["TERM"].map({ $0 != "dumb" }) == true else {
-            write(line + "\n")
+            write("Scanning: " + step + "\n")
             return
         }
-        // Short enough not to wrap: only the last row of a wrapped line could be cleared.
+        // Short enough not to wrap: only the last row of a wrapped line could be cleared. Measured before the colors.
         var size = winsize()
         let width = ioctl(STDERR_FILENO, TIOCGWINSZ, &size) == 0 && size.ws_col > 1 ? Int(size.ws_col) : 80
         lock.lock(); defer { lock.unlock() }
-        write(clearLine + line.prefix(width - 1))
+        // Turns a notch with each step, so a long one still shows the scan is alive.
+        let frame = spinner[frameIndex % spinner.count]
+        frameIndex += 1
+        let paint = Paint.stderr
+        let label = "\(frame) scanning  "
+        let rest = String(step.prefix(max(width - 1 - label.count, 0)))
+        write(clearLine + paint.accent(String(frame)) + paint.bold(" scanning") + "  " + paint.dim(rest))
         showingProgress = true
     }
+
+    private static let spinner = Array("⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏")
+    nonisolated(unsafe) private static var frameIndex = 0
 
     private static func endProgress() {
         lock.lock(); defer { lock.unlock() }

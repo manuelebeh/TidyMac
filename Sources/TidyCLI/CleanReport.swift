@@ -2,7 +2,7 @@ import Foundation
 import TidyCore
 
 /// What `clean` prints: the plan, and, once it ran, what happened.
-struct CleanReport: Encodable {
+struct CleanReport: TextReport {
     struct Item: Encodable {
         let id: String
         let title: String
@@ -102,53 +102,55 @@ struct CleanReport: Encodable {
         return 1
     }
 
-    var text: String {
-        var lines = [dryRun ? "Cleanup, dry run" : "Cleanup"]
-        for item in items {
-            let removal = switch item.removal {
-            case "trash": "to the Trash"
-            case "delete": "deleted for good"
-            case "evict": "kept only in iCloud"
-            default: ""
-            }
-            let note = item.skipped.flatMap { CleanPlan.Reason(rawValue: $0)?.advice }.map { "- " + $0 }
-            let apps = item.openApps.isEmpty ? nil : "(" + item.openApps.joined(separator: ", ") + ")"
-            let details = [item.sizeBytes.map(FileSize.format) ?? "", item.level, removal,
-                           item.path.map { Paths.abbreviate(URL(fileURLWithPath: $0)) } ?? "", apps ?? "", note ?? ""]
-            lines.append("   [\(item.selected ? "x" : " ")] " + Output.plain(([item.title] + details).filter { !$0.isEmpty }.joined(separator: "  ")))
-        }
-        if items.isEmpty { lines.append("Nothing found.") }
+    func text(_ paint: Paint) -> String {
+        var lines = [paint.bold("Cleanup") + (dryRun ? paint.amber("  dry run") : "")]
+        lines += Table.lines(items.map { item in
+            var notes: [Cell] = []
+            if !item.openApps.isEmpty { notes.append(Cell("(" + item.openApps.map(Output.plain).joined(separator: ", ") + ")", paint.amber)) }
+            if let advice = item.skipped.flatMap({ CleanPlan.Reason(rawValue: $0)?.advice }) { notes.append(Cell("- " + advice, paint.dim)) }
+            return ItemRow.cells(mark: item.selected, size: item.sizeBytes, title: item.title, level: item.level, removal: item.removal,
+                                 path: item.path, notes: notes, paint: paint)
+        })
+        if items.isEmpty { lines.append(paint.dim("Nothing found.")) }
         let taken = items.filter(\.selected).count
+        lines.append("")
         if dryRun {
-            lines.append("\(taken) of \(items.count) items selected, \(FileSize.format(selectedBytes)). Nothing was removed.")
+            lines.append(paint.bold("\(taken)") + paint.dim(" of \(items.count) items selected") + paint.separator
+                            + paint.bold(FileSize.format(selectedBytes)) + paint.dim(". Nothing was removed."))
+            if taken > 0 { lines += paint.hints([("tidymac clean", "clean these, after a question"), ("--item <id>", "take one more")]) }
         } else if let result {
-            lines += Self.lines(of: result, selected: taken)
+            lines += Self.lines(of: result, selected: taken, paint: paint)
         }
         if !fullDiskAccess {
-            lines.append("Partial: this terminal has no Full Disk Access, so some files may be missing. See 'tidymac doctor'.")
+            lines.append(paint.amber("Partial: this terminal has no Full Disk Access, so some files may be missing. See 'tidymac doctor'."))
         }
         return lines.joined(separator: "\n")
     }
 
     /// The part after the plan: what was done, what was not, and what to do about it.
-    static func lines(of result: Outcome, selected: Int) -> [String] {
+    static func lines(of result: Outcome, selected: Int, paint: Paint = .plain) -> [String] {
         var lines: [String] = []
         var done: [String] = []
-        if result.movedToTrashBytes > 0 { done.append("\(FileSize.format(result.movedToTrashBytes)) moved to the Trash") }
-        if result.removedBytes > 0 { done.append("\(FileSize.format(result.removedBytes)) deleted for good") }
+        if result.movedToTrashBytes > 0 { done.append(paint.bold(FileSize.format(result.movedToTrashBytes)) + " moved to the Trash") }
+        if result.removedBytes > 0 { done.append(paint.bold(FileSize.format(result.removedBytes)) + " " + paint.red("deleted for good")) }
         if selected == 0 {
-            lines.append("Nothing to clean with these options.")
+            lines.append(paint.dim("Nothing to clean with these options."))
         } else if done.isEmpty {
-            lines.append("Nothing was removed.")
+            lines.append(paint.dim("Nothing was removed."))
         } else {
-            lines.append(done.joined(separator: ", ") + ".")
+            lines.append(paint.green("✓ ") + done.joined(separator: ", ") + ".")
         }
-        if let gained = result.reclaimedBytes, gained > 0 { lines.append("Disk space gained: \(FileSize.format(gained)).") }
-        for problem in result.failed { lines.append("Failed: \(Output.plain(problem.title)) - \(Output.plain(problem.reason))") }
-        for problem in result.busy { lines.append("Left for later: \(Output.plain(problem.title)) - \(Output.plain(problem.reason))") }
-        if !result.notStarted.isEmpty { lines.append("Stopped: \(result.notStarted.count) items were not touched.") }
+        if let gained = result.reclaimedBytes, gained > 0 { lines.append(paint.dim("Disk space gained: ") + paint.green(FileSize.format(gained)) + ".") }
+        for problem in result.failed {
+            lines.append(paint.red("Failed: ") + Output.plain(problem.title) + paint.dim(" - " + Output.plain(problem.reason)))
+        }
+        for problem in result.busy {
+            lines.append(paint.amber("Left for later: ") + Output.plain(problem.title) + paint.dim(" - " + Output.plain(problem.reason)))
+        }
+        if !result.notStarted.isEmpty { lines.append(paint.amber("Stopped: \(result.notStarted.count) items were not touched.")) }
         if let receipt = result.receipt, result.movedToTrashBytes > 0 {
-            lines.append("Receipt \(receipt.prefix(8)). Put it back with 'tidymac receipt put-back \(receipt.prefix(8))', or from the app's History.")
+            lines.append(paint.dim("Receipt ") + paint.bold(String(receipt.prefix(8))) + paint.dim(". Put it back with ")
+                            + "tidymac receipt put-back \(receipt.prefix(8))" + paint.dim(", or from the app's History."))
         }
         return lines
     }

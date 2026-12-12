@@ -65,6 +65,9 @@ struct TidyMacCommand: AsyncParsableCommand {
 
         Full Disk Access is the one of the terminal you run tidymac from, not the one of the TidyMac app. \
         Run 'tidymac doctor' to check it.
+
+        In a terminal the text has colors. NO_COLOR=1 turns them off, CLICOLOR_FORCE=1 keeps them in a pipe. \
+        Scripts should read --json: the text is for people and its layout can change.
         """,
         version: ToolVersion.current ?? "development build",
         subcommands: [ScanCommand.self, CleanCommand.self, AnalyzeCommand.self, LargeCommand.self, DuplicatesCommand.self,

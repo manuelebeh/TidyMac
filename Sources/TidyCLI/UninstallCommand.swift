@@ -3,7 +3,7 @@ import ArgumentParser
 import Foundation
 import TidyCore
 
-struct AppList: Encodable {
+struct AppList: TextReport {
     struct App: Encodable {
         let name: String
         @Nullable var bundleId: String?
@@ -32,16 +32,17 @@ struct AppList: Encodable {
                    lastUsed: app.lastUsed.map { ISO8601DateFormatter().string(from: $0) }, sizeBytes: size)
     }
 
-    var text: String {
-        apps.map { app in
-            let extra = [app.bundleId, app.homebrewCask.map { "Homebrew: \($0)" }].compactMap { $0 }
-            return Output.plain(([app.name, FileSize.format(app.sizeBytes)] + extra).joined(separator: "  "))
-        }.joined(separator: "\n")
+    func text(_ paint: Paint) -> String {
+        Table.lines(apps.map { app in
+            [Cell(Output.plain(app.name), paint.bold), Cell(FileSize.format(app.sizeBytes), right: true),
+             Cell(joining: [Cell(Output.plain(app.bundleId ?? ""), paint.dim),
+                            Cell(app.homebrewCask.map { "Homebrew: " + Output.plain($0) } ?? "", paint.accent)], with: "  ", paint: paint)]
+        }, indent: "").joined(separator: "\n")
     }
 }
 
 /// What the app's Uninstaller would remove, without removing it.
-struct UninstallPlan: Encodable {
+struct UninstallPlan: TextReport {
     struct Item: Encodable {
         let path: String
         /// "app" for the app itself, else the Uninstaller's group, such as "caches".
@@ -99,25 +100,30 @@ struct UninstallPlan: Encodable {
                              preselectedBytes: items.filter(\.preselected).reduce(0) { $0 + $1.sizeBytes }, items: items)
     }
 
-    var text: String {
-        var lines = [Output.plain("\(name)  \(bundleId ?? "no bundle id")")]
-        for item in items {
-            var details = [FileSize.format(item.sizeBytes), Paths.abbreviate(URL(fileURLWithPath: item.path))]
-            if item.admin { details.append("(administrator password, deleted for good)") }
-            if let note = item.note { details.append("- " + note) }
-            if let refused = item.refused { details.append("- refused: " + refused) }
-            lines.append("   [\(item.preselected ? "x" : " ")] " + Output.plain(details.joined(separator: "  ")))
-        }
-        if !running.isEmpty { lines.append("Open now, to quit first: " + Output.plain(running.joined(separator: ", "))) }
-        if let homebrewCask { lines.append("Installed by Homebrew (\(Output.plain(homebrewCask))).") }
+    func text(_ paint: Paint) -> String {
+        var lines = [paint.bold(Output.plain(name)) + "  " + paint.dim(Output.plain(bundleId ?? "no bundle id"))]
+        lines += Table.lines(items.map { item in
+            var notes: [Cell] = []
+            if item.admin { notes.append(Cell("(administrator password, deleted for good)", paint.red)) }
+            if let note = item.note { notes.append(Cell("- " + Output.plain(note), paint.dim)) }
+            if let refused = item.refused { notes.append(Cell("- refused: " + Output.plain(refused), paint.red)) }
+            return [Cell(item.preselected ? "●" : "○") { _ in paint.mark(item.preselected) },
+                    Cell(FileSize.format(item.sizeBytes), right: true),
+                    Cell(Output.plain(Paths.abbreviate(URL(fileURLWithPath: item.path))), item.kind == "app" ? paint.bold : { $0 }),
+                    Cell(joining: notes, with: "  ", paint: paint)]
+        })
+        lines.append("")
+        if !running.isEmpty { lines.append(paint.amber("Open now, to quit first: ") + Output.plain(running.joined(separator: ", "))) }
+        if let homebrewCask { lines.append(paint.dim("Installed by Homebrew (") + paint.accent(Output.plain(homebrewCask)) + paint.dim(").")) }
         if let result {
-            lines += CleanReport.lines(of: result, selected: items.filter(\.preselected).count)
-            if appRemoved == false { lines.append("\(Output.plain(name)) is still installed, so its files were not touched.") }
+            lines += CleanReport.lines(of: result, selected: items.filter(\.preselected).count, paint: paint)
+            if appRemoved == false { lines.append(paint.amber("\(Output.plain(name)) is still installed, so its files were not touched.")) }
         } else {
-            lines.append("Total \(FileSize.format(totalBytes)), \(FileSize.format(preselectedBytes)) preselected. Nothing was removed.")
+            lines.append(paint.dim("Total ") + paint.bold(FileSize.format(totalBytes)) + paint.separator
+                            + FileSize.format(preselectedBytes) + paint.dim(" preselected. Nothing was removed."))
         }
         if !fullDiskAccess {
-            lines.append("Partial: this terminal has no Full Disk Access, so some files may be missing.")
+            lines.append(paint.amber("Partial: this terminal has no Full Disk Access, so some files may be missing."))
         }
         return lines.joined(separator: "\n")
     }
@@ -200,7 +206,7 @@ struct UninstallCommand: AsyncParsableCommand {
             let report = AppList(version: ToolVersion.current, apps: zip(installed, sizes).map {
                 AppList.app($0, size: $1, cask: HomebrewCask.owner(of: $0.url)?.token)
             })
-            Output.show(json ? try Output.json(report) : report.text)
+            try Output.show(report, json: json)
             return
         }
         let target = try find(app, in: installed)
@@ -217,7 +223,7 @@ struct UninstallCommand: AsyncParsableCommand {
         let open = OpenApps.current()
         var plan = UninstallPlan.make(target, size: size, leftovers: selection.adjusted, cask: cask?.token,
                                       fullDiskAccess: Permissions.hasFullDiskAccess, version: ToolVersion.current, open: open)
-        guard removing else { Output.show(json ? try Output.json(plan) : plan.text); return }
+        guard removing else { try Output.show(plan, json: json); return }
 
         if let reason = Self.refusal(for: target, cask: cask, homebrew: homebrew) {
             Output.error(reason)
@@ -228,7 +234,7 @@ struct UninstallCommand: AsyncParsableCommand {
             throw ExitCode(CommandLineTool.refused)
         }
         if !yes {
-            Output.show(plan.text)
+            Output.show(plan.text(.stdout))
             let how = homebrew ? "Homebrew removes the app for good" : "to the Trash"
             guard Self.confirm("Remove \(target.name) and \(selection.taken.count) files, \(how)? [y/N] ") else {
                 Output.error("Nothing was removed.")
@@ -254,7 +260,7 @@ struct UninstallCommand: AsyncParsableCommand {
         plan.dryRun = false
         plan.result = CleanReport.outcome(result.report)
         plan.appRemoved = result.parentRemoved
-        Output.show(json ? try Output.json(plan) : plan.text)
+        try Output.show(plan, json: json)
         if result.parentRemoved, !homebrew, let cask {
             Output.error("Homebrew still lists it. To clear that: brew uninstall --cask --force \(cask.token)")
         }
@@ -281,7 +287,7 @@ struct UninstallCommand: AsyncParsableCommand {
     }
 
     private static func confirm(_ question: String) -> Bool {
-        FileHandle.standardError.write(Data(question.utf8))
+        FileHandle.standardError.write(Data(Output.question(question).utf8))
         guard let answer = readLine()?.trimmingCharacters(in: .whitespaces).lowercased() else { return false }
         return answer == "y" || answer == "yes"
     }
