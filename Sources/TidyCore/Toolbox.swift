@@ -95,7 +95,7 @@ public enum Toolbox {
              keywords: keywords("developer,developer junk,dev tools,build folders,node_modules,target,venv,npm,pnpm,yarn,bun,cargo,gradle,pip,uv,simulator,simulators,runtimes,xcode,docker,prune,homebrew"),
              kind: .scan({
                  await groups([CleanupEngine.xcodeJunk, { CleanupEngine.devToolCaches() }, CleanupEngine.simulatorRuntimes, CleanupEngine.docker])()
-                     + [ClutterEngine.projectArtifacts(root: Paths.home)]
+                     + [ClutterEngine.projectArtifacts(root: Paths.home), ClutterEngine.finishedWorktrees(root: Paths.home)]
              })),
         Tool(id: "deviceFiles", title: String(localized: "iPhone and iPad Files"),
              description: String(localized: "Remove old iPhone and iPad backups and the update files your Mac downloaded for them."),
