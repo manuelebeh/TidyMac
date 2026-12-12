@@ -92,6 +92,11 @@ public enum CacheSafety {
         let parts = relative.split(separator: "/").map(String.init)
         let lower = relative.lowercased() + "/"
         if lower.hasPrefix("library/caches/") { return parts.count > 2 ? parts[2] : nil }
+        // An Electron app's caches in its data folder, and the caches inside a sandboxed app's container.
+        let low = parts.map { $0.lowercased() }
+        if low.count > 3, low[0] == "library", low[1] == "application support",
+           CleanupEngine.chromiumCaches.contains(where: { $0.lowercased() == low[3] }) { return parts[2] }
+        if low.count > 5, low[0] == "library", low[1] == "containers", low[3] == "data", low[4] == "library", low[5] == "caches" { return parts[2] }
         func isIn(_ folder: String) -> Bool { lower.hasPrefix(folder.lowercased() + "/") }
         if xcodeFolders.contains(where: isIn) { return "Xcode" }
         let appCaches = CleanupEngine.aiPaths.map(\.0) + CleanupEngine.devCaches.map(\.path)
@@ -125,7 +130,7 @@ public enum CacheSafety {
     }
 
     /// Categories of files a running process may be writing, checked for open files right before they are removed.
-    static let heldCategories: Set<String> = ["user-cache", "user-logs", "dev-tools", "ai-junk", "xcode", "old-tool-versions", "ios-updates", "incomplete-downloads"]
+    static let heldCategories: Set<String> = ["user-cache", "user-logs", "dev-tools", "ai-junk", "xcode", "old-tool-versions", "ios-updates", "incomplete-downloads", "app-caches"]
 
     /// Why this removal must not happen while a process holds what it takes, or nil. `holders` is only read for the
     /// categories that need it.
