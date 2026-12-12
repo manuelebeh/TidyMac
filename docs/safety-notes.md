@@ -3,9 +3,66 @@
 Every time TidyMac removed, or could have removed, something it should not have. Each entry names the test that would
 catch it again. A lesson that is only written down is not done.
 
+## 2026-12-12: Unavailable simulators were always offered and ticked, and looking for them could open an installer
+
+Found in an internal review, no report. **Affected:** 1.0.0-rc.1, 1.0.0-rc.2 and 1.0.0-rc.3.
+**Introduced:** 71587bd (2026-10-27). **Fixed in:** #81.
+
+### What happened
+
+Xcode Junk always offered "Unavailable Simulators", ticked, whether there were any or not, and ran `xcrun simctl delete
+unavailable` on it. On a Mac without the command line developer tools, running `xcrun` opens the installer dialog on
+the screen. Simulator runtimes whose download macOS keeps for itself were offered for removal too, and come back at the
+next restart.
+
+### What could be lost
+
+Simulators and the data of the apps installed in them. Nothing at all was gained for a runtime that macOS downloads
+again.
+
+### What changed
+
+The line reads `simctl list devices unavailable`, measures the data of each simulator, shows up only when there are
+some and is never ticked. A runtime of an older format that macOS keeps the download of is no longer offered, nor is any
+when that list cannot be read. `DeveloperTools` is the only place that names `git`, `xcrun` and `xcode-select`, and it
+answers nothing unless `xcode-select -p` said the tools are installed.
+
+### What catches it now
+
+`Tests/TidyCoreTests/DeveloperCleanupTests.swift`: `testUnavailableSimulatorsAreCountedByTheirDataAndNeverPreselected`
+and `testAnOlderFormatRuntimeStaysOutWhileMacOSKeepsItsDownload`.
+`Tests/TidyCoreTests/SourceBansTests.swift`: `testGitAndXcrunAreOnlyNamedByDeveloperTools`.
+
+## 2026-12-12: iOS Software Updates offered everything inside the folders it looked in
+
+Found in an internal review, no report. **Affected:** 1.0.0-rc.3.
+**Introduced:** d215cc6 (2026-11-23). **Fixed in:** #83.
+
+### What happened
+
+The group listed every child of the folders that hold restore images, not only the images: folders, links, and files
+that something else shares, such as the container of Apple Configurator. Unfinished downloads in Downloads were not a
+group of their own, so nothing said how old they had to be or whether a browser still wrote them.
+
+### What could be lost
+
+Files that the person kept next to a restore image, and an image that another app had open. They went to the Trash.
+
+### What changed
+
+Only regular `.ipsw` files with a single name are listed. An image that a process holds is not ticked. A new group,
+Incomplete Downloads, ticks a `.download`, `.crdownload` or `.part` only after 7 days without a write and shows "In
+Use" while a process holds it. It is checked again right before removal.
+
+### What catches it now
+
+`Tests/TidyCoreTests/SystemDataTests.swift`: `testOnlyRestoreImagesAreOfferedAndNotLinksOrSharedFiles`,
+`testAnImageSomethingHasOpenIsNotTicked` and `testIncompleteDownloadsWaitAWeekAndForTheirBrowser`.
+
 ## 2026-12-07: A launch agent was called broken because its program was out of reach
 
 Found in an internal review, no report. **Affected:** 1.0.0-rc.1, 1.0.0-rc.2 and 1.0.0-rc.3.
+**Introduced:** 71587bd (2026-10-27). **Fixed in:** #63.
 
 ### What happened
 
@@ -32,6 +89,7 @@ broken agent is never preselected, is "Check First", and automations no longer o
 ## 2026-12-07: One click and automations took what costs something to lose
 
 Found in an internal review, no report. **Affected:** 1.0.0-rc.1, 1.0.0-rc.2 and 1.0.0-rc.3.
+**Introduced:** bcf093b (2026-10-27) and 71587bd (2026-10-27). **Fixed in:** #62.
 
 ### What happened
 
@@ -55,9 +113,122 @@ cleans only safe items unless someone confirmed the list.
 `Tests/TidyCoreTests/SafetyLevelTests.swift`: `testAPermanentDeletionIsNeverSafe`, `testNothingIsSafeUnlessAnEngineSaysSo`,
 `testFullScanOnlyTicksWhatIsSafe` and `testARuleWithNobodyWatchingOnlyCleansWhatIsSafe`.
 
+## 2026-12-05: A file written after the scan still went to the Trash
+
+Found in an internal review, no report. **Affected:** 1.0.0-rc.1 and 1.0.0-rc.2.
+**Introduced:** bcf093b (2026-10-27). **Fixed in:** #43.
+
+### What happened
+
+A scan saved the path of each item and the removal trusted it. Between the scan and the click, which can be minutes, a
+file could be replaced by another, written to, or its folder turned into a link, and the new content was removed under
+the old name.
+
+### What could be lost
+
+A document saved or edited in a folder the scan had called a cache or a log, and whatever a link put at the path
+pointed to. It went to the Trash, or for good when the item was a deletion.
+
+### What changed
+
+The scan keeps what was at each path: device, inode, type, size and times. `Executor` reads it again right before
+removing and leaves the item as "Changed since the scan" when it differs. Files that their own app rewrites all the
+time (browser data, recent items lists, preferences, logs, caches) only have to be of the same type. A deletion for
+good only touches what was scanned.
+
+### What catches it now
+
+`Tests/TidyCoreTests/RecheckBeforeRemovalTests.swift`: `testAFileReplacedSinceTheScanStays`,
+`testAFileWrittenToSinceTheScanStays`, `testAnotherFolderUnderTheSameNameStays`, `testAFolderTurnedIntoALinkIsRefused`
+and `testNothingIsDeletedForGoodUnlessItIsWhatWasScanned`.
+
+## 2026-12-05: The administrator script deleted without looking again
+
+Found in an internal review, no report. **Affected:** 1.0.0-rc.1 and 1.0.0-rc.2.
+**Introduced:** bcf093b (2026-10-27). **Fixed in:** #44.
+
+### What happened
+
+`RemovalGuard` checked each path before the password prompt. The prompt can stay open for minutes, and the script then
+ran `rm -rf` as root on those paths with no further check, so a link put at a checked path in the meantime was
+followed. Any failure of the prompt was shown as "authorization cancelled", whatever its cause.
+
+### What could be lost
+
+What a link swapped into a checked path pointed to, deleted for good, as root.
+
+### What changed
+
+The script tests each item itself before it removes it: no folder above it is a link, it is a link only if it was one,
+and it has the same device and inode as at the scan (device and kind only for files that their app rewrites). It leaves
+what differs. Only the code -128 means the prompt was cancelled. An administrator move of the app leaves what
+took its destination meanwhile. There is no time limit on the prompt, by choice: an interrupted `rm` would leave an item
+half removed.
+
+### What catches it now
+
+`Tests/TidyCoreTests/RootScriptTests.swift`: `testRootScriptRemovesOnlyWhatWasScanned`,
+`testRootScriptRefusesAFolderThatBecameALink`, `testOnlyTheCancelCodeMeansCancelled` and
+`testAdministratorMoveLeavesWhatTookTheDestinationMeanwhile`.
+
+## 2026-12-05: An update could delete a folder named in the preferences
+
+Found in an internal review, no report. **Affected:** 1.0.0-rc.1 and 1.0.0-rc.2.
+**Introduced:** cb65245 (2026-11-14). **Fixed in:** #52.
+
+### What happened
+
+When TidyMac quits to install an update, it takes the downloaded app from a path kept in its preferences. It accepted
+any path that existed, and the swap script deleted that path's folder with `rm -rf`. Its only check of the new app was
+that it was signed, by anyone. A value written to the preferences or the Update folder by another process of the user
+was enough, and the proof read `/Applications/Safari.app`, so the script would have removed `/Applications`.
+
+### What could be lost
+
+The apps in `/Applications` that belong to the user, deleted for good, or TidyMac replaced by another app with no
+quarantine flag. No privilege is gained: the process already ran as the user.
+
+### What changed
+
+The staged path is only accepted as `<staging folder>/<version>/TidyMac.app` after resolving links, and the script is
+given the staging folder apart and only deletes that. Right before the swap it checks that the app is signed by the same
+team and has the same identifier, and that Gatekeeper accepts it. The old copy goes to the Trash.
+
+### What catches it now
+
+`Tests/TidyCoreTests/UpdateInstallerTests.swift`: `testForgetsAPathOutsideTheStagingFolderAndDeletesOnlyThatFolder`,
+`testForgetsAStagingFolderThatLeadsElsewhere`, `testSwapRefusesAnAppThatAnotherDeveloperSigned` and
+`testSwapRefusesWhatGatekeeperRejects`.
+
+## 2026-12-05: Force Quit All ended apps that had recovered
+
+Found in an internal review, no report. **Affected:** 1.0.0-rc.1 and 1.0.0-rc.2.
+**Introduced:** 1f7214a (2026-10-27). **Fixed in:** #56.
+
+### What happened
+
+The menu bar kept a list of hung apps, read once a minute, and "Force Quit All" ended every one of them with no
+question. An app that had started to respond since, or another process that took the same number, was ended too. The
+notification button did the same with the list it had been shown.
+
+### What could be lost
+
+Unsaved documents of an app that was no longer hung.
+
+### What changed
+
+The menu reads the list again at the click and asks, naming the apps. The notification only ends the apps it named, and
+only those still hung under the same process.
+
+### What catches it now
+
+`Tests/TidyCoreTests/ForceQuitTests.swift`: `testSparesAnAppThatRespondsAgain`, `testSparesAnotherProcessWithTheSamePID`
+and `testSparesAHungAppThatWasNeverNamed`.
+
 ## 2026-12-05: What went to the Trash was counted as freed space
 
 Found in an internal review, no report. **Affected:** 1.0.0-rc.1 and 1.0.0-rc.2.
+**Introduced:** bcf093b (2026-10-27). **Fixed in:** #42.
 
 ### What happened
 
@@ -84,6 +255,7 @@ noise of other writing. Entries saved earlier are shown as not detailed.
 ## 2026-12-05: Mail Attachments promised to keep edited files
 
 Found in an internal review, no report. **Affected:** 1.0.0-rc.1 and 1.0.0-rc.2.
+**Introduced:** a000f40 (2026-10-27). **Fixed in:** #41.
 
 ### What happened
 
@@ -110,6 +282,7 @@ interface that no code backed, such as removing malware.
 ## 2026-12-05: A removed system agent kept running
 
 Found in an internal review, no report. **Affected:** 1.0.0-rc.1 and 1.0.0-rc.2.
+**Introduced:** bcf093b (2026-10-27). **Fixed in:** #40.
 
 ### What happened
 
@@ -135,6 +308,7 @@ removed as root is first copied to `~/Library/Application Support/TidyMac/Remove
 ## 2026-12-05: A cancelled uninstall left the app without its files
 
 Found in an internal review, no report. **Affected:** 1.0.0-rc.1 and 1.0.0-rc.2.
+**Introduced:** 4446681 (2026-10-27). **Fixed in:** #37.
 
 ### What happened
 
@@ -159,6 +333,7 @@ same before touching system files, with a single password prompt.
 ## 2026-12-05: Uninstalling an app took other apps' data
 
 Found in an internal review, no report. **Affected:** 1.0.0-rc.1 and 1.0.0-rc.2.
+**Introduced:** 4446681 (2026-10-27) and 9f7e1f1 (2026-11-01). **Fixed in:** #36.
 
 ### What happened
 
@@ -182,9 +357,61 @@ unticked too.
 
 `Tests/TidyCoreTests/UninstallerSiblingTests.swift`: `testChromeLeavesBetaAndCanary` and `testSteamLibraryNeverOffered`.
 
+## 2026-12-05: Uninstalling an app took folders that the vendor's other apps use
+
+Found in an internal review, no report. **Affected:** 1.0.0-rc.1 and 1.0.0-rc.2.
+**Introduced:** 9f7e1f1 (2026-11-01). **Fixed in:** #46.
+
+### What happened
+
+An uninstall offered the folder named after the app's vendor, such as `Application Support/JetBrains`, and the group
+containers of the app, although other apps of the same vendor were still installed and used them. The sound libraries of
+Apple's music apps were offered too.
+
+### What could be lost
+
+The settings, projects and plug-ins of the other apps of a vendor, and sound libraries that several apps share. They
+went to the Trash.
+
+### What changed
+
+A vendor folder stays while another app of that vendor is installed, and each product's folder inside it is still
+matched on its own. A group container that another app declares in its signature stays, and the groups of an app and
+of what it embeds are read from their signatures. The sound libraries are never offered.
+
+### What catches it now
+
+`Tests/TidyCoreTests/UninstallerSharedDataTests.swift`: `testSoundLibrariesNeverOffered`,
+`testVendorFolderStaysWhileAnotherAppOfTheVendorIsInstalled` and `testGroupContainerAnotherAppDeclaresStays`.
+
+## 2026-12-05: Uninstalling an app preselected the disks of its virtual machines
+
+Found in an internal review, no report. **Affected:** 1.0.0-rc.1 and 1.0.0-rc.2.
+**Introduced:** 4446681 (2026-10-27). **Fixed in:** #47.
+
+### What happened
+
+An uninstall preselected everything it found with the app's identifier, including the data folder of a container or
+virtual machine tool, which holds the disk images of the machines.
+
+### What could be lost
+
+Virtual machines and containers with their data, which may have no other copy. They went to the Trash.
+
+### What changed
+
+A folder that holds a virtual machine disk, and the data of Docker, is shown with a note and left unticked. A folder
+without a disk stays preselected.
+
+### What catches it now
+
+`Tests/TidyCoreTests/UninstallerVirtualMachineTests.swift`: `testDockerContainerIsNotPreselected`,
+`testFolderHoldingAVirtualMachineIsNotPreselected` and `testFolderWithoutADiskStaysPreselected`.
+
 ## 2026-12-05: Browser data could be removed under an open browser
 
 Found in an internal review, no report. **Affected:** 1.0.0-rc.1 and 1.0.0-rc.2.
+**Introduced:** 71587bd (2026-10-27). **Fixed in:** #55.
 
 ### What happened
 
@@ -206,6 +433,7 @@ The browser is asked to quit, and its data is left alone while it runs. A databa
 ## 2026-12-05: Privacy offered Firefox bookmarks as browsing history
 
 Found in an internal review, no report. **Affected:** 1.0.0-rc.1 and 1.0.0-rc.2.
+**Introduced:** 71587bd (2026-10-27). **Fixed in:** #54.
 
 ### What happened
 
@@ -228,6 +456,7 @@ went to the Trash.
 ## 2026-12-05: Privacy offered the Finder sidebar favorites as recent items
 
 Found in an internal review, no report. **Affected:** 1.0.0-rc.1 and 1.0.0-rc.2.
+**Introduced:** 71587bd (2026-10-27). **Fixed in:** #35.
 
 ### What happened
 
@@ -251,6 +480,7 @@ documents. Links are skipped. The list service is restarted after a removal, as 
 ## 2026-12-05: Menu bar apps and Storage Map were never asked to quit
 
 Found in an internal review, no report. **Affected:** 1.0.0-rc.1 and 1.0.0-rc.2.
+**Introduced:** 11c3e7a (2026-11-01). **Fixed in:** #33.
 
 ### What happened
 
@@ -272,6 +502,7 @@ asked. No test covers the sheets themselves.
 ## 2026-12-05: Build folders still in use were preselected
 
 Found in an internal review, no report. **Affected:** 1.0.0-rc.1 and 1.0.0-rc.2.
+**Introduced:** 3466fef (2026-10-27). **Fixed in:** #32.
 
 ### What happened
 
@@ -295,6 +526,7 @@ could not be checked. This is checked again right before removal. Nothing direct
 ## 2026-12-05: Developer caches still in use were preselected
 
 Found in an internal review, no report. **Affected:** 1.0.0-rc.1 and 1.0.0-rc.2.
+**Introduced:** 71587bd (2026-10-27). **Fixed in:** #31.
 
 ### What happened
 
@@ -320,6 +552,7 @@ must be ready and alone under their identifier.
 ## 2026-12-05: Almost every cache was preselected, even under open apps
 
 Found in an internal review, no report. **Affected:** 1.0.0-rc.1 and 1.0.0-rc.2.
+**Introduced:** 71587bd (2026-10-27). **Fixed in:** #30 and #50.
 
 ### What happened
 
@@ -352,6 +585,7 @@ offer, since the user picks it, but not while its app is open.
 ## 2026-12-04: Automations could delete for good with nobody watching
 
 Found in an internal review, no report. **Affected:** 1.0.0-rc.1 and 1.0.0-rc.2.
+**Introduced:** 8dc7ef1 (2026-11-01). **Fixed in:** #28 and #29.
 
 ### What happened
 
@@ -369,18 +603,20 @@ other copy.
 
 A rule that includes a category in `CleanupEngine.permanent`, or that finds anything to delete for good, only asks.
 Clean removes what the notification announced, the same files and not others that took their names, and asks again when TidyMac no longer remembers it. Rules saved in
-automatic mode with Trash Bins now ask. Mail Attachments is no longer offered to automations or preselected anywhere.
+automatic mode with Trash Bins now ask. Mail Attachments is no longer offered to automations. A copy is preselected
+only under the conditions of the Mail Attachments note above, and a loose file in Mail Downloads never is.
 
 ### What catches it now
 
 `Tests/TidyCoreTests/AutomationSafetyTests.swift`: `testARuleNeverDeletesForGoodByItself`,
 `testCleanOnlyRemovesWhatWasAnnounced`,
 `testAnotherFileAtAnAnnouncedPathStays`, `testSavedRulesAreBroughtInLine` and
-`testMailAttachmentsAreNeverPreselectedNorUnattended`.
+`testLooseMailFilesAreNeitherPreselectedNorUnattended`.
 
 ## 2026-12-04: Removing a Time Machine snapshot reached every mounted disk
 
 Found in an internal review, no report. **Affected:** 1.0.0-rc.1 and 1.0.0-rc.2.
+**Introduced:** 71587bd (2026-10-27). **Fixed in:** #27.
 
 ### What happened
 

@@ -29,6 +29,32 @@ extension TidyCoreTests {
         XCTAssertEqual(Automations.decide(rule(["trash"]), items: [], announced: nil), .nothing)
     }
 
+    /// What deletes for good is whatever `removal` says, not only `.delete`: a measured command, a pruned cache, a
+    /// snapshot and an administrator deletion all leave nothing in the Trash.
+    func testEveryPermanentActionMakesARuleAsk() {
+        let url = URL(fileURLWithPath: "/tmp/tidymac-test-permanent")
+        let actions: [ItemAction] = [
+            .adminDelete(url), .deleteSnapshot(uuid: "A", name: "snapshot"),
+            .prune(Command("/usr/bin/env", "tool", "prune"), tool: "tool", root: url),
+        ]
+        for action in actions {
+            let found = ResultItem(title: "permanent", url: url, action: action, costsNothing: true)
+            XCTAssertEqual(found.removal, .delete)
+            XCTAssertEqual(Automations.decide(rule(["user-logs"]), items: [found], announced: nil), .ask([found.id]), "\(action)")
+        }
+        let measured = ResultItem(title: "runtime", size: 1_000_000, action: .run(Command("/usr/bin/env", "tool", "delete"), admin: false), costsNothing: true)
+        XCTAssertEqual(measured.removal, .delete)
+        XCTAssertEqual(Automations.decide(rule(["user-logs"]), items: [measured], announced: nil), .ask([measured.id]))
+    }
+
+    /// A category that an automation can run, or that deletes for good, has to be one a scan still makes. Renaming one
+    /// would otherwise leave a rule, or the "asks first" list, naming nothing.
+    func testEveryUnattendedAndPermanentCategoryExists() {
+        let known = Set(CleanupEngine.categories.map(\.id))
+        XCTAssertTrue(CleanupEngine.unattended.isSubset(of: known), "\(CleanupEngine.unattended.subtracting(known))")
+        XCTAssertTrue(CleanupEngine.permanent.isSubset(of: known), "\(CleanupEngine.permanent.subtracting(known))")
+    }
+
     func testCleanOnlyRemovesWhatWasAnnounced() {
         let old = item("old", delete: true), late = item("late", delete: true)
         let trash = rule(["trash"], .ask)

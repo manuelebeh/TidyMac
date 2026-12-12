@@ -122,11 +122,10 @@ public struct ClutterEngine: ScanEngine {
                 let folder = NSDictionary(contentsOf: item.plist)?["WorkingDirectory"] as? String
                 return ([item.executable, folder] + item.arguments).compactMap { $0 }.filter { $0.hasPrefix("/") }
             }
-            // Without developer tools, running `git` opens the installer dialog.
-            let hasGit = Shell.run("/usr/bin/xcode-select", ["-p"]).status == 0
+            // Without developer tools, running `git` opens the installer dialog: `DeveloperTools` answers nil then.
+            let git = DeveloperTools.git()
             return ArtifactUsage(workingFolders: RunningProcesses.workingFolders(), servicePaths: services) { dir in
-                guard hasGit else { return nil }
-                let r = Shell.run("/usr/bin/git", ["-C", dir.deletingLastPathComponent().path, "ls-files", "--", dir.lastPathComponent], timeout: 20)
+                guard let r = git(["-C", dir.deletingLastPathComponent().path, "ls-files", "--", dir.lastPathComponent], nil, 20) else { return nil }
                 return r.status == 0 ? !r.output.isEmpty : nil
             }
         }
