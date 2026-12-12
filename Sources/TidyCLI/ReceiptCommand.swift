@@ -3,7 +3,7 @@ import Foundation
 import TidyCore
 
 /// One run's receipt, as `receipt list` and `receipt show` print it.
-struct ReceiptReport: Encodable {
+struct ReceiptReport: TextReport {
     struct Move: Encodable {
         let title: String
         let original: String
@@ -29,22 +29,23 @@ struct ReceiptReport: Encodable {
 
     var shortID: String { String(id.prefix(8)) }
 
-    var summary: String {
+    func summary(_ paint: Paint = .plain) -> String {
         let waiting = movedToTrash.filter { !$0.restored }
-        var parts = ["\(shortID)  \(date.prefix(16).replacingOccurrences(of: "T", with: " ")) UTC",
-                     "\(waiting.count) can be put back"]
+        var parts = [paint.green("\(waiting.count) can be put back")]
         if waiting.count < movedToTrash.count { parts.append("\(movedToTrash.count - waiting.count) already back") }
-        if !deletedForGood.isEmpty { parts.append("\(deletedForGood.count) deleted for good") }
-        return parts.joined(separator: "  ")
+        if !deletedForGood.isEmpty { parts.append(paint.red("\(deletedForGood.count) deleted for good")) }
+        return paint.bold(shortID) + "  " + paint.dim("\(date.prefix(16).replacingOccurrences(of: "T", with: " ")) UTC") + "  "
+            + parts.joined(separator: paint.separator)
     }
 
-    var text: String {
-        var lines = [summary]
-        for move in movedToTrash {
-            lines.append("   [\(move.restored ? "back" : "trash")] \(FileSize.format(move.sizeBytes))  " + Output.plain(Paths.abbreviate(URL(fileURLWithPath: move.original))))
+    func text(_ paint: Paint) -> String {
+        func short(_ path: String) -> String { Output.plain(Paths.abbreviate(URL(fileURLWithPath: path))) }
+        var rows = movedToTrash.map { move in
+            [Cell(move.restored ? "back" : "trash", move.restored ? paint.green : paint.amber),
+             Cell(FileSize.format(move.sizeBytes), right: true), Cell(short(move.original))]
         }
-        for path in deletedForGood { lines.append("   [gone ] " + Output.plain(Paths.abbreviate(URL(fileURLWithPath: path)))) }
-        return lines.joined(separator: "\n")
+        rows += deletedForGood.map { [Cell("gone", paint.red), Cell(""), Cell(short($0), paint.dim)] }
+        return ([summary(paint)] + Table.lines(rows)).joined(separator: "\n")
     }
 }
 
@@ -83,7 +84,7 @@ struct ReceiptCommand: ParsableCommand {
         func run() throws {
             let receipts = Receipts.all().map(ReceiptReport.init)
             Output.show(json ? try Output.json(Listing(version: ToolVersion.current, receipts: receipts))
-                        : receipts.isEmpty ? "No receipts." : receipts.map(\.summary).joined(separator: "\n"))
+                        : receipts.isEmpty ? "No receipts." : receipts.map { $0.summary(.stdout) }.joined(separator: "\n"))
         }
     }
 
@@ -103,7 +104,7 @@ struct ReceiptCommand: ParsableCommand {
         func run() throws {
             let receipt = try Self.resolve(id)
             let report = ReceiptReport(receipt)
-            Output.show(json ? try Output.json(Detail(version: ToolVersion.current, receipt: report)) : report.text)
+            Output.show(json ? try Output.json(Detail(version: ToolVersion.current, receipt: report)) : report.text(.stdout))
         }
 
         static func resolve(_ id: String) throws -> Receipt {
@@ -124,7 +125,7 @@ struct ReceiptCommand: ParsableCommand {
             1 something could not be put back, 2 refused.
             """)
 
-        struct Outcome: Encodable {
+        struct Outcome: TextReport {
             let schemaVersion = Output.schemaVersion
             let command = "receipt_put_back"
             @Nullable var version: String?
@@ -139,10 +140,12 @@ struct ReceiptCommand: ParsableCommand {
                 let reason: String
             }
 
-            var text: String {
-                var lines = ["\(restored.count) put back."]
-                for failure in failed { lines.append("Not put back: \(Output.plain(failure.path)) - \(Output.plain(failure.reason))") }
-                for path in notLoaded { lines.append("Back, loads at next login: \(Output.plain(path))") }
+            func text(_ paint: Paint) -> String {
+                var lines = [paint.green("✓ ") + paint.bold("\(restored.count)") + " put back."]
+                for failure in failed {
+                    lines.append(paint.red("Not put back: ") + Output.plain(failure.path) + paint.dim(" - " + Output.plain(failure.reason)))
+                }
+                for path in notLoaded { lines.append(paint.amber("Back, loads at next login: ") + Output.plain(path)) }
                 return lines.joined(separator: "\n")
             }
         }
@@ -186,8 +189,8 @@ struct ReceiptCommand: ParsableCommand {
                 return
             }
             if !yes {
-                Output.show(ReceiptReport(receipt).text)
-                FileHandle.standardError.write(Data("Put back \(moves.count) items? [y/N] ".utf8))
+                Output.show(ReceiptReport(receipt).text(.stdout))
+                FileHandle.standardError.write(Data(Output.question("Put back \(moves.count) items? [y/N] ").utf8))
                 guard let answer = readLine()?.trimmingCharacters(in: .whitespaces).lowercased(), answer == "y" || answer == "yes" else {
                     Output.error("Nothing was put back.")
                     throw ExitCode(CommandLineTool.refused)
@@ -202,7 +205,7 @@ struct ReceiptCommand: ParsableCommand {
                                   restored: result.restored.map(\.original),
                                   failed: result.failed.map { Outcome.Failure(path: $0.0.original, reason: $0.1) },
                                   notLoaded: result.notLoaded.map(\.original))
-            Output.show(json ? try Output.json(outcome) : outcome.text)
+            try Output.show(outcome, json: json)
             if !result.failed.isEmpty { throw ExitCode.failure }
         }
     }

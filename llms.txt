@@ -26,7 +26,7 @@ For an AI agent: read first, then ask, then act. Never remove anything the perso
 
 ## JSON
 
-Every command takes `--json`. The output carries `schema_version`, sizes in bytes, and `null` for an unknown value. `scan_status` is `complete` or `partial` (no Full Disk Access, or part of the scan took too long): a partial scan may miss files, say so.
+Every command takes `--json`: parse it, never the text, whose layout and colors are for people. The output carries `schema_version`, sizes in bytes, and `null` for an unknown value. `scan_status` is `complete` or `partial` (no Full Disk Access, or part of the scan took too long): a partial scan may miss files, say so.
 
 ## More
 

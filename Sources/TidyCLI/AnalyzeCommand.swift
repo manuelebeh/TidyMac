@@ -3,7 +3,7 @@ import Foundation
 import TidyCore
 
 /// What takes the space in a folder: the app's Storage Map, as text.
-struct AnalyzeReport: Encodable {
+struct AnalyzeReport: TextReport {
     struct Entry: Encodable {
         let path: String
         let sizeBytes: Int64
@@ -93,40 +93,63 @@ struct AnalyzeReport: Encodable {
         return found.map { Culprit(path: $0.url.path, sizeBytes: $0.size, share: total > 0 ? Double($0.size) / Double(total) : 0) }
     }
 
-    var text: String {
-        var lines = ["\(FileSize.format(totalBytes)) in \(Output.plain(Paths.abbreviate(URL(fileURLWithPath: path))))"]
-        func add(_ entries: [Entry], more: Int, indent: String) {
-            for entry in entries {
+    func text(_ paint: Paint) -> String {
+        func short(_ path: String) -> String { Output.plain(Paths.abbreviate(URL(fileURLWithPath: path))) }
+        var lines = [paint.bold(FileSize.format(totalBytes)) + paint.dim(" in ") + paint.bold(short(path)), ""]
+        /// Each level lines up on its own; a meter shows an item's part of the folder that holds it.
+        func add(_ entries: [Entry], more: Int, parent: Int64, indent: String) {
+            let rows = entries.map { entry -> [Cell] in
                 let name = URL(fileURLWithPath: entry.path).lastPathComponent + (entry.folder ? "/" : "")
-                let shared = entry.sharedBytes > 0 ? " (\(FileSize.format(entry.sharedBytes)) shared, counted elsewhere)" : ""
-                let why = entry.reason.map { "  · " + Output.plain($0) + (entry.command.map { " (" + Output.plain($0) + ")" } ?? "") } ?? ""
-                lines.append(indent + FileSize.format(entry.sizeBytes) + "  " + Output.plain(name) + shared + why)
-                add(entry.children, more: entry.more, indent: indent + "   ")
+                var notes: [Cell] = []
+                if entry.sharedBytes > 0 { notes.append(Cell("\(FileSize.format(entry.sharedBytes)) shared, counted elsewhere", paint.dim)) }
+                if let reason = entry.reason { notes.append(Cell(Output.plain(reason), paint.dim)) }
+                if let command = entry.command { notes.append(Cell(Output.plain(command), paint.accent)) }
+                let share = parent > 0 ? Double(entry.sizeBytes) / Double(parent) : 0
+                return [Cell(FileSize.format(entry.sizeBytes), right: true),
+                        Cell(String(repeating: "■", count: 14)) { _ in paint.bar(share, width: 14, color: paint.accent) },
+                        Cell("\(Int((share * 100).rounded()))%", right: true, paint.dim),
+                        Cell(Output.plain(name), entry.folder ? paint.bold : { $0 }),
+                        Cell(joining: notes, paint: paint)]
             }
-            if more > 0 { lines.append(indent + "… \(more) smaller") }
+            let widths = Table.widths(rows)
+            for (entry, row) in zip(entries, rows) {
+                lines.append(Table.line(row, widths: widths, indent: indent))
+                add(entry.children, more: entry.more, parent: entry.sizeBytes, indent: indent + "    ")
+            }
+            if more > 0 { lines.append(indent + paint.dim("… \(more) smaller")) }
         }
-        add(entries, more: more, indent: "   ")
+        add(entries, more: more, parent: totalBytes, indent: "  ")
         if let culprit {
-            lines.append("Mostly: \(Output.plain(Paths.abbreviate(URL(fileURLWithPath: culprit.path)))), "
-                            + "\(FileSize.format(culprit.sizeBytes)), \(Int(culprit.share * 100))% of it")
+            lines.append("")
+            lines.append(paint.amber("Mostly ") + paint.bold(short(culprit.path)) + paint.separator
+                            + FileSize.format(culprit.sizeBytes) + paint.separator + "\(Int(culprit.share * 100))%" + paint.dim(" of it"))
         }
         if !unreadable.isEmpty {
-            lines.append("Not readable, so not counted: "
-                            + unreadable.map { Output.plain(Paths.abbreviate(URL(fileURLWithPath: $0))) }.joined(separator: ", "))
+            lines.append(paint.amber("Not readable, so not counted: ") + unreadable.map(short).joined(separator: ", "))
         }
         if !waitingForPermission.isEmpty {
-            lines.append("Waiting for permission, so not counted: "
-                            + waitingForPermission.map { Output.plain(Paths.abbreviate(URL(fileURLWithPath: $0))) }.joined(separator: ", ")
+            lines.append(paint.amber("Waiting for permission, so not counted: ") + waitingForPermission.map(short).joined(separator: ", ")
                             + ". Allow the terminal in the window macOS shows, then run this again.")
         }
         if !partlyReadable.isEmpty {
-            lines.append("Partly not readable, so counted for what could be read: "
-                            + partlyReadable.map { Output.plain(Paths.abbreviate(URL(fileURLWithPath: $0))) }.joined(separator: ", "))
+            lines.append(paint.amber("Partly not readable, so counted for what could be read: ") + partlyReadable.map(short).joined(separator: ", "))
         }
         if !fullDiskAccess {
-            lines.append("Partial: this terminal has no Full Disk Access. See 'tidymac doctor'.")
+            lines.append(paint.amber("Partial: this terminal has no Full Disk Access. See 'tidymac doctor'."))
+        }
+        if let culprit, culprit.path != path {
+            lines += paint.hints([("tidymac analyze " + Self.quoted(short(culprit.path)), "look inside"), ("--depth 2", "one level deeper")])
         }
         return lines.joined(separator: "\n")
+    }
+
+    /// A path a person can paste back into the shell.
+    static func quoted(_ path: String) -> String {
+        // "~/" stays outside the quotes, where the shell still turns it into the home folder.
+        if path.hasPrefix("~/") { return "~/" + quoted(String(path.dropFirst(2))) }
+        let special = " '\"$`\\!*?()[]{}&;|<>#~"
+        guard path.contains(where: { special.contains($0) }) else { return path }
+        return "'" + path.replacingOccurrences(of: "'", with: "'\\''") + "'"
     }
 }
 
@@ -162,6 +185,6 @@ struct AnalyzeCommand: AsyncParsableCommand {
         try Folder.requireReadable(root)
         let report = await AnalyzeReport.make(root, depth: depth, top: top, fullDiskAccess: Permissions.hasFullDiskAccess,
                                               version: ToolVersion.current) { Output.progress($0) }
-        Output.show(json ? try Output.json(report) : report.text)
+        try Output.show(report, json: json)
     }
 }

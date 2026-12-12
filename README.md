@@ -130,7 +130,8 @@ Releases that are not notarized are blocked by macOS the first time you run `tid
 | `tidymac status` | disk, memory, battery and Trash |
 | `tidymac doctor` | version, Full Disk Access and the tools it found |
 
-- Add `--json` for scripts (every command but `completion`, `ignore add` and `ignore remove`). The output carries a `schema_version`, sizes are in bytes, and an unknown value is `null`.
+- Add `--json` for scripts (every command but `completion`, `ignore add` and `ignore remove`). The output carries a `schema_version`, sizes are in bytes, and an unknown value is `null`. The text output is for people and its layout can change: parse the JSON.
+- In a terminal the text has colors: green for safe or done, amber for what to check, red for what is deleted for good or failed, meters for disk, memory, battery and folder sizes, and a line of next steps to type. A pipe or a file gets no colors; `NO_COLOR=1` turns them off, `CLICOLOR_FORCE=1` keeps them in a pipe.
 - The app's ignore list and scan settings apply. `preselected` is what the app would tick, not a promise that removing it is safe.
 - `level` says that: `safe` means nothing is deleted for good and what is needed again comes back by itself; `review` means it can cost a download, a rebuild or a setting, or it cannot be undone. `safe_bytes` adds up the safe items.
 - App updates are only looked for with `--check-updates`, which asks developers' update feeds, the App Store and Homebrew. It does not refresh Homebrew's package list.

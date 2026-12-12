@@ -12,7 +12,7 @@ struct MaintenanceCommand: ParsableCommand {
         subcommands: [List.self, Run.self],
         defaultSubcommand: List.self)
 
-    struct Listing: Encodable {
+    struct Listing: TextReport {
         struct Task: Encodable {
             let id: String
             let title: String
@@ -39,16 +39,17 @@ struct MaintenanceCommand: ParsableCommand {
             })
         }
 
-        var text: String {
-            if tasks.isEmpty { return "No maintenance task is available on this Mac." }
-            var lines = tasks.map { task in
-                var parts = [task.id, task.title]
-                if task.admin { parts.append("needs the administrator password") }
-                if task.heavy { parts.append("slow") }
-                parts.append(task.lastRun.map { "last run \($0.prefix(16).replacingOccurrences(of: "T", with: " ")) UTC" } ?? "never run")
-                return Output.plain(parts.joined(separator: "  "))
-            }
-            lines.append("Nothing was run. Run one with: tidymac maintenance run <id>")
+        func text(_ paint: Paint) -> String {
+            if tasks.isEmpty { return paint.dim("No maintenance task is available on this Mac.") }
+            var lines = Table.lines(tasks.map { task in
+                var notes: [Cell] = []
+                if task.admin { notes.append(Cell("needs the administrator password", paint.dim)) }
+                if task.heavy { notes.append(Cell("slow", paint.amber)) }
+                notes.append(Cell(task.lastRun.map { "last run \($0.prefix(16).replacingOccurrences(of: "T", with: " ")) UTC" } ?? "never run", paint.dim))
+                return [Cell(Output.plain(task.id), paint.bold), Cell(Output.plain(task.title)), Cell(joining: notes, paint: paint)]
+            }, indent: "")
+            lines.append("")
+            lines.append(paint.dim("Nothing was run. Run one with: ") + "tidymac maintenance run <id>")
             return lines.joined(separator: "\n")
         }
     }
@@ -61,7 +62,7 @@ struct MaintenanceCommand: ParsableCommand {
         func run() throws {
             let runs = UserDefaults.standard.dictionary(forKey: "TidyMac.taskRuns") as? [String: Date] ?? [:]
             let listing = Listing.make(PerformanceEngine.availableTasks(), lastRun: runs, version: ToolVersion.current)
-            Output.show(json ? try Output.json(listing) : listing.text)
+            try Output.show(listing, json: json)
         }
     }
 

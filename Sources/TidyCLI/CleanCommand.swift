@@ -77,13 +77,13 @@ struct CleanCommand: AsyncParsableCommand {
             CleanReport(plan: plan, categories: names, dryRun: dryRun, outcome: outcome, fullDiskAccess: fullDiskAccess,
                         duration: Date().timeIntervalSince(start), version: ToolVersion.current)
         }
-        func show(_ report: CleanReport) throws { Output.show(json ? try Output.json(report) : report.text) }
+        func show(_ report: CleanReport) throws { try Output.show(report, json: json) }
 
         if dryRun { try show(report(outcome: nil)); return }
         if plan.taken.isEmpty { try show(report(outcome: CleanReport.outcome(ActionReport()))); return }
 
         if !yes {
-            Output.show(report(outcome: nil).text)
+            Output.show(report(outcome: nil).text(.stdout))
             guard Self.confirm("Clean \(plan.taken.count) items, \(FileSize.format(plan.takenBytes))? [y/N] ") else {
                 Output.error("Nothing was removed.")
                 throw ExitCode(CommandLineTool.refused)
@@ -107,7 +107,7 @@ struct CleanCommand: AsyncParsableCommand {
     }
 
     static func confirm(_ question: String) -> Bool {
-        FileHandle.standardError.write(Data(question.utf8))
+        FileHandle.standardError.write(Data(Output.question(question).utf8))
         guard let answer = readLine()?.trimmingCharacters(in: .whitespaces).lowercased() else { return false }
         return answer == "y" || answer == "yes"
     }

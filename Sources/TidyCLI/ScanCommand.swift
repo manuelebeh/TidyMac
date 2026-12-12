@@ -60,6 +60,6 @@ struct ScanCommand: AsyncParsableCommand {
             .scan { Output.progress($0) })
         let report = ScanReport(module: module.rawValue, groups: groups, fullDiskAccess: Permissions.hasFullDiskAccess,
                                 duration: Date().timeIntervalSince(start), version: ToolVersion.current)
-        Output.show(json ? try Output.json(report) : report.text)
+        try Output.show(report, json: json)
     }
 }

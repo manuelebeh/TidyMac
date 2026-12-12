@@ -3,7 +3,7 @@ import Foundation
 import TidyCore
 
 /// What the app cleaned, newest first, with what its receipts still list.
-struct HistoryReport: Encodable {
+struct HistoryReport: TextReport {
     struct Run: Encodable {
         let date: String
         let items: Int
@@ -44,23 +44,27 @@ struct HistoryReport: Encodable {
         return HistoryReport(version: version, total: entries.count, runs: Array(runs))
     }
 
-    var text: String {
-        if runs.isEmpty { return "No history yet." }
+    func text(_ paint: Paint) -> String {
+        if runs.isEmpty { return paint.dim("No history yet.") }
         var lines = runs.map { run in
-            var parts = [String(run.date.prefix(16).replacingOccurrences(of: "T", with: " ")) + " UTC"]
+            let date = paint.dim(String(run.date.prefix(16).replacingOccurrences(of: "T", with: " ")) + " UTC")
+            var parts: [String] = []
             if let scanned = run.scanned {
-                parts.append("checked \(scanned) items, \(run.threats ?? 0) suspicious")
+                let threats = run.threats ?? 0
+                parts.append("checked \(scanned) items, " + (threats > 0 ? paint.red("\(threats) suspicious") : "\(threats) suspicious"))
             } else {
                 parts.append("\(run.items) items")
-                if run.movedToTrashBytes > 0 { parts.append("\(FileSize.format(run.movedToTrashBytes)) to the Trash") }
-                if run.removedBytes > 0 { parts.append("\(FileSize.format(run.removedBytes)) deleted") }
-                if run.unsplitBytes > 0 { parts.append("\(FileSize.format(run.unsplitBytes)) removed") }
-                if !run.inTrash.isEmpty { parts.append("\(run.inTrash.count) can be put back: receipt \(run.receipt?.prefix(8) ?? "")") }
-                if run.source == "cli" { parts.append("by tidymac") }
+                if run.movedToTrashBytes > 0 { parts.append(paint.bold(FileSize.format(run.movedToTrashBytes)) + " to the Trash") }
+                if run.removedBytes > 0 { parts.append(paint.bold(FileSize.format(run.removedBytes)) + " deleted") }
+                if run.unsplitBytes > 0 { parts.append(paint.bold(FileSize.format(run.unsplitBytes)) + " removed") }
+                if !run.inTrash.isEmpty {
+                    parts.append(paint.green("\(run.inTrash.count) can be put back") + paint.dim(": receipt ") + paint.bold(String(run.receipt?.prefix(8) ?? "")))
+                }
+                if run.source == "cli" { parts.append(paint.dim("by tidymac")) }
             }
-            return parts.joined(separator: "  ")
+            return date + "  " + parts.joined(separator: paint.separator)
         }
-        if total > runs.count { lines.append("\(total - runs.count) older not listed.") }
+        if total > runs.count { lines.append(paint.dim("\(total - runs.count) older not listed.")) }
         return lines.joined(separator: "\n")
     }
 }
@@ -82,6 +86,6 @@ struct HistoryCommand: ParsableCommand {
 
     func run() throws {
         let report = HistoryReport.make(History.entries, receipts: Receipts.all(), limit: limit, version: ToolVersion.current)
-        Output.show(json ? try Output.json(report) : report.text)
+        try Output.show(report, json: json)
     }
 }

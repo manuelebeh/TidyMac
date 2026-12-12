@@ -94,8 +94,8 @@ final class ScanReportTests: XCTestCase {
                              ResultItem(id: "b", title: "b", size: 7, action: .delete(url), costsNothing: true)])
         XCTAssertEqual(report.groups[0].items.map(\.level), ["safe", "review"])
         XCTAssertEqual(report.safeBytes, 5)
-        XCTAssertTrue(report.text.contains("safe  to the Trash"))
-        XCTAssertTrue(report.text.contains("review  deleted for good"))
+        XCTAssertTrue(report.text.contains("safe · to the Trash"))
+        XCTAssertTrue(report.text.contains("review · deleted for good"))
     }
 
     func testScanWithoutFullDiskAccessIsPartial() {

@@ -2,7 +2,7 @@ import ArgumentParser
 import Foundation
 import TidyCore
 
-struct StatusReport: Encodable {
+struct StatusReport: TextReport {
     struct Disk: Encodable {
         let name: String
         let totalBytes: Int64
@@ -66,21 +66,43 @@ struct StatusReport: Encodable {
         level >= 4 ? "critical" : level >= 2 ? "high" : "normal"
     }
 
-    var text: String {
+    func text(_ paint: Paint) -> String {
         let size = FileSize.format
-        var lines = ["Disk      \(size(disk.availableBytes)) available of \(size(disk.totalBytes)) on \(Output.plain(disk.name))"
-                        + (disk.purgeableBytes.map { ", \(size($0)) of it purgeable" } ?? ""),
-                     "Memory    \(size(memory.usedBytes)) used of \(size(memory.totalBytes)), pressure \(memory.pressure), "
-                        + "swap \(size(memory.swapUsedBytes))"]
+        let width = 24
+        /// A labeled meter, its part as a percentage, then the details.
+        func meter(_ label: String, _ fraction: Double, color: (String) -> String, _ details: String) -> String {
+            let percent = String(Int((min(max(fraction, 0), 1) * 100).rounded()))
+            let padded = String(repeating: " ", count: max(3 - percent.count, 0)) + percent + "%"
+            return paint.dim(label) + paint.bar(fraction, width: width, color: color) + "  " + color(padded) + "   " + details
+        }
+        let used = max(disk.totalBytes - disk.availableBytes, 0)
+        let diskFull = disk.totalBytes > 0 ? Double(used) / Double(disk.totalBytes) : 0
+        var lines = [meter("Disk      ", diskFull, color: paint.fill(diskFull),
+                           paint.bold(size(disk.availableBytes)) + paint.dim(" free of ") + size(disk.totalBytes)
+                            + (disk.purgeableBytes.map { paint.separator + size($0) + paint.dim(" purgeable") } ?? "")
+                            + paint.separator + paint.dim(Output.plain(disk.name)))]
+        let memoryUsed = memory.totalBytes > 0 ? Double(memory.usedBytes) / Double(memory.totalBytes) : 0
+        let pressure: (String) -> String = switch memory.pressure {
+        case "critical": paint.red
+        case "high": paint.amber
+        default: paint.green
+        }
+        lines.append(meter("Memory    ", memoryUsed, color: pressure,
+                           paint.bold(size(memory.usedBytes)) + paint.dim(" used of ") + size(memory.totalBytes)
+                            + paint.separator + paint.dim("pressure ") + pressure(memory.pressure)
+                            + paint.separator + paint.dim("swap ") + size(memory.swapUsedBytes)))
         if let battery {
             let state = battery.charging ? "charging" : battery.pluggedIn ? "plugged in" : "on battery"
-            lines.append("Battery   \(battery.percent)%, \(state)"
-                            + (battery.healthPercent.map { ", health \($0)%" } ?? "")
-                            + (battery.cycleCount.map { ", \($0) cycles" } ?? ""))
+            let charge: (String) -> String = battery.charging ? paint.accent
+                : battery.percent <= 20 ? paint.red : battery.percent <= 40 ? paint.amber : paint.green
+            lines.append(meter("Battery   ", Double(battery.percent) / 100, color: charge,
+                               state + (battery.healthPercent.map { paint.separator + paint.dim("health ") + "\($0)%" } ?? "")
+                                + (battery.cycleCount.map { paint.separator + "\($0)" + paint.dim(" cycles") } ?? "")))
         }
-        lines.append("Trash     " + (trash.map { size($0.bytes) } ?? "unknown without Full Disk Access"))
+        lines.append(paint.dim("Trash     ") + (trash.map { paint.bold(size($0.bytes)) } ?? paint.amber("unknown without Full Disk Access")))
         let hours = uptimeSeconds / 3600
-        lines.append("Uptime    \(hours / 24) d \(hours % 24) h")
+        lines.append(paint.dim("Uptime    ") + "\(hours / 24) d \(hours % 24) h")
+        lines += paint.hints([("tidymac scan", "what can go"), ("tidymac analyze", "where the space is"), ("tidymac doctor", "what tidymac can read")])
         return lines.joined(separator: "\n")
     }
 }
@@ -93,6 +115,6 @@ struct StatusCommand: ParsableCommand {
 
     func run() throws {
         let report = StatusReport.current()
-        Output.show(json ? try Output.json(report) : report.text)
+        try Output.show(report, json: json)
     }
 }
