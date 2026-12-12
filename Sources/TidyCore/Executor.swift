@@ -29,6 +29,7 @@ public enum Executor {
                     holders: () -> FileHolders = FileHolders.current,
                     tools: ToolCaches = .live,
                     versions: ToolVersions = .live,
+                    ides: IDEData = .live,
                     cloud: CloudFiles = .live,
                     launch: LaunchJobs = LaunchJobs(),
                     admin: (String) -> Shell.Result = Shell.runAsAdministrator,
@@ -37,7 +38,7 @@ public enum Executor {
                     onMeasure: @Sendable () -> Void = {}) async -> ActionReport {
         let before = space?.before(items, home: homeURL) ?? []
         var report = perform(items, fm: fm, home: homeURL, processes: processes, artifactUsage: artifactUsage,
-                             holders: holders, tools: tools, versions: versions, cloud: cloud, launch: launch, admin: admin)
+                             holders: holders, tools: tools, versions: versions, ides: ides, cloud: cloud, launch: launch, admin: admin)
         report.reclaimed = await space?.reclaimed(since: before, removed: report.succeeded, onMeasure: onMeasure)
         keep(&report, home: homeURL)
         History.record(report, source: source)
@@ -121,6 +122,7 @@ public enum Executor {
                                 holders: () -> FileHolders = FileHolders.current,
                                 tools: ToolCaches = .live,
                                 versions: ToolVersions = .live,
+                                ides: IDEData = .live,
                                 cloud: CloudFiles = .live,
                                 gate: URL? = nil,
                                 launch: LaunchJobs = LaunchJobs(),
@@ -151,6 +153,8 @@ public enum Executor {
         }
         // The old versions of nvm, rustup, pyenv and uv, judged and the processes read once.
         var judged: (candidates: [OldToolVersions.Candidate], processes: [String]?)?
+        // The IDEs that are installed, read once.
+        var ideNames: Set<String>?, ideNamesRead = false
         /// An app may have been opened, or a build started, since the scan.
         func checkCache(_ url: URL, _ item: ResultItem) throws {
             if item.category == "project-artifacts" {
@@ -173,6 +177,10 @@ public enum Executor {
                 let now = judged ?? (versions.candidates(homeURL), versions.processes())
                 judged = now
                 if let reason = OldToolVersions.refusal(for: url, candidates: now.candidates, processes: now.processes) { throw Failure(reason) }
+            }
+            if item.category == "old-ide-caches" {
+                if !ideNamesRead { ideNames = ides.installed(homeURL); ideNamesRead = true }
+                if let reason = OldIDECaches.refusal(for: url, home: homeURL, installed: ideNames) { throw Failure(reason) }
             }
             if let reason = CacheSafety.refusal(for: url, category: item.category, home: homeURL, running: running) { throw Failure(reason) }
             if let reason = CacheSafety.openRefusal(for: url, category: item.category, home: homeURL, holders: openFiles) {
