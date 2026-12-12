@@ -223,6 +223,20 @@ public enum Uninstaller {
                                  appGroups: ((URL) -> Set<String>)? = nil,
                                  fullDiskAccess: Bool = Permissions.hasFullDiskAccess) -> [Leftover] {
         guard let bid = app.bundleID?.lowercased() else { return [] }
+        // A Safari web app owns its data: the folders named by its own ID, and nothing else of Safari's or macOS's.
+        if let uuid = SafariWebApps.uuid(of: app, fm: fm) {
+            let lib = home.appendingPathComponent("Library")
+            var found = SafariWebApps.dataFolders(uuid: uuid, library: lib, fullDiskAccess: fullDiskAccess, fm: fm).map {
+                Leftover(url: $0, size: FileSize.allocated($0), kind: .container, action: .trash($0))
+            }
+            let id = SafariWebApps.id(uuid: uuid)
+            for (dir, name, kind) in [("Preferences", id + ".plist", Leftover.Kind.preferences),
+                                      ("Saved Application State", id + ".savedState", .supportingFiles)] {
+                let u = lib.appendingPathComponent(dir).appendingPathComponent(name)
+                if fm.fileExists(atPath: u.path) { found.append(Leftover(url: u, size: FileSize.allocated(u), kind: kind, action: .trash(u))) }
+            }
+            return found
+        }
         // Apple's apps share their files with macOS: only what is known to be Xcode's own is listed.
         if bid.hasPrefix("com.apple.") {
             let isOnlyXcode = bid == "com.apple.dt.xcode" && installed.filter { $0.bundleID?.lowercased() == bid && $0.url != app.url }.isEmpty

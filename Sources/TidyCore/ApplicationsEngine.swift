@@ -193,6 +193,7 @@ public struct ApplicationsEngine: ScanEngine {
     }
 
     static func leftovers(installed: [InstalledApp], library lib: URL = Paths.library,
+                          fullDiskAccess: Bool = Permissions.hasFullDiskAccess,
                           isRegistered: (String) -> Bool = ApplicationsEngine.isRegistered) -> ResultGroup {
         var ids = Set(installed.compactMap { $0.bundleID?.lowercased() })
         // The command line tool has no bundle id of its own, and TidyMac's data is never a leftover.
@@ -214,6 +215,11 @@ public struct ApplicationsEngine: ScanEngine {
                 if isRegistered(name) { continue }
                 items.append(.file(u, subtitle: String(localized: "\(dir) · no matching app"), selected: false))
             }
+        }
+        // Data of Safari web apps that are gone. One that is installed, or that macOS still knows, keeps its data.
+        let webApps = Set(installed.compactMap { SafariWebApps.uuid(of: $0) })
+        for u in SafariWebApps.orphanFolders(library: lib, known: webApps, fullDiskAccess: fullDiskAccess) where !isRegistered(u.lastPathComponent) {
+            items.append(.file(u, subtitle: String(localized: "Safari web app data · no matching web app"), selected: false))
         }
         return ResultGroup(id: "leftovers", title: String(localized: "App Leftovers"),
                            description: String(localized: "Support files of apps that are no longer installed."),
