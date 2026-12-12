@@ -113,8 +113,8 @@ public enum SpaceLens {
                 last = progress.count; since = now
             } else if now.timeIntervalSince(since) >= stall {
                 if grace <= 0 { standing(); progress.cancel(); return .abandoned }
+                // Not `Deadlines.missed()`: that flag says a whole scan gave up, and this one is still waiting.
                 standing(); stood = now
-                Deadlines.missed()
             }
             try? await Task.sleep(nanoseconds: 50_000_000)
         }
