@@ -94,9 +94,9 @@ Packaging/         release packaging, translation check, Homebrew cask and formu
 
 You can have it with or without the app:
 
-- **Without the app**, with Homebrew: `brew install manuelebeh/tap/tidymac`. It installs the tool, and its completions for zsh, bash and fish, on your `PATH`.
+- **Without the app**, with Homebrew, once the first stable release is out (the [tap](https://github.com/manuelebeh/homebrew-tap) holds no formula before): `brew install manuelebeh/tap/tidymac`. It installs the tool, and its completions for zsh, bash and fish, on your `PATH`.
 - **Without the app**, by hand: download `tidymac-<version>.tar.gz` from the [releases page](https://github.com/manuelebeh/TidyMac/releases) and put `tidymac` in a folder of your `PATH`. The same archive holds the completions and the license.
-- **With the app**: `brew install --cask manuelebeh/tap/tidymac` installs the app and puts the tool on your `PATH` (it replaces the formula above: one or the other). Otherwise, **Settings › General › Command Line › Install** links it at `~/.local/bin/tidymac`, without a password; add `~/.local/bin` to your `PATH` if your terminal does not find it. It is also inside the app:
+- **With the app**: once the first stable release is out, `brew install --cask manuelebeh/tap/tidymac` installs the app and puts the tool on your `PATH` (it replaces the formula above: one or the other). Otherwise, **Settings › General › Command Line › Install** links it at `~/.local/bin/tidymac`, without a password; add `~/.local/bin` to your `PATH` if your terminal does not find it. It is also inside the app:
 
 ```bash
 /Applications/TidyMac.app/Contents/Helpers/tidymac --help
