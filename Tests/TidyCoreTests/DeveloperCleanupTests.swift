@@ -91,6 +91,56 @@ extension TidyCoreTests {
         }
     }
 
+    // MARK: Homebrew cleanup
+
+    func testHomebrewPreviewLinesAreReadForTheirPaths() {
+        let output = """
+        Warning: something
+        Would remove: /opt/homebrew/Library/Homebrew/vendor/portable-ruby/4.0.7 (1,707 files, 34.6MB)
+        Would remove: /Users/a b/Library/Caches/Homebrew/downloads/abc--x.tar.gz (1 file, 3KB)
+        Would remove: /opt/homebrew/Cellar/foo/1.0
+        Would remove: not-a-path (1 file, 1KB)
+        ==> This operation would free approximately 1GB of disk space.
+        """
+        XCTAssertEqual(CleanupEngine.homebrewPaths(output), ["/opt/homebrew/Library/Homebrew/vendor/portable-ruby/4.0.7",
+                                                              "/Users/a b/Library/Caches/Homebrew/downloads/abc--x.tar.gz",
+                                                              "/opt/homebrew/Cellar/foo/1.0"])
+        XCTAssertTrue(CleanupEngine.homebrewPaths("").isEmpty)
+    }
+
+    func testHomebrewCleanupIsOneUntickedLineSizedOnDisk() throws {
+        let old = try write("Cellar/foo/1.0/a", 30_000), download = try write("Caches/Homebrew/downloads/a.tar.gz", 20_000)
+        let preview = "Would remove: \(old.deletingLastPathComponent().path) (1 file, 1KB)\nWould remove: \(download.path) (1 file, 1KB)\nWould remove: \(tmp.path)/gone (1 file, 9GB)"
+        let group = CleanupEngine.homebrewGroup(preview: preview)
+        XCTAssertEqual(group.id, "homebrew")
+        XCTAssertEqual(group.items.count, 1)
+        let item = group.items[0]
+        XCTAssertGreaterThanOrEqual(item.size ?? 0, 50_000)
+        XCTAssertLessThan(item.size ?? 0, 1_000_000, "a path that is gone adds nothing")
+        XCTAssertFalse(item.selectedByDefault)
+        XCTAssertEqual(item.level, .review)
+        XCTAssertEqual(item.removal, .delete)
+        XCTAssertFalse(CleanupEngine.unattended.contains("homebrew"), "deleted for good: never with nobody there")
+        XCTAssertEqual(item.action, .run(Command("/usr/bin/env", "HOMEBREW_NO_AUTO_UPDATE=1", "HOMEBREW_NO_ANALYTICS=1",
+                                                  "HOMEBREW_NO_ENV_HINTS=1", "brew", "cleanup"), admin: false))
+        // Without Homebrew, a failed preview or nothing to remove: no line.
+        for none in [nil, "", "Warning: nothing", "Would remove: \(tmp.path)/gone (1 file, 1KB)"] {
+            XCTAssertTrue(CleanupEngine.homebrewGroup(preview: none).isEmpty)
+        }
+        XCTAssertEqual(CleanupEngine.categories.first { $0.id == "homebrew" }?.deadline, 120)
+        XCTAssertEqual(CleanupEngine.categories.first { $0.id == "docker" }?.deadline, 45)
+    }
+
+    func testACancelledRunStopsALongCommand() async {
+        let started = Date()
+        let task = Task.detached { Shell.run("/bin/sleep", ["30"], timeout: nil) }
+        try? await Task.sleep(nanoseconds: 700_000_000)
+        task.cancel()
+        let r = await task.value
+        XCTAssertEqual(r.status, Shell.cancelledStatus)
+        XCTAssertLessThan(Date().timeIntervalSince(started), 10)
+    }
+
     // MARK: Docker
 
     func testDockerReclaimableLeavesVolumesOut() {
@@ -256,7 +306,7 @@ extension TidyCoreTests {
     // MARK: Catalog
 
     func testNewGroupsAreMappedEverywhere() {
-        for id in ["sim-runtimes", "docker", "project-artifacts"] {
+        for id in ["sim-runtimes", "docker", "homebrew", "project-artifacts"] {
             XCTAssertEqual(ActivityCategory(group: id), .systemJunk, id)
             XCTAssertEqual(IgnoreList.Section(group: id), .systemJunk, id)
             XCTAssertFalse(CleanupEngine.unattended.contains(id), id)

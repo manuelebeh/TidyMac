@@ -972,3 +972,8 @@
 "Needs the administrator password. Use the app." = "Demande le mot de passe administrateur. Utilisez l’app.";
 "Something else is already named tidymac there. It was left as it is." = "Autre chose porte déjà le nom tidymac à cet endroit. Il a été laissé tel quel.";
 "Update Link" = "Mettre à jour le lien";
+"Homebrew" = "Homebrew";
+"Cancelled" = "Annulé";
+"Homebrew: old versions and downloads" = "Homebrew : anciennes versions et téléchargements";
+"What `brew cleanup` removes: old versions of installed packages and old downloads." = "Ce que supprime `brew cleanup` : les anciennes versions des paquets installés et les anciens téléchargements.";
+"Old versions and downloads Homebrew no longer needs, as `brew cleanup` would remove them." = "Anciennes versions et téléchargements dont Homebrew n’a plus besoin, comme les retirerait `brew cleanup`.";

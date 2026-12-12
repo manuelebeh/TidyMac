@@ -21,6 +21,8 @@ public enum CacheSafety {
         "com.apple.identityservicesd", "com.apple.itunescloudd", "com.apple.passd",
         // The JDK installed by `cs setup`, and packages that project environments only link to.
         "Coursier", "pdm",
+        // Its `api` folder feeds zsh completion; its downloads go through `brew cleanup`, which keeps what is in use.
+        "Homebrew",
     ])
     /// Matched anywhere in the name, so a daemon or password manager nobody listed is still left alone.
     static let neverFragments = [
@@ -37,7 +39,7 @@ public enum CacheSafety {
     ]
     /// Browsers, browsers that test tools launch, models, tool environments and the caches of apps that rely on them.
     static let reviewNames: Set<String> = lowercased([
-        "Homebrew", "Google", "Chromium", "BraveSoftware", "Microsoft Edge", "Vivaldi", "Arc", "Dia", "com.ardia.browser",
+        "Google", "Chromium", "BraveSoftware", "Microsoft Edge", "Vivaldi", "Arc", "Dia", "com.ardia.browser",
         "Cypress", "camoufox", "llama.cpp", "Buzz", "JetBrains", "pypoetry", "pnpm", "mbx", "Adobe", "Media Cache Files",
         "kitty", "com.apple.Safari",
     ])
