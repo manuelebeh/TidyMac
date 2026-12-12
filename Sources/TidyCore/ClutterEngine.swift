@@ -45,15 +45,21 @@ public struct ClutterEngine: ScanEngine {
             guard let v = try? u.resourceValues(forKeys: Set(keys)) else { continue }
             if v.isDirectory == true {
                 if u.path == skip || generatedFolders.contains(u.lastPathComponent)
-                    || fm.fileExists(atPath: u.appendingPathComponent(".git").path) { e.skipDescendants() }
+                    || fm.fileExists(atPath: u.appendingPathComponent(".git").path) || isIncompleteDownload(u) { e.skipDescendants() }
                 continue
             }
-            guard v.isRegularFile == true else { continue }
+            guard v.isRegularFile == true, !isIncompleteDownload(u) else { continue }
             out.append(FileInfo(url: u, size: Int64(v.totalFileAllocatedSize ?? 0),
                                 modified: v.contentModificationDate ?? .distantPast,
                                 accessed: v.contentAccessDate ?? v.contentModificationDate ?? .distantPast))
         }
         return out
+    }
+
+    /// A browser's unfinished download in Downloads: Incomplete Downloads looks after it, and it is no file to review.
+    static func isIncompleteDownload(_ url: URL) -> Bool {
+        CleanupEngine.incompleteExtensions.contains(url.pathExtension.lowercased())
+            && url.deletingLastPathComponent().standardizedFileURL.path == Paths.home("Downloads").standardizedFileURL.path
     }
 
     /// When the user last opened the file. Spotlight records that; the access date also moves when anything reads the
@@ -304,7 +310,7 @@ public struct ClutterEngine: ScanEngine {
         let items = Paths.children(Paths.home("Downloads")).compactMap { u -> ResultItem? in
             let v = try? u.resourceValues(forKeys: [.contentModificationDateKey, .addedToDirectoryDateKey])
             let date = v?.addedToDirectoryDate ?? v?.contentModificationDate ?? Date()
-            guard date < monthAgo else { return nil }
+            guard date < monthAgo, !isIncompleteDownload(u) else { return nil }
             return .file(u, subtitle: "\(source(of: u)) · \(RelativeDateTimeFormatter().localizedString(for: date, relativeTo: Date()))", selected: false)
         }
         return ResultGroup(id: "downloads", title: String(localized: "Downloads"),
