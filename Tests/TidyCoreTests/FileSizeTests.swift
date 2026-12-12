@@ -135,4 +135,69 @@ final class FileSizeTests: XCTestCase {
         try clone(one.appendingPathComponent("original"), to: one.appendingPathComponent("copy"))
         XCTAssertEqual(FileSize.allocated(one), alone)
     }
+
+    // MARK: Folders that cannot be read
+
+    func testAFolderThatCannotBeReadIsListedWithoutASize() async throws {
+        let locked = try folder("locked")
+        try write(locked.appendingPathComponent("inside"))
+        try write(try folder("open").appendingPathComponent("file"))
+        try fm.setAttributes([.posixPermissions: 0], ofItemAtPath: locked.path)
+        defer { try? fm.setAttributes([.posixPermissions: 0o755], ofItemAtPath: locked.path) }
+        let children = await SpaceLens.children(of: tmp)
+        XCTAssertEqual(children.map(\.name), ["open", "locked"])
+        XCTAssertEqual(children.last?.state, .unreadable)
+        XCTAssertEqual(children.last?.size, 0)
+        XCTAssertEqual(children.first?.state, .measured)
+    }
+
+    func testAFolderWithAnUnreadablePartIsMarkedPartial() async throws {
+        let outer = try folder("outer"), inner = try folder("outer/inner")
+        try write(outer.appendingPathComponent("file"))
+        try write(inner.appendingPathComponent("hidden"))
+        try fm.setAttributes([.posixPermissions: 0], ofItemAtPath: inner.path)
+        defer { try? fm.setAttributes([.posixPermissions: 0o755], ofItemAtPath: inner.path) }
+        let children = await SpaceLens.children(of: tmp)
+        XCTAssertEqual(children.map(\.name), ["outer"])
+        XCTAssertEqual(children.first?.state, .partial)
+        XCTAssertGreaterThan(children.first?.size ?? 0, 0)
+    }
+
+    func testAReadThatStandsStillIsListedAsWaitingAndSizedWhenItEnds() async throws {
+        _ = try folder("waits"); let quick = try folder("quick")
+        try write(quick.appendingPathComponent("file"))
+        let gate = DispatchSemaphore(value: 0)
+        let started = Date()
+        var snapshots: [[SpaceNode]] = []
+        for await list in SpaceLens.listing(of: tmp, waitingGrace: 30, stall: 0.3, measure: { url, progress in
+            if url.lastPathComponent == "waits" {
+                progress.tick()
+                gate.wait()
+                return (4_096, [:], .nothing)
+            }
+            return FileSize.measure(url, progress: progress)
+        }) {
+            snapshots.append(list)
+            if list.contains(where: { $0.state == .waitingForPermission }) { gate.signal() }
+        }
+        XCTAssertLessThan(Date().timeIntervalSince(started), 10)
+        let states = snapshots.compactMap { $0.first { $0.name == "waits" }?.state }
+        XCTAssertTrue(states.contains(.waitingForPermission))
+        XCTAssertEqual(snapshots.last?.first { $0.name == "waits" }?.state, .measured)
+        XCTAssertEqual(snapshots.last?.first { $0.name == "waits" }?.size, 4_096)
+        XCTAssertNotNil(snapshots.last?.first { $0.name == "quick" })
+    }
+
+    func testAListingDoesNotWaitForAReadThatStandsStill() async throws {
+        _ = try folder("waits")
+        let gate = DispatchSemaphore(value: 0)
+        defer { gate.signal() }
+        var last: [SpaceNode] = []
+        let started = Date()
+        for await list in SpaceLens.listing(of: tmp, waitingGrace: 0, stall: 0.3, measure: { _, progress in
+            progress.tick(); gate.wait(); return (1, [:], .nothing)
+        }) { last = list }
+        XCTAssertLessThan(Date().timeIntervalSince(started), 5)
+        XCTAssertEqual(last.map(\.state), [.waitingForPermission])
+    }
 }

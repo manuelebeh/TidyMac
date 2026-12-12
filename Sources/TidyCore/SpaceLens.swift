@@ -1,6 +1,17 @@
 import Foundation
 
 public struct SpaceNode: Identifiable, Sendable {
+    /// How far the measure of an item could go.
+    public enum State: Sendable {
+        case measured
+        /// Something inside could not be read: the size is what could.
+        case partial
+        /// macOS does not let this app read it: there is no size.
+        case unreadable
+        /// The read has stopped moving, as it does while macOS asks the user for permission: there is no size yet.
+        case waitingForPermission
+    }
+
     public var id: URL { url }
     public let url: URL
     public let size: Int64
@@ -9,50 +20,70 @@ public struct SpaceNode: Identifiable, Sendable {
     /// What this item holds that is counted for another item instead: a file with other names, or a copy that shares
     /// its data with a clone (APFS). Such an item is listed, even when nothing is left to count for it.
     public var sharedBytes: Int64 = 0
+    public var state: State = .measured
     public var name: String { url.lastPathComponent }
+    /// Whether the size is missing, not zero.
+    public var isUnmeasured: Bool { state == .unreadable || state == .waitingForPermission }
 }
 
 public enum SpaceLens {
     /// Sizes of the direct children of `url`, hidden ones included, largest first. Volumes mounted there are left out,
-    /// except in /Volumes. A file with names in several children, or
-    /// data shared with its APFS clones, counts for the first of them by name.
+    /// except in /Volumes. A file with names in several children, or data shared with its APFS clones, counts for the
+    /// first of them by name. Folders macOS does not let us read, or has not yet, are listed without a size.
+    /// Does not wait for a folder held back by a privacy prompt: it is listed as waiting.
     public static func children(of url: URL, fm: FileManager = .default) async -> [SpaceNode] {
         var last: [SpaceNode] = []
-        for await partial in childrenProgressively(of: url, fm: fm) { last = partial }
+        for await partial in childrenProgressively(of: url, fm: fm, waitingGrace: 0) { last = partial }
         return last
     }
 
+    /// How long a read can stand still before it is taken for one waiting for the user's answer to a privacy prompt.
+    public static let stallTime: Double = 5
+
     /// Same as `children(of:)`, but yields the sorted list each time another child has been sized,
-    /// so big folders such as Home fill in as they are measured instead of all at once.
-    public static func childrenProgressively(of url: URL, fm: FileManager = .default) -> AsyncStream<[SpaceNode]> {
+    /// so big folders such as Home fill in as they are measured instead of all at once. A child waiting for a privacy
+    /// prompt is listed at once; the stream stays open for `waitingGrace` seconds after the others are done, and yields
+    /// again when the answer comes and the size is known.
+    public static func childrenProgressively(of url: URL, fm: FileManager = .default,
+                                             waitingGrace: Double = 600) -> AsyncStream<[SpaceNode]> {
+        listing(of: url, fm: fm, waitingGrace: waitingGrace, stall: stallTime) { FileSize.measure($0, progress: $1) }
+    }
+
+    /// `childrenProgressively`, with the measure given, so that a test can make one stand still.
+    static func listing(of url: URL, fm: FileManager = .default, waitingGrace: Double, stall: Double,
+                        measure: @escaping @Sendable (URL, FileSize.Progress) -> Measured) -> AsyncStream<[SpaceNode]> {
         AsyncStream { cont in
             let task = Task {
                 let keys: Set<URLResourceKey> = [.isDirectoryKey, .isSymbolicLinkKey, .isPackageKey, .isHiddenKey, .isVolumeKey]
                 let drives = url.standardizedFileURL.path == "/Volumes"
                 let kids = (try? fm.contentsOfDirectory(at: url, includingPropertiesForKeys: Array(keys))) ?? []
-                await withTaskGroup(of: (node: SpaceNode, linked: [FileSize.SharedKey: Int64])?.self) { group in
+                let board = Board(pending: kids.count)
+                await withTaskGroup(of: Void.self) { group in
                     for k in kids {
                         group.addTask {
                             let v = try? k.resourceValues(forKeys: keys)
-                            if v?.isVolume == true, !drives { return nil }
+                            if v?.isVolume == true, !drives { cont.yield(board.settle(k)); return }
                             let isDir = (v?.isDirectory ?? false) && !(v?.isSymbolicLink ?? false) && !(v?.isPackage ?? false)
-                            // A privacy prompt can block a read indefinitely; such folders are left out.
-                            guard let measured = await withDeadline(120, { FileSize.measure(k) }) else { return nil }
-                            return (SpaceNode(url: k, size: measured.total, isDirectory: isDir,
-                                              isHidden: v?.isHidden ?? k.lastPathComponent.hasPrefix(".")), measured.linked)
+                            let hidden = v?.isHidden ?? k.lastPathComponent.hasPrefix(".")
+                            @Sendable func node(_ size: Int64, _ state: SpaceNode.State) -> SpaceNode {
+                                SpaceNode(url: k, size: size, isDirectory: isDir, isHidden: hidden, state: state)
+                            }
+                            let outcome = await watch(k, stall: stall, grace: waitingGrace, measure: measure) {
+                                // Stood still: listed now, sized when the answer comes.
+                                cont.yield(board.set(node(0, .waitingForPermission), linked: [:], settles: true))
+                            }
+                            switch outcome {
+                            case .finished(let m):
+                                let state: SpaceNode.State = m.denied == .wholly ? .unreadable : m.denied == .partly ? .partial : .measured
+                                if state == .measured, m.total == 0 { cont.yield(board.settle(k)); return }
+                                cont.yield(board.set(node(state == .unreadable ? 0 : m.total, state), linked: m.linked, settles: true))
+                            case .abandoned:
+                                cont.yield(board.settle(k))
+                            case .cancelled:
+                                break
+                            }
                         }
                     }
-                    var out: [SpaceNode] = []
-                    var found: [(node: SpaceNode, linked: [FileSize.SharedKey: Int64])] = []
-                    for await child in group {
-                        guard let child, child.node.size > 0 else { continue }
-                        found.append(child)
-                        out.append(child.node)
-                        out.sort { $0.size > $1.size }
-                        cont.yield(out)
-                    }
-                    // Only once all are measured can a file shared between children be given to one of them.
-                    cont.yield(countingOnce(found))
                 }
                 cont.finish()
             }
@@ -60,16 +91,87 @@ public enum SpaceLens {
         }
     }
 
-    private static func countingOnce(_ children: [(node: SpaceNode, linked: [FileSize.SharedKey: Int64])]) -> [SpaceNode] {
+    typealias Measured = (total: Int64, linked: [FileSize.SharedKey: Int64], denied: FileSize.Denied)
+
+    enum Outcome { case finished(Measured), abandoned, cancelled }
+
+    /// Measures `url` in the background, and tells `standing` once if the measure stops moving for `stall` seconds.
+    /// After that it keeps waiting up to `grace` seconds more (none: it gives up at once).
+    static func watch(_ url: URL, stall: Double, grace: Double,
+                      measure: @escaping @Sendable (URL, FileSize.Progress) -> Measured,
+                      standing: @Sendable () -> Void) async -> Outcome {
+        let progress = FileSize.Progress()
+        let slot = Slot()
+        DispatchQueue.global(qos: .userInitiated).async { slot.put(measure(url, progress)) }
+        var last = -1, since = Date(), stood: Date?
+        while !Task.isCancelled {
+            if let m = slot.value { return .finished(m) }
+            let now = Date()
+            if let stood {
+                if now.timeIntervalSince(stood) > grace { progress.cancel(); return .abandoned }
+            } else if progress.count != last {
+                last = progress.count; since = now
+            } else if now.timeIntervalSince(since) >= stall {
+                if grace <= 0 { standing(); progress.cancel(); return .abandoned }
+                standing(); stood = now
+                Deadlines.missed()
+            }
+            try? await Task.sleep(nanoseconds: 50_000_000)
+        }
+        progress.cancel()
+        return .cancelled
+    }
+
+    private final class Slot: @unchecked Sendable {
+        private let lock = NSLock()
+        private var result: Measured?
+        var value: Measured? { lock.lock(); defer { lock.unlock() }; return result }
+        func put(_ m: Measured) { lock.lock(); result = m; lock.unlock() }
+    }
+
+    /// The children measured so far, shared by the tasks that measure them.
+    private final class Board: @unchecked Sendable {
+        private let lock = NSLock()
+        private var found: [URL: (node: SpaceNode, linked: [FileSize.SharedKey: Int64])] = [:]
+        private var pending: Int
+        private var settled = Set<URL>()
+
+        init(pending: Int) { self.pending = pending }
+
+        /// `url` is done, or can be no more than listed as waiting: another child less to wait for.
+        func settle(_ url: URL) -> [SpaceNode] {
+            lock.lock(); defer { lock.unlock() }
+            noteSettled(url)
+            return listLocked()
+        }
+
+        func set(_ node: SpaceNode, linked: [FileSize.SharedKey: Int64], settles: Bool) -> [SpaceNode] {
+            lock.lock(); defer { lock.unlock() }
+            found[node.url] = (node, linked)
+            if settles { noteSettled(node.url) }
+            return listLocked()
+        }
+
+        private func noteSettled(_ url: URL) { if settled.insert(url).inserted { pending -= 1 } }
+
+        /// Only once all are measured can a file shared between children be given to one of them.
+        private func listLocked() -> [SpaceNode] {
+            pending > 0 ? found.values.map(\.node).sorted { $0.size > $1.size } : SpaceLens.countingOnce(Array(found.values))
+        }
+    }
+
+    fileprivate static func countingOnce(_ children: [(node: SpaceNode, linked: [FileSize.SharedKey: Int64])]) -> [SpaceNode] {
         var counted = Set<FileSize.SharedKey>()
         return children.sorted { $0.node.name < $1.node.name }.compactMap { child in
             let again = child.linked.reduce(Int64(0)) { $0 + (counted.contains($1.key) ? $1.value : 0) }
             counted.formUnion(child.linked.keys)
             let node = child.node
-            return again > 0 && node.size <= again && !node.isDirectory
-                ? SpaceNode(url: node.url, size: 0, isDirectory: false, isHidden: node.isHidden, sharedBytes: node.size)
-                : node.size > again ? SpaceNode(url: node.url, size: node.size - again, isDirectory: node.isDirectory,
-                                                isHidden: node.isHidden, sharedBytes: again) : nil
+            if node.isUnmeasured { return node }
+            if again > 0, node.size <= again, !node.isDirectory {
+                return SpaceNode(url: node.url, size: 0, isDirectory: false, isHidden: node.isHidden, sharedBytes: node.size, state: node.state)
+            }
+            return node.size > again ? SpaceNode(url: node.url, size: node.size - again, isDirectory: node.isDirectory,
+                                                 isHidden: node.isHidden, sharedBytes: again, state: node.state) : nil
         }.sorted { $0.size > $1.size }
     }
 

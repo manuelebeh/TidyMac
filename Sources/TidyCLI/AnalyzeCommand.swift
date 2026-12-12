@@ -36,6 +36,11 @@ struct AnalyzeReport: Encodable {
     @Nullable var culprit: Culprit?
     /// Folders directly inside that could not be read: their size is missing.
     let unreadable: [String]
+    /// Folders directly inside whose read stopped, as it does while macOS asks for permission in a window: their size is
+    /// missing. Allow the terminal, then run the command again.
+    let waitingForPermission: [String]
+    /// Folders directly inside that have unreadable parts: their size is what could be read.
+    let partlyReadable: [String]
 
     /// Folders that make one thing: pointing inside one would not help anybody.
     static let wholes = ClutterEngine.generatedFolders.union([".git"])
@@ -45,16 +50,14 @@ struct AnalyzeReport: Encodable {
         progress(Paths.abbreviate(root))
         let nodes = await SpaceLens.children(of: root)
         let total = nodes.reduce(0) { $0 + $1.size }
-        let unreadable = Paths.children(root, hidden: true).filter { child in
-            let values = try? child.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey])
-            guard values?.isDirectory == true, values?.isSymbolicLink != true else { return false }
-            return (try? FileManager.default.contentsOfDirectory(atPath: child.path)) == nil
-        }
+        func paths(_ state: SpaceNode.State) -> [String] { nodes.filter { $0.state == state }.map(\.url.path).sorted() }
+        let unreadable = paths(.unreadable), waiting = paths(.waitingForPermission), partly = paths(.partial)
         return AnalyzeReport(
-            version: version, path: root.path, scanStatus: fullDiskAccess && unreadable.isEmpty ? "complete" : "partial",
+            version: version, path: root.path, scanStatus: fullDiskAccess && unreadable.isEmpty && waiting.isEmpty ? "complete" : "partial",
             fullDiskAccess: fullDiskAccess, totalBytes: total,
             entries: await entries(nodes, depth: depth, top: top, progress: progress), more: max(nodes.count - top, 0),
-            culprit: await culprit(nodes, total: total), unreadable: unreadable.map(\.path).sorted())
+            culprit: await culprit(nodes, total: total), unreadable: unreadable,
+            waitingForPermission: waiting, partlyReadable: partly)
     }
 
     private static func entries(_ nodes: [SpaceNode], depth: Int, top: Int, progress: (String) -> Void) async -> [Entry] {
@@ -103,6 +106,15 @@ struct AnalyzeReport: Encodable {
         if !unreadable.isEmpty {
             lines.append("Not readable, so not counted: "
                             + unreadable.map { Output.plain(Paths.abbreviate(URL(fileURLWithPath: $0))) }.joined(separator: ", "))
+        }
+        if !waitingForPermission.isEmpty {
+            lines.append("Waiting for permission, so not counted: "
+                            + waitingForPermission.map { Output.plain(Paths.abbreviate(URL(fileURLWithPath: $0))) }.joined(separator: ", ")
+                            + ". Allow the terminal in the window macOS shows, then run this again.")
+        }
+        if !partlyReadable.isEmpty {
+            lines.append("Partly not readable, so counted for what could be read: "
+                            + partlyReadable.map { Output.plain(Paths.abbreviate(URL(fileURLWithPath: $0))) }.joined(separator: ", "))
         }
         if !fullDiskAccess {
             lines.append("Partial: this terminal has no Full Disk Access. See 'tidymac doctor'.")
