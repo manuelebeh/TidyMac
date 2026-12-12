@@ -21,6 +21,7 @@ public struct CleanupEngine: ScanEngine {
         Category(id: "system-logs", title: String(localized: "System Log Files"), build: systemLogs),
         Category(id: "xcode", title: String(localized: "Xcode Junk"), build: xcodeJunk),
         Category(id: "old-tool-versions", title: String(localized: "Old Tool Versions"), build: oldToolVersions),
+        Category(id: "old-ide-caches", title: String(localized: "Old IDE Caches"), build: oldIDECaches),
         Category(id: "old-chromium", title: String(localized: "Old Chromium Versions"), build: oldChromiumVersions),
         Category(id: "app-caches", title: String(localized: "App Data Caches"), build: { appDataCaches() }),
         Category(id: "dev-tools", title: String(localized: "Developer Tool Caches"), build: { devToolCaches() }),
