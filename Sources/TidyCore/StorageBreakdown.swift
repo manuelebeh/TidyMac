@@ -63,33 +63,85 @@ public enum StorageBreakdown {
         if let data = try? JSONEncoder().encode(Measure(date: now, bytes: bytes)) { defaults.set(data, forKey: cacheKey) }
     }
 
-    /// Yields the groups measured so far, each time another one is done. Folders that cannot be read count as empty.
-    /// A measure less than an hour old is given again instead of walking the folders.
-    public static func measure(home: URL = Paths.home, kinds: [Kind] = Kind.allCases) -> AsyncStream<[Part]> {
-        AsyncStream { cont in
-            if let parts = cached(kinds, now: Date(), .standard) {
-                cont.yield(parts)
-                cont.finish()
-                return
+    /// The measuring that goes on while the app runs, whoever is looking. Leaving the Overview ends the stream that
+    /// watches it, but the folders being sized are walked by blocking calls that cannot be stopped; dropping their
+    /// result and starting again on return piled new walks on top of the old ones, and the bar stayed on "Measuring…".
+    /// Here a group is sized once, and every stream, old or new, is given what is done.
+    final class Session: @unchecked Sendable {
+        static let shared = Session(home: Paths.home)
+
+        private struct Watcher { let kinds: [Kind]; let cont: AsyncStream<[Part]>.Continuation }
+        private let lock = NSLock()
+        private let size: @Sendable (Kind) async -> Int64
+        private let defaults: UserDefaults
+        private var done: [Kind: (bytes: Int64, date: Date)] = [:]
+        private var running: Set<Kind> = []
+        private var watchers: [UUID: Watcher] = [:]
+
+        init(home: URL, defaults: UserDefaults = .standard, size: (@Sendable (Kind) async -> Int64)? = nil) {
+            self.defaults = defaults
+            self.size = size ?? { kind in
+                let sizes = await withDeadline(120) { FileSize.allocated(all: StorageBreakdown.folders(kind, home: home)) } ?? []
+                return sizes.reduce(0, +)
             }
-            let task = Task {
-                await withTaskGroup(of: Part.self) { group in
-                    for kind in kinds {
-                        group.addTask {
-                            let sizes = await withDeadline(120) { FileSize.allocated(all: folders(kind, home: home)) } ?? []
-                            return Part(kind: kind, bytes: sizes.reduce(0, +))
-                        }
-                    }
-                    var done: [Part] = []
-                    for await part in group {
-                        done.append(part)
-                        cont.yield(done)
-                    }
-                    if !Task.isCancelled { keep(done, now: Date(), .standard) }
-                }
-                cont.finish()
-            }
-            cont.onTermination = { _ in task.cancel() }
         }
+
+        func stream(_ kinds: [Kind]) -> AsyncStream<[Part]> {
+            AsyncStream { cont in
+                if let parts = StorageBreakdown.cached(kinds, now: Date(), defaults) {
+                    cont.yield(parts)
+                    cont.finish()
+                    return
+                }
+                let id = UUID()
+                lock.lock()
+                let now = Date()
+                done = done.filter { now.timeIntervalSince($0.value.date) < StorageBreakdown.cacheLife }
+                let ready = kinds.compactMap { k in done[k].map { Part(kind: k, bytes: $0.bytes) } }
+                let missing = kinds.filter { done[$0] == nil }
+                if missing.isEmpty {
+                    lock.unlock()
+                    cont.yield(ready)
+                    cont.finish()
+                    StorageBreakdown.keep(ready, now: now, defaults)
+                    return
+                }
+                watchers[id] = Watcher(kinds: kinds, cont: cont)
+                let start = missing.filter { running.insert($0).inserted }
+                lock.unlock()
+                if !ready.isEmpty { cont.yield(ready) }
+                cont.onTermination = { [weak self] _ in self?.forget(id) }
+                for kind in start { Task { await self.finished(kind, bytes: await self.size(kind)) } }
+            }
+        }
+
+        private func forget(_ id: UUID) { lock.lock(); watchers[id] = nil; lock.unlock() }
+
+        private func finished(_ kind: Kind, bytes: Int64) {
+            lock.lock()
+            let now = Date()
+            done[kind] = (bytes, now)
+            running.remove(kind)
+            var complete: [(Watcher, [Part])] = []
+            var progress: [(Watcher, [Part])] = []
+            for (id, w) in watchers where w.kinds.contains(kind) {
+                let parts = w.kinds.compactMap { k in done[k].map { Part(kind: k, bytes: $0.bytes) } }
+                if parts.count == w.kinds.count { complete.append((w, parts)); watchers[id] = nil } else { progress.append((w, parts)) }
+            }
+            lock.unlock()
+            for (w, parts) in progress { w.cont.yield(parts) }
+            for (w, parts) in complete {
+                w.cont.yield(parts)
+                w.cont.finish()
+                StorageBreakdown.keep(parts, now: now, defaults)
+            }
+        }
+    }
+
+    /// Yields the groups measured so far, each time another one is done. Folders that cannot be read count as empty.
+    /// A measure less than an hour old is given again instead of walking the folders, and one still going on from an
+    /// earlier look at the Overview is joined, not started again.
+    public static func measure(home: URL = Paths.home, kinds: [Kind] = Kind.allCases) -> AsyncStream<[Part]> {
+        (home == Paths.home ? Session.shared : Session(home: home)).stream(kinds)
     }
 }
