@@ -42,9 +42,12 @@ public enum FileSize {
     /// How far a measure has got, for whoever watches it: a read stuck behind a privacy prompt stops moving it.
     final class Progress: @unchecked Sendable {
         private let lock = NSLock()
-        private var entries = 0, stopped = false
+        private var entries = 0, stopped = false, began = false
         var count: Int { lock.lock(); defer { lock.unlock() }; return entries }
         var isCancelled: Bool { lock.lock(); defer { lock.unlock() }; return stopped }
+        /// The measure is running: before this it is only waiting for a thread, which says nothing about the disk.
+        var hasStarted: Bool { lock.lock(); defer { lock.unlock() }; return began }
+        func begin() { lock.lock(); began = true; lock.unlock() }
         func tick() { lock.lock(); entries += 1; lock.unlock() }
         func cancel() { lock.lock(); stopped = true; lock.unlock() }
     }

@@ -102,19 +102,19 @@ public enum SpaceLens {
                       standing: @Sendable () -> Void) async -> Outcome {
         let progress = FileSize.Progress()
         let slot = Slot()
-        DispatchQueue.global(qos: .userInitiated).async { slot.put(measure(url, progress)) }
+        DispatchQueue.global(qos: .userInitiated).async { progress.begin(); slot.put(measure(url, progress)) }
         var last = -1, since = Date(), stood: Date?
         while !Task.isCancelled {
             if let m = slot.value { return .finished(m) }
             let now = Date()
             if let stood {
                 if now.timeIntervalSince(stood) > grace { progress.cancel(); return .abandoned }
-            } else if progress.count != last {
+            } else if !progress.hasStarted || progress.count != last {
                 last = progress.count; since = now
             } else if now.timeIntervalSince(since) >= stall {
                 if grace <= 0 { standing(); progress.cancel(); return .abandoned }
+                // Not `Deadlines.missed()`: that flag says a whole scan gave up, and this one is still waiting.
                 standing(); stood = now
-                Deadlines.missed()
             }
             try? await Task.sleep(nanoseconds: 50_000_000)
         }
