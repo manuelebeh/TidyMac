@@ -45,7 +45,8 @@ struct VolumeSpace: Sendable {
         let unsized = gone.contains {
             switch $0.action {
             case .deleteSnapshot, .prune: true
-            default: false
+            case .trash, .trashFiles, .trashDuplicate, .delete, .adminDelete, .homebrewUninstall, .run, .removeLaunchItem,
+                 .removeLoginItem, .evict, .open: false
             }
         }
         guard !gone.isEmpty, unsized || gone.reduce(0, { $0 + ($1.size ?? 0) }) >= Self.noiseFloor else { return nil }
