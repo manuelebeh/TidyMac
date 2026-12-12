@@ -1005,6 +1005,8 @@ Cliquez pour ouvrir l’Analyse complète.";
 "Last written %@" = "Dernière écriture %@";
 "Downloads a browser did not finish. Those untouched for a week are selected; one still being downloaded is left alone." = "Téléchargements qu’un navigateur n’a pas terminés. Ceux laissés intacts depuis une semaine sont cochés ; un téléchargement en cours est laissé tranquille.";
 "Restore images your Mac downloaded for an iPhone, iPad or Apple TV. They are downloaded again if needed." = "Images de restauration que votre Mac a téléchargées pour un iPhone, un iPad ou une Apple TV. Elles sont téléchargées de nouveau en cas de besoin.";
+"Not measured" = "Non mesuré";
+"Documents, Photos, Media and System Data together. Allow Full Disk Access to tell them apart." = "Documents, Photos, Médias et Données système ensemble. Autorisez l’accès complet au disque pour les distinguer.";
 "This item shares all its data with another item, which is the one that counts it." = "Cet élément partage toutes ses données avec un autre élément, qui est le seul à les compter.";
 "%@ of this item's data is shared with another item, which counts it." = "%@ des données de cet élément sont partagés avec un autre élément, qui les compte.";
 "At least %@" = "Au moins %@";

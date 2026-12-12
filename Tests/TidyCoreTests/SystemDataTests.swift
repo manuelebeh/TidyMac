@@ -140,4 +140,43 @@ extension TidyCoreTests {
         XCTAssertFalse(ClutterEngine.isIncompleteDownload(downloads.appendingPathComponent("sub/a.part")))
         XCTAssertFalse(ClutterEngine.isIncompleteDownload(Paths.home("Documents/a.part")))
     }
+
+    // MARK: What is left of the used space
+
+    private func parts(_ kinds: [StorageBreakdown.Kind], each bytes: Int64 = 10) -> [StorageBreakdown.Part] {
+        kinds.map { .init(kind: $0, bytes: bytes) }
+    }
+
+    func testTheRestIsSystemDataOnlyOnceEveryGroupIsMeasured() {
+        let all = StorageBreakdown.Kind.allCases
+        let split = StorageBreakdown.split(used: 100, parts: parts(all), expected: all)
+        XCTAssertEqual(split.kind, .systemData)
+        XCTAssertEqual(split.rest, 100 - 10 * Int64(all.count))
+    }
+
+    func testTheRestIsNotKnownWhileAGroupIsStillBeingSized() {
+        let all = StorageBreakdown.Kind.allCases
+        XCTAssertEqual(StorageBreakdown.split(used: 100, parts: [], expected: all).kind, .measuring)
+        XCTAssertEqual(StorageBreakdown.split(used: 100, parts: parts([.applications]), expected: all).kind, .measuring)
+    }
+
+    func testWithoutFullDiskAccessTheRestAlsoHoldsWhatWasNotMeasured() {
+        let expected = StorageBreakdown.kinds(fullDiskAccess: false)
+        let split = StorageBreakdown.split(used: 100, parts: parts(expected), expected: expected)
+        XCTAssertEqual(split.kind, .notMeasured)
+        XCTAssertEqual(split.rest, 100 - 10 * Int64(expected.count))
+    }
+
+    func testMeasuredMoreThanUsedLeavesNoSystemData() {
+        // Clones and compressed files take less room than their size: the groups can add up to more than the disk uses.
+        let all = StorageBreakdown.Kind.allCases
+        XCTAssertEqual(StorageBreakdown.split(used: 5, parts: parts(all, each: 10), expected: all).rest, 0)
+    }
+
+    func testGroupsAreSortedAndEmptyOnesLeftOut() {
+        let split = StorageBreakdown.split(used: 100, parts: [
+            .init(kind: .photos, bytes: 5), .init(kind: .documents, bytes: 0), .init(kind: .media, bytes: 9), .init(kind: .applications, bytes: 7)],
+                                               expected: StorageBreakdown.Kind.allCases)
+        XCTAssertEqual(split.parts.map { $0.kind }, [StorageBreakdown.Kind.media, .applications, .photos])
+    }
 }
