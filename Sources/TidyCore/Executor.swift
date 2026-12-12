@@ -28,6 +28,7 @@ public enum Executor {
                     artifactUsage: () -> ClutterEngine.ArtifactUsage = ClutterEngine.ArtifactUsage.current,
                     holders: () -> FileHolders = FileHolders.current,
                     tools: ToolCaches = .live,
+                    versions: ToolVersions = .live,
                     launch: LaunchJobs = LaunchJobs(),
                     admin: (String) -> Shell.Result = Shell.runAsAdministrator,
                     space: VolumeSpace? = .live,
@@ -35,7 +36,7 @@ public enum Executor {
                     onMeasure: @Sendable () -> Void = {}) async -> ActionReport {
         let before = space?.before(items, home: homeURL) ?? []
         var report = perform(items, fm: fm, home: homeURL, processes: processes, artifactUsage: artifactUsage,
-                             holders: holders, tools: tools, launch: launch, admin: admin)
+                             holders: holders, tools: tools, versions: versions, launch: launch, admin: admin)
         report.reclaimed = await space?.reclaimed(since: before, removed: report.succeeded, onMeasure: onMeasure)
         keep(&report, home: homeURL)
         History.record(report, source: source)
@@ -118,6 +119,7 @@ public enum Executor {
                                 artifactUsage: () -> ClutterEngine.ArtifactUsage = ClutterEngine.ArtifactUsage.current,
                                 holders: () -> FileHolders = FileHolders.current,
                                 tools: ToolCaches = .live,
+                                versions: ToolVersions = .live,
                                 gate: URL? = nil,
                                 launch: LaunchJobs = LaunchJobs(),
                                 admin: (String) -> Shell.Result = Shell.runAsAdministrator) -> ActionReport {
@@ -145,6 +147,8 @@ public enum Executor {
             held = now
             return now
         }
+        // The old versions of nvm, rustup, pyenv and uv, judged and the processes read once.
+        var judged: (candidates: [OldToolVersions.Candidate], processes: [String]?)?
         /// An app may have been opened, or a build started, since the scan.
         func checkCache(_ url: URL, _ item: ResultItem) throws {
             if item.category == "project-artifacts" {
@@ -160,6 +164,11 @@ public enum Executor {
             if item.category == "privacy", AppTerminator.browserData.contains(where: { url.standardizedFileURL.path.lowercased().contains($0.path) }) {
                 guard let now = running() else { throw Failure(String(localized: "Could not check whether its app is open")) }
                 if let browser = AppTerminator.browsers(using: url, among: now).first { throw Failure(String(localized: "\(browser.name) is open")) }
+            }
+            if item.category == "old-tool-versions" {
+                let now = judged ?? (versions.candidates(homeURL), versions.processes())
+                judged = now
+                if let reason = OldToolVersions.refusal(for: url, candidates: now.candidates, processes: now.processes) { throw Failure(reason) }
             }
             if let reason = CacheSafety.refusal(for: url, category: item.category, home: homeURL, running: running) { throw Failure(reason) }
             if let reason = CacheSafety.openRefusal(for: url, category: item.category, home: homeURL, holders: openFiles) {
@@ -466,6 +475,14 @@ public enum Executor {
         init(_ m: String) { message = m }
         var errorDescription: String? { message }
     }
+}
+
+/// How the old versions of nvm, rustup, pyenv and uv are judged again right before one goes.
+struct ToolVersions: Sendable {
+    var candidates: @Sendable (URL) -> [OldToolVersions.Candidate]
+    var processes: @Sendable () -> [String]?
+
+    static let live = ToolVersions(candidates: { OldToolVersions.current(home: $0) }, processes: { RunningProcesses.programsAndFolders() })
 }
 
 public enum Shell {
