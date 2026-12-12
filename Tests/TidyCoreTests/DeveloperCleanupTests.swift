@@ -26,6 +26,71 @@ extension TidyCoreTests {
         XCTAssertTrue(CleanupEngine.simulatorRuntimeItems(json: Data()).isEmpty)
     }
 
+    private static let runtimes = #"""
+    {"857A3F94-58AF-4EBD-AA4C-418526F656D5": {"build": "24B8117", "deletable": true, "state": "Ready", "kind": "Patchable Cryptex Disk Image",
+        "runtimeIdentifier": "a", "version": "27.2", "platformIdentifier": "com.apple.platform.iphonesimulator"},
+     "C99E494F-4EE0-4AF3-B0B2-63BAB8AB47B3": {"build": "22A3351", "deletable": true, "state": "Ready", "kind": "Disk Image",
+        "runtimeIdentifier": "b", "version": "18.0", "platformIdentifier": "com.apple.platform.iphonesimulator"}}
+    """#
+
+    func testAnOlderFormatRuntimeStaysOutWhileMacOSKeepsItsDownload() {
+        func ids(_ builds: Set<String>?) -> Set<String> {
+            Set(CleanupEngine.simulatorRuntimeItems(json: Data(Self.runtimes.utf8), downloadBuilds: builds).map(\.id))
+        }
+        let both: Set<String> = ["sim-runtime:857A3F94-58AF-4EBD-AA4C-418526F656D5", "sim-runtime:C99E494F-4EE0-4AF3-B0B2-63BAB8AB47B3"]
+        XCTAssertEqual(ids([]), both)
+        // The mounted image comes back at the next restart, whatever case and spacing the two sources use.
+        XCTAssertEqual(ids(["22a3351"]), ["sim-runtime:857A3F94-58AF-4EBD-AA4C-418526F656D5"])
+        XCTAssertEqual(ids(["other"]), both)
+        // Not read is not "no download".
+        XCTAssertEqual(ids(nil), ["sim-runtime:857A3F94-58AF-4EBD-AA4C-418526F656D5"])
+    }
+
+    func testRuntimeDownloadsAreReadFromMobileAssets() throws {
+        let fm = FileManager.default
+        let root = tmp.appendingPathComponent("AssetsV2")
+        XCTAssertEqual(CleanupEngine.runtimeDownloadBuilds(root: root), [], "no folder, no download")
+        func asset(_ folder: String, _ name: String, build: String?) throws {
+            let dir = root.appendingPathComponent("\(folder)/\(name).asset")
+            try fm.createDirectory(at: dir, withIntermediateDirectories: true)
+            let plist = ["MobileAssetProperties": build.map { ["Build": $0] } ?? [:]]
+            try PropertyListSerialization.data(fromPropertyList: plist, format: .xml, options: 0).write(to: dir.appendingPathComponent("Info.plist"))
+        }
+        try asset("com_apple_MobileAsset_iOSSimulatorRuntime", "a", build: " 22A3351 ")
+        try asset("com_apple_MobileAsset_WatchSimulatorRuntime", "b", build: "22R5000")
+        try asset("com_apple_MobileAsset_Other", "c", build: nil)
+        XCTAssertEqual(CleanupEngine.runtimeDownloadBuilds(root: root), ["22a3351", "22r5000"])
+        // A download whose build cannot be read may be any runtime's.
+        try asset("com_apple_MobileAsset_TVSimulatorRuntime", "d", build: nil)
+        XCTAssertNil(CleanupEngine.runtimeDownloadBuilds(root: root))
+    }
+
+    // MARK: Unavailable simulators
+
+    func testUnavailableSimulatorsAreCountedByTheirDataAndNeverPreselected() throws {
+        let one = "11111111-2222-3333-4444-555555555555", two = "66666666-2222-3333-4444-555555555555"
+        _ = try write("Library/Developer/CoreSimulator/Devices/\(one)/data/a", 20_000)
+        _ = try write("Library/Developer/CoreSimulator/Devices/\(two)/data/a", 20_000)
+        let json = #"""
+        {"devices": {"com.apple.CoreSimulator.SimRuntime.iOS-16-0": [
+          {"udid": "\#(one)", "isAvailable": false}, {"udid": "\#(two)", "isAvailable": true}, {"udid": "../../etc", "isAvailable": false}]}}
+        """#
+        let library = tmp.appendingPathComponent("Library")
+        let found = CleanupEngine.unavailableSimulators(json: Data(json.utf8), devices: library.appendingPathComponent("Developer/CoreSimulator/Devices"))
+        XCTAssertEqual(found.count, 1)
+        XCTAssertGreaterThanOrEqual(found.size, 20_000)
+        XCTAssertLessThan(found.size, 40_000, "only the unavailable one")
+
+        let item = CleanupEngine.xcodeJunk(library: library, running: [], unavailableSimulators: Data(json.utf8)).items.first { $0.id == "simctl-unavailable" }
+        XCTAssertEqual(item?.size, found.size)
+        XCTAssertEqual(item?.selectedByDefault, false)
+        XCTAssertEqual(item?.level, .review)
+        // Nothing to remove, or no way to ask: no line.
+        for none in [Data(#"{"devices": {}}"#.utf8), Data(), nil] {
+            XCTAssertNil(CleanupEngine.xcodeJunk(library: library, running: [], unavailableSimulators: none).items.first { $0.id == "simctl-unavailable" })
+        }
+    }
+
     // MARK: Docker
 
     func testDockerReclaimableLeavesVolumesOut() {

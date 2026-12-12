@@ -42,12 +42,15 @@ extension TidyCoreTests {
     func testXcodeKeepsWhatCostsARebuildOfItsOwn() throws {
         _ = try write("Library/Developer/Xcode/DerivedData/App-abc/blob", 5_000)
         _ = try write("Library/Developer/Xcode/Archives/2026-01-01/blob", 5_000)
-        let group = CleanupEngine.xcodeJunk(library: tmp.appendingPathComponent("Library"), running: [])
+        let id = "11111111-2222-3333-4444-555555555555"
+        _ = try write("Library/Developer/CoreSimulator/Devices/\(id)/data/a", 5_000)
+        let unavailable = Data(#"{"devices": {"x": [{"udid": "\#(id)", "isAvailable": false}]}}"#.utf8)
+        let group = CleanupEngine.xcodeJunk(library: tmp.appendingPathComponent("Library"), running: [], unavailableSimulators: unavailable)
         let levels = levels(group)
         XCTAssertEqual(levels["App-abc"], .safe)
         XCTAssertEqual(levels["2026-01-01"], .review)
         // `simctl delete unavailable` deletes for good, and says no size.
-        XCTAssertEqual(group.items.first { $0.id == "simctl-unavailable" }?.level ?? .review, .review)
+        XCTAssertEqual(group.items.first { $0.id == "simctl-unavailable" }?.level, .review)
     }
 
     func testAnItemFoundTwiceIsCheckedIfEitherListSaysSo() {

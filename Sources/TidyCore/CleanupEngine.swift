@@ -139,9 +139,13 @@ public struct CleanupEngine: ScanEngine {
                      "doc.text.magnifyingglass", items)
     }
 
-    @Sendable static func xcodeJunk() -> ResultGroup { xcodeJunk(library: Paths.library, running: RunningProcesses.current()) }
+    @Sendable static func xcodeJunk() -> ResultGroup {
+        xcodeJunk(library: Paths.library, running: RunningProcesses.current(), unavailableSimulators: unavailableSimulatorsJSON())
+    }
 
-    static func xcodeJunk(library: URL, running: [AppTerminator.App]?, holders: FileHolders = .current()) -> ResultGroup {
+    /// `unavailableSimulators` is what `simctl list devices unavailable -j` printed; nil when it could not be asked.
+    static func xcodeJunk(library: URL, running: [AppTerminator.App]?, holders: FileHolders = .current(),
+                          unavailableSimulators: Data? = nil) -> ResultGroup {
         let home = library.deletingLastPathComponent()
         let dev = library.appendingPathComponent("Developer")
         let xcode = dev.appendingPathComponent("Xcode")
@@ -161,14 +165,37 @@ public struct CleanupEngine: ScanEngine {
             .map { ResultItem.file($0, subtitle: "Xcode › Archives", selected: false) }
         items += Paths.children(dev.appendingPathComponent("CoreSimulator/Caches"))
             .map { cacheItem($0, name: "Xcode", selected: true, subtitle: "CoreSimulator › Caches", running: running, home: home, holders: holders) }
-        if Paths.exists(URL(fileURLWithPath: "/usr/bin/xcrun")) {
-            items.append(ResultItem(id: "simctl-unavailable", title: String(localized: "Unavailable Simulators"),
-                                    subtitle: String(localized: "Simulators for runtimes that are no longer installed"),
-                                    action: .run(Command("/usr/bin/xcrun", "simctl", "delete", "unavailable"), admin: false)))
+        // Offered only for simulators that exist: `simctl delete unavailable` says nothing when there are none.
+        if let unavailableSimulators {
+            let found = Self.unavailableSimulators(json: unavailableSimulators, devices: dev.appendingPathComponent("CoreSimulator/Devices"))
+            if found.size > 0 {
+                items.append(ResultItem(id: "simctl-unavailable", title: String(localized: "Unavailable Simulators"),
+                                        subtitle: String(localized: "Simulators for runtimes that are no longer installed"), size: found.size,
+                                        action: .run(Command("/usr/bin/xcrun", "simctl", "delete", "unavailable"), admin: false),
+                                        selectedByDefault: false))
+            }
         }
         return group("xcode", String(localized: "Xcode Junk"),
                      String(localized: "Derived data, device support files and simulator caches. Xcode recreates what it needs."),
                      "hammer", items.filter { ($0.size ?? 1) > 0 })
+    }
+
+    /// What `simctl list devices unavailable -j` printed, or nil without developer tools: `xcrun` would then open the
+    /// installer dialog, and `xcode-select -p` only reports.
+    static func unavailableSimulatorsJSON() -> Data? {
+        guard Shell.run("/usr/bin/xcode-select", ["-p"]).status == 0 else { return nil }
+        let r = Shell.run("/usr/bin/xcrun", ["simctl", "list", "devices", "unavailable", "-j"])
+        return r.status == 0 ? r.jsonObject : nil
+    }
+
+    /// The simulators that list says cannot run, and what their data takes in `devices`. Only a device whose identifier
+    /// is a UUID counts: it names a folder.
+    static func unavailableSimulators(json: Data, devices: URL) -> (count: Int, size: Int64) {
+        guard let root = (try? JSONSerialization.jsonObject(with: json)) as? [String: Any],
+              let byRuntime = root["devices"] as? [String: [[String: Any]]] else { return (0, 0) }
+        let ids = byRuntime.values.joined().filter { $0["isAvailable"] as? Bool != true }
+            .compactMap { $0["udid"] as? String }.filter { UUID(uuidString: $0) != nil }
+        return (ids.count, FileSize.allocated(all: ids.map { devices.appendingPathComponent($0) }).reduce(0, +))
     }
 
     /// Of folders named like "iPhone15,2 17.4 (21E219)", those of the highest version, and any whose version is not read.
@@ -234,15 +261,40 @@ public struct CleanupEngine: ScanEngine {
         var items: [ResultItem] = []
         if Shell.run("/usr/bin/xcode-select", ["-p"]).status == 0 {
             let r = Shell.run("/usr/bin/xcrun", ["simctl", "runtime", "list", "-j"])
-            if r.status == 0 { items = simulatorRuntimeItems(json: r.jsonObject) }
+            if r.status == 0 { items = simulatorRuntimeItems(json: r.jsonObject, downloadBuilds: runtimeDownloadBuilds()) }
         }
         return group("sim-runtimes", String(localized: "Simulator Runtimes"),
                      String(localized: "iOS, watchOS, tvOS and visionOS simulator images installed for Xcode. A removed runtime has to be downloaded again from Xcode before its simulators can run."),
                      "iphone.gen3", items)
     }
 
+    static let mobileAssets = URL(fileURLWithPath: "/System/Library/AssetsV2")
+
+    /// The builds macOS keeps a runtime download of in `root`, lowercased; nil when a folder cannot be read, which is
+    /// not the same as none. Nothing is removed there: the downloads are Apple's.
+    static func runtimeDownloadBuilds(root: URL = mobileAssets) -> Set<String>? {
+        let fm = FileManager.default
+        guard fm.fileExists(atPath: root.path) else { return [] }
+        guard let platforms = try? fm.contentsOfDirectory(at: root, includingPropertiesForKeys: nil) else { return nil }
+        var builds: Set<String> = []
+        for folder in platforms where folder.lastPathComponent.hasPrefix("com_apple_MobileAsset_") && folder.lastPathComponent.hasSuffix("SimulatorRuntime") {
+            guard let assets = try? fm.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil) else { return nil }
+            for asset in assets where asset.pathExtension == "asset" {
+                guard let data = try? Data(contentsOf: asset.appendingPathComponent("Info.plist")),
+                      let plist = (try? PropertyListSerialization.propertyList(from: data, format: nil)) as? [String: Any],
+                      let build = (plist["MobileAssetProperties"] as? [String: Any])?["Build"] as? String, !build.isEmpty
+                else { return nil }
+                builds.insert(build.trimmingCharacters(in: .whitespaces).lowercased())
+            }
+        }
+        return builds
+    }
+
     /// Entries of `xcrun simctl runtime list -j` that are ready and that simctl says can be deleted. Never preselected.
-    static func simulatorRuntimeItems(json: Data, now: Date = Date()) -> [ResultItem] {
+    /// An older-format runtime (not "Patchable") is mounted from inside the download macOS keeps of its build: deleting
+    /// it frees next to nothing and it comes back at the next restart. It is left out while that download is there, and
+    /// whenever `downloadBuilds` is nil, since "could not read" is not "no download".
+    static func simulatorRuntimeItems(json: Data, downloadBuilds: Set<String>? = [], now: Date = Date()) -> [ResultItem] {
         guard let all = (try? JSONSerialization.jsonObject(with: json)) as? [String: [String: Any]] else { return [] }
         let platforms = ["iphone": "iOS", "watch": "watchOS", "appletv": "tvOS", "xr": "visionOS"]
         // Two images under one runtime identifier: which one simulators use cannot be told.
@@ -250,6 +302,10 @@ public struct CleanupEngine: ScanEngine {
         return all.compactMap { id, r -> ResultItem? in
             guard UUID(uuidString: id) != nil, r["deletable"] as? Bool == true, r["state"] as? String == "Ready",
                   images[r["runtimeIdentifier"] as? String ?? ""]?.count ?? 1 == 1 else { return nil }
+            if !(r["kind"] as? String ?? "").hasPrefix("Patchable") {
+                let build = (r["build"] as? String ?? "").trimmingCharacters(in: .whitespaces).lowercased()
+                guard let downloadBuilds, !downloadBuilds.contains(build) else { return nil }
+            }
             let platform = r["platformIdentifier"] as? String ?? ""
             let name = platforms.first { platform.contains($0.key + "simulator") }?.value ?? String(localized: "Simulator")
             let used = (r["lastUsedAt"] as? String).flatMap { ISO8601DateFormatter().date(from: $0) }
