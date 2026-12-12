@@ -40,7 +40,7 @@ public enum IgnoreList {
 
         init(group: String?) {
             switch group {
-            case "user-cache", "system-cache", "user-logs", "system-logs", "xcode", "dev-tools", "sim-runtimes", "docker", "homebrew", "app-caches", "incomplete-downloads",
+            case "user-cache", "system-cache", "user-logs", "system-logs", "xcode", "dev-tools", "sim-runtimes", "docker", "homebrew", "old-chromium", "app-caches", "incomplete-downloads",
                  "project-artifacts", "ios-backups", "ios-updates",
                  "broken-prefs", "broken-login", "deleted-users": self = .systemJunk
             case "ai-junk", "local-models": self = .aiClutter
