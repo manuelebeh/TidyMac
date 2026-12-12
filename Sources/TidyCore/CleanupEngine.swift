@@ -20,6 +20,7 @@ public struct CleanupEngine: ScanEngine {
         Category(id: "user-logs", title: String(localized: "User Log Files"), build: userLogs),
         Category(id: "system-logs", title: String(localized: "System Log Files"), build: systemLogs),
         Category(id: "xcode", title: String(localized: "Xcode Junk"), build: xcodeJunk),
+        Category(id: "app-caches", title: String(localized: "App Data Caches"), build: { appDataCaches() }),
         Category(id: "dev-tools", title: String(localized: "Developer Tool Caches"), build: { devToolCaches() }),
         Category(id: "sim-runtimes", title: String(localized: "Simulator Runtimes"), build: simulatorRuntimes),
         Category(id: "docker", title: String(localized: "Docker"), build: docker),
@@ -259,6 +260,79 @@ public struct CleanupEngine: ScanEngine {
         // Ahead of the whole folders: trimming one is the gentler choice, and has to run before its folder goes.
         caches.items.insert(contentsOf: tools.items(home: home).map { var i = $0; i.category = caches.id; return i }, at: 0)
         return caches
+    }
+
+    // MARK: Caches kept outside ~/Library/Caches
+
+    /// What an Electron or Chromium app keeps to load faster in its own data folder, which `~/Library/Caches` does not hold.
+    static let chromiumCaches = ["Cache", "Code Cache", "GPUCache", "DawnGraphiteCache", "DawnWebGPUCache"]
+
+    /// Caches of Electron apps in `~/Library/Application Support`, and of sandboxed apps in their container. One line per
+    /// app, ticked only when its app is closed and no process holds a file in them. The container ones need Full Disk
+    /// Access: without it, macOS asks the user to let TidyMac read another app's data.
+    static func appDataCaches(home: URL = Paths.home, running: [AppTerminator.App]? = RunningProcesses.current(),
+                              holders: FileHolders = .current(), fullDiskAccess: Bool = Permissions.hasFullDiskAccess) -> ResultGroup {
+        var items = electronCacheItems(home: home, running: running, holders: holders)
+        if fullDiskAccess { items += containerCacheItems(home: home, running: running, holders: holders) }
+        return group("app-caches", String(localized: "App Data Caches"),
+                     String(localized: "Caches that Electron apps and sandboxed apps keep in their own folders. Apps rebuild them; those of open apps are left for you to check."),
+                     "square.stack.3d.up", items)
+    }
+
+    private static func isLink(_ url: URL) -> Bool {
+        (try? FileManager.default.attributesOfItem(atPath: url.path))?[.type] as? FileAttributeType == .typeSymbolicLink
+    }
+
+    /// `Cache`, `Code Cache` and the like inside the data folder of each app that has Chromium's `Local State` file. What
+    /// the AI and developer groups already list is theirs.
+    static func electronCacheItems(home: URL, running: [AppTerminator.App]?, holders: FileHolders) -> [ResultItem] {
+        let support = home.appendingPathComponent("Library/Application Support")
+        let listed = Set((aiPaths.map(\.0) + devCaches.map(\.path)).map { home.appendingPathComponent($0).standardizedFileURL.path })
+        return Paths.children(support).compactMap { app in
+            let name = app.lastPathComponent
+            let verdict = CacheSafety.verdict(name: name)
+            guard verdict != .never, !isLink(app), Paths.exists(app.appendingPathComponent("Local State")) else { return nil }
+            let folders = chromiumCaches.map { app.appendingPathComponent($0) }
+                .filter { Paths.exists($0) && !isLink($0) && !listed.contains($0.standardizedFileURL.path) }
+            return cachesItem(id: app.path, title: name, folders: folders, owner: name, selected: verdict == .clean,
+                              shown: app, running: running, home: home, holders: holders)
+        }
+    }
+
+    /// The contents of `Data/Library/Caches` in each container of an app that is not Apple's: the folder stays.
+    static func containerCacheItems(home: URL, running: [AppTerminator.App]?, holders: FileHolders) -> [ResultItem] {
+        Paths.children(home.appendingPathComponent("Library/Containers")).compactMap { container in
+            let id = container.lastPathComponent
+            let verdict = CacheSafety.verdict(name: id)
+            // Some containers are named by a UUID, and Apple's hold what its apps rely on.
+            guard verdict != .never, !id.lowercased().hasPrefix("com.apple."), UUID(uuidString: id) == nil, !isLink(container) else { return nil }
+            let caches = container.appendingPathComponent("Data/Library/Caches")
+            return cachesItem(id: caches.path, title: id, folders: Paths.children(caches).filter { !isLink($0) }, owner: id,
+                              selected: verdict == .clean, shown: caches, running: running, home: home, holders: holders)
+        }
+    }
+
+    /// One line for `folders`, which go to the Trash together. Not ticked while their app is open, or while a process holds
+    /// a file in any of them, and refused again for each of them right before it goes.
+    static func cachesItem(id: String, title: String, folders: [URL], owner: String, selected: Bool, shown: URL,
+                           running: [AppTerminator.App]?, home: URL, holders: FileHolders) -> ResultItem? {
+        guard !folders.isEmpty else { return nil }
+        let size = FileSize.allocated(all: folders).reduce(0, +)
+        var badge: String?
+        switch CacheSafety.owner(of: owner, among: running) {
+        case .running: badge = String(localized: "In Use")
+        case .unknown: badge = String(localized: "Not Checked")
+        case .stopped:
+            let states = folders.map { holders.holder(of: $0, home: home) }
+            if states.contains(where: { if case .running = $0 { true } else { false } }) {
+                badge = String(localized: "In Use")
+            } else if states.contains(.unknown) {
+                badge = String(localized: "Not Checked")
+            }
+        }
+        let ticked = selected && badge == nil
+        return ResultItem(id: "app-caches:\(id)", title: title, subtitle: Paths.abbreviate(shown), size: size, url: shown,
+                          action: .trashFiles(folders), selectedByDefault: ticked, badge: badge, costsNothing: ticked)
     }
 
     @Sendable static func simulatorRuntimes() -> ResultGroup {

@@ -993,6 +993,8 @@ Cliquez pour ouvrir l’Analyse complète.";
 "macOS keeps it on this Mac" = "macOS le garde sur ce Mac";
 "Changed in the last few minutes" = "Modifié ces dernières minutes";
 "%@ kept only in iCloud" = "%@ gardés uniquement dans iCloud";
+"App Data Caches" = "Caches des données d’apps";
+"Caches that Electron apps and sandboxed apps keep in their own folders. Apps rebuild them; those of open apps are left for you to check." = "Caches que les apps Electron et les apps isolées gardent dans leurs propres dossiers. Les apps les reconstruisent ; ceux des apps ouvertes sont à vérifier.";
 
 "Incomplete Downloads" = "Téléchargements incomplets";
 "Last written %@" = "Dernière écriture %@";
