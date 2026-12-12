@@ -13,9 +13,16 @@ BUILD_NUMBER=${BUILD_NUMBER:-$(git rev-list --count HEAD 2>/dev/null || echo 1)}
 SIGN_ID=${SIGN_ID:--}
 BUNDLE_ID=io.github.manuelebeh.TidyMac
 
+# The command line tool carries its version in a section of its own, so it knows it wherever it is copied to. A file
+# in build/ and not in a temporary folder: the linker reads it again for each architecture.
+mkdir -p build
+printf '%s' "$VERSION" > build/tidymac-version.txt
+
 build_flags=(-c release)
 if [[ -n $UNIVERSAL ]]; then build_flags+=(--arch arm64 --arch x86_64); fi
-swift build $build_flags
+# The flags only reach the link of `tidymac-cli`: `TidyMac` is built from the same command and takes the section too,
+# which is harmless there.
+swift build $build_flags -Xlinker -sectcreate -Xlinker __TEXT -Xlinker __tidymac_ver -Xlinker build/tidymac-version.txt
 
 APP=build/TidyMac.app
 BIN=$(swift build $build_flags --show-bin-path)

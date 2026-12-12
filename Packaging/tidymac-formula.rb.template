@@ -1,0 +1,33 @@
+class Tidymac < Formula
+  desc "Look at your Mac, clean it and uninstall apps from the command-line"
+  homepage "https://github.com/manuelebeh/TidyMac"
+  url "https://github.com/manuelebeh/TidyMac/releases/download/v@VERSION@/tidymac-@VERSION@.tar.gz"
+  sha256 "@SHA256@"
+  license "MIT"
+
+  livecheck do
+    url :stable
+    strategy :github_latest
+  end
+
+  depends_on macos: :ventura
+
+  def install
+    bin.install "tidymac"
+    zsh_completion.install "completions/_tidymac"
+    bash_completion.install "completions/tidymac.bash" => "tidymac"
+    fish_completion.install "completions/tidymac.fish"
+  end
+
+  def caveats
+    <<~EOS
+      tidymac uses the Full Disk Access of the terminal it runs in. Run `tidymac doctor` to check it.
+      For the app as well, install the cask: brew install --cask #{tap.name}/tidymac
+    EOS
+  end
+
+  test do
+    assert_equal version.to_s, shell_output("#{bin}/tidymac --version").strip
+    assert_equal "doctor", JSON.parse(shell_output("#{bin}/tidymac doctor --json"))["command"]
+  end
+end

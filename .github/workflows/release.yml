@@ -1,6 +1,7 @@
 name: Release
 
-# A tag such as v1.2.3 builds the release and leaves it as a draft to review and publish by hand.
+# A tag such as v1.2.3 builds the release and leaves it as a draft to review and publish by hand. It holds the app (ZIP
+# and DMG), the command line tool on its own (tidymac-1.2.3.tar.gz), the checksums, and the Homebrew cask and formula.
 # A tag with a suffix, such as v1.0.0-rc.1, makes a pre-release.
 # Running the workflow by hand builds the same files as a downloadable artifact and publishes nothing.
 #
@@ -90,6 +91,7 @@ jobs:
           subject-path: |
             dist/TidyMac-*.zip
             dist/TidyMac-*.dmg
+            dist/tidymac-*.tar.gz
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

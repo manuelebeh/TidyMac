@@ -1,6 +1,6 @@
 # TidyMac
 
-> A free, open source Mac cleaner. The `tidymac` command line tool, bundled in the app and installed by Homebrew, looks at the Mac, cleans it and uninstalls apps with the same engines, safeguards and History as the app.
+> A free, open source Mac cleaner. The `tidymac` command line tool, bundled in the app or installed on its own by Homebrew (`brew install manuelebeh/tap/tidymac`), looks at the Mac, cleans it and uninstalls apps with the same engines, safeguards and History as the app.
 
 For an AI agent: read first, then ask, then act. Never remove anything the person has not agreed to in this conversation.
 

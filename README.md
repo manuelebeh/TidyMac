@@ -84,20 +84,26 @@ Sources/TidyCLI    the `tidymac` command line tool
 Tests/             unit tests for the core library and the command line tool
 bundle.sh          builds build/TidyMac.app
 Localization/      translations, copied into the app bundle
-Packaging/         release packaging, translation check, Homebrew cask template, app icon
+Packaging/         release packaging, translation check, Homebrew cask and formula templates, app icon
 ```
 
 ## Command line
 
 `tidymac` works on your Mac from a terminal with the same engines, safeguards and History as the app. It looks, except `clean` and `uninstall`, which move what you choose to the Trash, `receipt put-back`, which brings it back, and `ignore add` and `ignore remove`, which change the app's ignore list. It never asks for the administrator password and refuses to run with `sudo`: what needs the password is left for the app.
 
-Installing with Homebrew puts it on your `PATH`. Otherwise, **Settings › General › Command Line › Install** links it at `~/.local/bin/tidymac`, without a password; add `~/.local/bin` to your `PATH` if your terminal does not find it. It is also inside the app:
+You can have it with or without the app:
+
+- **Without the app**, with Homebrew: `brew install manuelebeh/tap/tidymac`. It installs the tool, and its completions for zsh, bash and fish, on your `PATH`.
+- **Without the app**, by hand: download `tidymac-<version>.tar.gz` from the [releases page](https://github.com/manuelebeh/TidyMac/releases) and put `tidymac` in a folder of your `PATH`. The same archive holds the completions and the license.
+- **With the app**: `brew install --cask manuelebeh/tap/tidymac` installs the app and puts the tool on your `PATH` (it replaces the formula above: one or the other). Otherwise, **Settings › General › Command Line › Install** links it at `~/.local/bin/tidymac`, without a password; add `~/.local/bin` to your `PATH` if your terminal does not find it. It is also inside the app:
 
 ```bash
 /Applications/TidyMac.app/Contents/Helpers/tidymac --help
 ```
 
-Releases that are not notarized are blocked by macOS the first time you run `tidymac`, as the app is: it waits, or ends with `killed`. Allow it in System Settings › Privacy & Security, then run it again.
+The tool knows its version wherever it is: `tidymac --version`. Compare an archive with `SHA256SUMS.txt` from the same release, and check where it was built with `gh attestation verify tidymac-<version>.tar.gz -R manuelebeh/TidyMac`.
+
+Releases that are not notarized are blocked by macOS the first time you run `tidymac`, as the app is: it waits, or ends with `killed`. Allow it in System Settings › Privacy & Security, then run it again. The Homebrew formula is not affected: macOS does not mark what Homebrew downloads for a formula.
 
 | Command | What it prints |
 |---|---|

@@ -65,25 +65,18 @@ final class CommandLineToolTests: XCTestCase {
         XCTAssertNil(CommandLineTool.refusal(user: 501))
     }
 
-    func testVersionComesFromTheAppAroundTheTool() throws {
-        let fm = FileManager.default
-        let folder = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        defer { try? fm.removeItem(at: folder) }
-        let contents = folder.appendingPathComponent("TidyMac.app/Contents")
-        try fm.createDirectory(at: contents.appendingPathComponent("Helpers"), withIntermediateDirectories: true)
-        let tool = contents.appendingPathComponent("Helpers/tidymac")
-        try Data().write(to: tool)
-        let info = ["CFBundleIdentifier": "io.github.manuelebeh.TidyMac", "CFBundleShortVersionString": "9.8.7"]
-        try PropertyListSerialization.data(fromPropertyList: info, format: .xml, options: 0)
-            .write(to: contents.appendingPathComponent("Info.plist"))
-        XCTAssertEqual(ToolVersion.read(beside: tool), "9.8.7")
+    func testVersionIsTheTextOfTheEmbeddedSection() {
+        XCTAssertEqual(ToolVersion.parse(Array("1.2.3".utf8)), "1.2.3")
+        XCTAssertEqual(ToolVersion.parse(Array("1.0.0-rc.4\n".utf8)), "1.0.0-rc.4")
+        XCTAssertEqual(ToolVersion.parse(Array(" 1.2.3 \0\0".utf8)), "1.2.3")
+        XCTAssertNil(ToolVersion.parse([]))
+        XCTAssertNil(ToolVersion.parse(Array(" \n\0".utf8)))
+        XCTAssertNil(ToolVersion.parse([0xff, 0xfe, 0x31]))
+    }
 
-        // Homebrew starts it through a link elsewhere.
-        let link = folder.appendingPathComponent("tidymac")
-        try fm.createSymbolicLink(at: link, withDestinationURL: tool)
-        XCTAssertEqual(ToolVersion.read(beside: link), "9.8.7")
-
-        XCTAssertNil(ToolVersion.read(beside: folder.appendingPathComponent("elsewhere/tidymac")))
+    /// A build outside `bundle.sh`, such as the tests, has no section and says so rather than guess.
+    func testVersionIsUnknownWithoutTheSection() {
+        XCTAssertNil(ToolVersion.current)
     }
 
     func testPressureNames() {
