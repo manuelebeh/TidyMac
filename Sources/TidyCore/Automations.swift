@@ -172,7 +172,7 @@ public enum Automations {
             return confirmed.isEmpty ? .nothing : .clean(confirmed)
         }
         guard !items.isEmpty else { return .nothing }
-        let deletesForGood = items.contains { if case .delete = $0.action { true } else { false } }
+        let deletesForGood = items.contains { $0.removal == .delete }
         if asksFirst(rule) || deletesForGood { return .ask(Set(items.map(identity))) }
         let safe = items.filter { $0.level == .safe }
         return safe.isEmpty ? .nothing : .clean(safe)

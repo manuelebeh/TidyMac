@@ -6,18 +6,18 @@ public struct Command: Hashable, Sendable {
     public let executable: String
     public let arguments: [String]
 
-    public init(_ executable: String, _ arguments: String...) { self.init(executable: executable, arguments: arguments) }
-    private init(executable: String, arguments: [String]) { self.executable = executable; self.arguments = arguments }
+    public init(_ executable: String, _ arguments: String...) { self.init(executable, arguments: arguments) }
+    init(_ executable: String, arguments: [String]) { self.executable = executable; self.arguments = arguments }
 
     /// A tool that lives wherever its installer put it (`docker`, `ollama`), found through `Shell.environment`'s PATH.
     public static func tool(_ name: String, _ arguments: String...) -> Command {
-        Command(executable: "/usr/bin/env", arguments: [name] + arguments)
+        Command("/usr/bin/env", arguments: [name] + arguments)
     }
 
     /// For the few commands that need a shell's globbing or sequencing. The text has to be known at compile time,
     /// which keeps anything read from disk out of it.
     public static func script(_ text: StaticString) -> Command {
-        Command(executable: "/bin/sh", arguments: ["-c", text.description])
+        Command("/bin/sh", arguments: ["-c", text.description])
     }
 
     /// The command as one line of a shell script.
@@ -129,7 +129,10 @@ public struct ResultItem: Identifiable, Hashable, Sendable {
         case .removeLaunchItem(_, admin: true): .review
         // The file comes back by downloading it again.
         case .evict: .review
-        default: costsNothing && removal != .delete ? .safe : .review
+        // Every other action is named, so that a new one has to be placed here by whoever adds it.
+        case .trash, .trashFiles, .trashDuplicate, .delete, .adminDelete, .homebrewUninstall, .deleteSnapshot, .prune, .run,
+             .removeLaunchItem(_, admin: false), .removeLoginItem, .open:
+            costsNothing && removal != .delete ? .safe : .review
         }
     }
 

@@ -179,7 +179,7 @@ public struct CleanupEngine: ScanEngine {
             if found.size > 0 {
                 items.append(ResultItem(id: "simctl-unavailable", title: String(localized: "Unavailable Simulators"),
                                         subtitle: String(localized: "Simulators for runtimes that are no longer installed"), size: found.size,
-                                        action: .run(Command("/usr/bin/xcrun", "simctl", "delete", "unavailable"), admin: false),
+                                        action: .run(DeveloperTools.xcrun("simctl", "delete", "unavailable"), admin: false),
                                         selectedByDefault: false))
             }
         }
@@ -191,8 +191,7 @@ public struct CleanupEngine: ScanEngine {
     /// What `simctl list devices unavailable -j` printed, or nil without developer tools: `xcrun` would then open the
     /// installer dialog, and `xcode-select -p` only reports.
     static func unavailableSimulatorsJSON() -> Data? {
-        guard Shell.run("/usr/bin/xcode-select", ["-p"]).status == 0 else { return nil }
-        let r = Shell.run("/usr/bin/xcrun", ["simctl", "list", "devices", "unavailable", "-j"])
+        guard let r = DeveloperTools.runXcrun(["simctl", "list", "devices", "unavailable", "-j"]) else { return nil }
         return r.status == 0 ? r.jsonObject : nil
     }
 
@@ -340,9 +339,8 @@ public struct CleanupEngine: ScanEngine {
     @Sendable static func simulatorRuntimes() -> ResultGroup {
         // Without developer tools, `xcrun` opens the installer dialog; `xcode-select -p` only reports.
         var items: [ResultItem] = []
-        if Shell.run("/usr/bin/xcode-select", ["-p"]).status == 0 {
-            let r = Shell.run("/usr/bin/xcrun", ["simctl", "runtime", "list", "-j"])
-            if r.status == 0 { items = simulatorRuntimeItems(json: r.jsonObject, downloadBuilds: runtimeDownloadBuilds()) }
+        if let r = DeveloperTools.runXcrun(["simctl", "runtime", "list", "-j"]), r.status == 0 {
+            items = simulatorRuntimeItems(json: r.jsonObject, downloadBuilds: runtimeDownloadBuilds())
         }
         return group("sim-runtimes", String(localized: "Simulator Runtimes"),
                      String(localized: "iOS, watchOS, tvOS and visionOS simulator images installed for Xcode. A removed runtime has to be downloaded again from Xcode before its simulators can run."),
@@ -394,7 +392,7 @@ public struct CleanupEngine: ScanEngine {
             return ResultItem(id: "sim-runtime:\(id)", title: "\(name) \(r["version"] as? String ?? "")",
                               subtitle: String(localized: "Build \(r["build"] as? String ?? "?") · \(usage)"),
                               size: (r["sizeBytes"] as? NSNumber)?.int64Value,
-                              action: .run(Command("/usr/bin/xcrun", "simctl", "runtime", "delete", id), admin: false),
+                              action: .run(DeveloperTools.xcrun("simctl", "runtime", "delete", id), admin: false),
                               selectedByDefault: false, badge: used == nil ? String(localized: "Never Used") : nil)
         }
     }
