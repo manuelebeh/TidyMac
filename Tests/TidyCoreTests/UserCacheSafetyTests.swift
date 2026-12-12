@@ -18,13 +18,13 @@ extension TidyCoreTests {
         let never = ["com.apple.bird", "CloudKit", "Coursier", "pdm", "com.apple.accountsd", "com.apple.appleaccountd",
                      "com.apple.amsaccountsd", "com.apple.akd", "com.apple.identityservicesd", "com.apple.itunescloudd",
                      "com.apple.iCloudNotificationAgent", "com.apple.AuthenticationServicesCore.AuthenticationServicesAgent",
-                     "PassKit", "com.apple.passd", "com.apple.Spotlight", "com.apple.FontRegistry", "com.apple.finder", "com.crowdstrike.falcon"]
+                     "PassKit", "com.apple.passd", "Homebrew", "com.apple.Spotlight", "com.apple.FontRegistry", "com.apple.finder", "com.crowdstrike.falcon"]
         let items = try userCacheItems(never + ["com.acme.app"], running: [])
         XCTAssertEqual(Array(items.keys), ["com.acme.app"])
     }
 
     func testToolAndBrowserCachesAreNeverPreselected() throws {
-        let review = ["Homebrew", "Google", "BraveSoftware", "Microsoft Edge", "Vivaldi", "Arc", "Dia", "com.ardia.browser",
+        let review = ["Google", "BraveSoftware", "Microsoft Edge", "Vivaldi", "Arc", "Dia", "com.ardia.browser",
                       "company.thebrowser.dia", "ms-playwright", "ms-playwright-go", "Cypress", "camoufox", "llama.cpp", "Buzz",
                       "JetBrains", "pypoetry", "pnpm", "mbx", "Adobe", "com.adobe.Photoshop", "Media Cache Files", "kitty",
                       "com.apple.Safari"]

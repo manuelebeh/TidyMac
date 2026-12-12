@@ -33,10 +33,10 @@ extension TidyCoreTests {
     }
 
     func testCachesAreSafeOnlyWhenRebuiltAndClosed() throws {
-        for name in ["com.acme.app", "com.open.app", "Homebrew"] { _ = try write("Library/Caches/\(name)/blob", 5_000) }
+        for name in ["com.acme.app", "com.open.app"] { _ = try write("Library/Caches/\(name)/blob", 5_000) }
         let running = [AppTerminator.App(pid: 1, name: "Open", bundleID: "com.open.app", bundleURL: nil)]
         let group = CleanupEngine.userCache(library: tmp.appendingPathComponent("Library"), running: running)
-        XCTAssertEqual(levels(group), ["com.acme.app": .safe, "com.open.app": .review, "Homebrew": .review])
+        XCTAssertEqual(levels(group), ["com.acme.app": .safe, "com.open.app": .review])
     }
 
     func testXcodeKeepsWhatCostsARebuildOfItsOwn() throws {

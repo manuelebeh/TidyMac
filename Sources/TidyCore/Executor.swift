@@ -232,10 +232,12 @@ public enum Executor {
                         continue
                     }
                     let r = Shell.run(command.executable, command.arguments, in: homeURL, timeout: nil)
+                    if r.status == Shell.cancelledStatus { throw Failure(String(localized: "Cancelled")) }
                     if r.status != 0 { throw Failure(r.output.isEmpty ? String(localized: "Exit \(r.status)") : r.output) }
                 case .run(let command, let admin):
                     if admin { adminItems.append((item, command.shellText, nil)); continue }
                     let r = Shell.run(command.executable, command.arguments, timeout: nil)
+                    if r.status == Shell.cancelledStatus { throw Failure(String(localized: "Cancelled")) }
                     if r.status != 0 { throw Failure(r.output.isEmpty ? String(localized: "Exit \(r.status)") : r.output) }
                 case .removeLaunchItem(let url, let admin):
                     // Before the job is stopped, so a refused item is left running as it was.
@@ -497,6 +499,9 @@ public enum Shell {
             .first { FileManager.default.isExecutableFile(atPath: $0) }
     }
 
+    /// The status of a program stopped because the run was cancelled.
+    static let cancelledStatus: Int32 = -4
+
     /// How long a reading may take. A tool that hangs, such as `docker` with a dead daemon or a Bluetooth query, would
     /// otherwise hold a scan or the menu bar for good.
     public static let defaultTimeout: TimeInterval = 60
@@ -535,19 +540,27 @@ public enum Shell {
             Log.shell.error("could not start \(launchPath, privacy: .public): \(error.localizedDescription, privacy: .public)")
             return Result(status: -1, output: error.localizedDescription)
         }
-        var timedOut = false
+        var timedOut = false, cancelled = false
         if let timeout, exited.wait(timeout: .now() + timeout) == .timedOut {
             timedOut = true
             Log.shell.error("\(launchPath, privacy: .public) took more than \(Int(timeout)) s and was stopped")
             if p.isRunning { p.terminate() }
             if exited.wait(timeout: .now() + 2) == .timedOut { kill(p.processIdentifier, SIGKILL); exited.wait() }
         } else if timeout == nil {
-            exited.wait()
+            // What the user asked for runs to its end, unless the run is cancelled: then the program is stopped, which
+            // is what Ctrl-C in `tidymac` expects of a long command.
+            while exited.wait(timeout: .now() + 0.5) == .timedOut {
+                guard Task.isCancelled else { continue }
+                if p.isRunning { p.terminate() }
+                if exited.wait(timeout: .now() + 2) == .timedOut { kill(p.processIdentifier, SIGKILL); exited.wait() }
+                cancelled = true
+                break
+            }
         }
         // A program can leave a child behind that keeps the pipe open: take what is there once it has had a moment.
         _ = output.finished.wait(timeout: .now() + 2)
         pipe.fileHandleForReading.readabilityHandler = nil
-        return Result(status: timedOut ? -2 : p.terminationStatus, output: output.text, timedOut: timedOut)
+        return Result(status: timedOut ? -2 : cancelled ? cancelledStatus : p.terminationStatus, output: output.text, timedOut: timedOut)
     }
 
     @discardableResult

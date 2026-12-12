@@ -9,6 +9,8 @@ public struct CleanupEngine: ScanEngine {
     public struct Category: Sendable {
         public let id: String
         public let title: String
+        /// How long a scan waits for it, in seconds.
+        var deadline: Double = 45
         let build: @Sendable () -> ResultGroup
     }
 
@@ -21,6 +23,8 @@ public struct CleanupEngine: ScanEngine {
         Category(id: "dev-tools", title: String(localized: "Developer Tool Caches"), build: { devToolCaches() }),
         Category(id: "sim-runtimes", title: String(localized: "Simulator Runtimes"), build: simulatorRuntimes),
         Category(id: "docker", title: String(localized: "Docker"), build: docker),
+        // Homebrew loads every formula and cask and walks its prefix before it says anything: its time follows the install.
+        Category(id: "homebrew", title: String(localized: "Homebrew"), deadline: 120, build: homebrewCleanup),
         Category(id: "ios-backups", title: String(localized: "iOS Device Backups"), build: iosBackups),
         Category(id: "ios-updates", title: String(localized: "iOS Software Updates"), build: { iosUpdates() }),
         Category(id: "broken-prefs", title: String(localized: "Broken Preferences"), build: brokenPreferences),
@@ -39,7 +43,7 @@ public struct CleanupEngine: ScanEngine {
         var groups: [ResultGroup] = []
         for category in categories where ids.contains(category.id) {
             progress(category.title)
-            if let group = await withDeadline(45, category.build), !group.isEmpty { groups.append(group) }
+            if let group = await withDeadline(category.deadline, category.build), !group.isEmpty { groups.append(group) }
         }
         return IgnoreList.apply(ResultGroup.claimOnce(groups), defaults: defaults)
     }
@@ -53,11 +57,11 @@ public struct CleanupEngine: ScanEngine {
     public static let permanent: Set<String> = ["trash"]
 
     public func scan(progress: @escaping @Sendable (String) -> Void) async -> [ResultGroup] {
-        let builders = Self.categories.filter { settings.scansCleanup($0.id) }.map(\.build)
+        let wanted = Self.categories.filter { settings.scansCleanup($0.id) }
         return await withTaskGroup(of: (Int, ResultGroup?).self) { tg in
-            for (i, b) in builders.enumerated() {
+            for (i, category) in wanted.enumerated() {
                 // A group stuck behind a privacy prompt is dropped instead of freezing the scan.
-                tg.addTask { let g = await withDeadline(45, b); if let g { progress(g.title) }; return (i, g) }
+                tg.addTask { let g = await withDeadline(category.deadline, category.build); if let g { progress(g.title) }; return (i, g) }
             }
             var out: [(Int, ResultGroup)] = []
             for await (i, g) in tg { if let g { out.append((i, g)) } }
@@ -335,6 +339,45 @@ public struct CleanupEngine: ScanEngine {
                        action: .run(.tool("docker", "system", "prune", "-f"), admin: false), selectedByDefault: false),
         ]
         return group("docker", String(localized: "Docker"), String(localized: "What `docker system prune` removes. Running containers, tagged images and volumes stay."), "shippingbox.circle", items)
+    }
+
+    /// What `brew cleanup` would remove: old versions of what is installed and old downloads. Only a preview is read
+    /// here; Homebrew does the removing, and for good.
+    @Sendable static func homebrewCleanup() -> ResultGroup {
+        var output: String?
+        if Shell.path(of: "brew") != nil {
+            let r = Shell.run("/usr/bin/env", homebrewEnvironment + ["brew", "cleanup", "-n"], timeout: 110)
+            if r.status == 0 { output = r.output }
+        }
+        return homebrewGroup(preview: output)
+    }
+
+    /// Homebrew's own housekeeping settings: no update, no analytics, no hints.
+    static let homebrewEnvironment = ["HOMEBREW_NO_AUTO_UPDATE=1", "HOMEBREW_NO_ANALYTICS=1", "HOMEBREW_NO_ENV_HINTS=1"]
+
+    /// The paths in the "Would remove: <path> (12 files, 3.4MB)" lines of `brew cleanup -n`.
+    static func homebrewPaths(_ output: String) -> [String] {
+        output.split(whereSeparator: \.isNewline).compactMap { line in
+            guard line.hasPrefix("Would remove: ") else { return nil }
+            var path = line.dropFirst("Would remove: ".count)
+            if path.hasSuffix(")"), let open = path.range(of: " (", options: .backwards) { path = path[..<open.lowerBound] }
+            return path.hasPrefix("/") ? String(path) : nil
+        }
+    }
+
+    /// One line for the whole preview, sized on disk: the figures in Homebrew's lines are rounded. Never preselected.
+    static func homebrewGroup(preview: String?) -> ResultGroup {
+        let paths = homebrewPaths(preview ?? "").map { URL(fileURLWithPath: $0) }.filter { Paths.exists($0) }
+        let size = FileSize.allocated(all: paths).reduce(0, +)
+        let items = size == 0 ? [] : [
+            ResultItem(id: "homebrew-cleanup", title: String(localized: "Homebrew: old versions and downloads"),
+                       subtitle: String(localized: "What `brew cleanup` removes: old versions of installed packages and old downloads."),
+                       size: size, action: .run(Command("/usr/bin/env", "HOMEBREW_NO_AUTO_UPDATE=1", "HOMEBREW_NO_ANALYTICS=1",
+                                                         "HOMEBREW_NO_ENV_HINTS=1", "brew", "cleanup"), admin: false),
+                       selectedByDefault: false, badge: String(localized: "Deleted for Good")),
+        ]
+        return group("homebrew", String(localized: "Homebrew"),
+                     String(localized: "Old versions and downloads Homebrew no longer needs, as `brew cleanup` would remove them."), "mug", items)
     }
 
     static func isLocalDocker(_ endpoint: String) -> Bool {
