@@ -27,6 +27,8 @@ enum UninstallerFilter: Hashable {
     }
 }
 
+enum AppsLayout: String, Hashable { case grid, list }
+
 enum UninstallerSort: String, CaseIterable {
     case name = "Name", size = "Size", lastOpened = "Last Opened"
 
@@ -58,6 +60,8 @@ struct UninstallerSheet: View {
     @State private var filter: UninstallerFilter = .all
     @State private var sort: UninstallerSort = .name
     @State private var message: String?
+    @AppStorage("appsLayout") private var layout: AppsLayout = .grid
+    @Namespace private var layoutNS
     /// What the last uninstall moved to the Trash, and what putting it back said.
     @State private var moved: [TrashMove] = []
     @State private var putBackResult: PutBackReport?
@@ -96,67 +100,56 @@ struct UninstallerSheet: View {
          [.audioPlugins]]
     }
 
+    private var margin: CGFloat { embedded ? DS.Space.page : 16 }
+
     var body: some View {
-        VStack(spacing: 0) {
-            HStack {
-                if !embedded { Text("Uninstaller").font(.title2.weight(.semibold)) }
-                TextField("Search", text: $search).textFieldStyle(.roundedBorder).frame(width: 180)
-                Picker("Show", selection: $filter) {
-                    ForEach(filters, id: \.self) { section in
-                        ForEach(section, id: \.self) { f in Text("\(f.title) (\(apps.filter(f.includes).count))").tag(f) }
-                        Divider()
-                    }
-                }
-                .fixedSize()
-                Picker("Sort by", selection: $sort) {
-                    ForEach(UninstallerSort.allCases, id: \.self) { Text($0.title).tag($0) }
-                }
-                .fixedSize()
-                Spacer()
-                if !embedded { Button("Done") { dismiss() }.keyboardShortcut(.defaultAction) }
-            }
-            .padding(.horizontal, embedded ? DS.Space.page : 16).padding(.vertical, embedded ? 8 : 16)
-            // On its own line: beside the filters there is no room for it.
-            if let message {
-                Text(message).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.horizontal, embedded ? DS.Space.page : 16).padding(.bottom, 8)
-            }
-            if blocked {
-                HStack {
-                    Button("Open App Management Settings") { NSWorkspace.shared.open(Permissions.appManagementSettings) }
-                    Spacer()
-                }
-                .padding(.horizontal, embedded ? DS.Space.page : 16).padding(.bottom, 8)
-            }
-            if !moved.isEmpty || putBackResult != nil {
-                HStack(spacing: 12) {
-                    if !moved.isEmpty { Button("Put Back") { putBack() } }
-                    if let putBackResult { PutBackSummary(result: putBackResult) }
-                    Spacer()
-                }
-                .padding(.horizontal, embedded ? DS.Space.page : 16).padding(.bottom, 8)
-            }
-            Divider()
-            HSplitView {
-                List(shown, selection: Binding(get: { selected?.id }, set: { id in select(apps.first { $0.id == id }) })) { a in
+        HStack(alignment: .top, spacing: 0) {
+            VStack(spacing: 0) {
+                // In its own window the title and Done get a line of their own: the toolbar needs the full width.
+                if !embedded {
                     HStack {
-                        Image(nsImage: NSWorkspace.shared.icon(forFile: a.url.path)).resizable().frame(width: 22, height: 22)
-                        VStack(alignment: .leading, spacing: 1) {
-                            Text(a.name)
-                            if let caption = caption(a) { Text(caption).font(.caption).foregroundStyle(.secondary) }
-                        }
+                        Text("Uninstaller").font(.title2.weight(.semibold))
                         Spacer()
-                        Text(a.size > 0 ? formatSize(a.size) : "...").foregroundStyle(.secondary)
-                    }.tag(a.id)
+                        Button("Done") { dismiss() }.keyboardShortcut(.defaultAction).buttonStyle(PrimaryButtonStyle())
+                    }
+                    .padding(.horizontal, margin).padding(.top, 16).padding(.bottom, 12)
                 }
-                .overlay { if shown.isEmpty && !apps.isEmpty { Text(emptyText).foregroundStyle(.secondary).padding() } }
-                .frame(minWidth: 320, maxHeight: .infinity)
+                toolbar.padding(.horizontal, margin).padding(.bottom, 14)
+                // On its own line: beside the filters there is no room for it.
+                if let message {
+                    Text(message).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.horizontal, margin).padding(.bottom, 10)
+                }
+                if blocked {
+                    HStack {
+                        Button("Open App Management Settings") { NSWorkspace.shared.open(Permissions.appManagementSettings) }
+                            .buttonStyle(SecondaryButtonStyle())
+                        Spacer()
+                    }
+                    .padding(.horizontal, margin).padding(.bottom, 10)
+                }
+                if !moved.isEmpty || putBackResult != nil {
+                    HStack(spacing: 12) {
+                        if !moved.isEmpty { Button("Put Back") { putBack() }.buttonStyle(SecondaryButtonStyle()) }
+                        if let putBackResult { PutBackSummary(result: putBackResult) }
+                        Spacer()
+                    }
+                    .padding(.horizontal, margin).padding(.bottom, 10)
+                }
+                appsArea
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            if selected != nil {
                 detail
-                    .padding()
-                    .frame(minWidth: 400, maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                    .frame(width: embedded ? 380 : 330)
+                    .frame(maxHeight: .infinity)
+                    .padding(.trailing, margin).padding(.bottom, embedded ? DS.Space.pageBottom : 16)
+                    .transition(.move(edge: .trailing).combined(with: .opacity))
             }
         }
+        .animation(Motion.animation(.spring(response: 0.45, dampingFraction: 0.85)), value: selected?.id)
+        .animation(Motion.animation(.easeInOut(duration: 0.2)), value: layout)
         .frame(width: embedded ? nil : 960, height: embedded ? nil : 600)
         .frame(maxWidth: embedded ? .infinity : nil, maxHeight: embedded ? .infinity : nil)
         .sheet(isPresented: Binding(get: { pending != nil }, set: { if !$0 { pending = nil } })) {
@@ -206,68 +199,207 @@ struct UninstallerSheet: View {
         current(a).size + leftovers.filter { !kept.contains($0.url) }.reduce(0) { $0 + $1.size }
     }
 
+    // MARK: Toolbar
+
+    /// A rounded pill that holds a menu's current choice.
+    private func pill(_ title: String, symbol: String) -> some View {
+        HStack(spacing: 6) {
+            Image(systemName: symbol).font(.system(size: 11.5, weight: .semibold)).foregroundStyle(.secondary)
+            Text(title).font(.system(size: 12.5, weight: .medium)).lineLimit(1)
+            Image(systemName: "chevron.down").font(.system(size: 9, weight: .bold)).foregroundStyle(.tertiary)
+        }
+        .padding(.horizontal, 12).frame(height: 32)
+        .background(Capsule().fill(DS.card))
+        .overlay(Capsule().strokeBorder(DS.border, lineWidth: 1))
+        .contentShape(Capsule())
+    }
+
+    private var toolbar: some View {
+        HStack(spacing: 8) {
+            HStack(spacing: 7) {
+                Image(systemName: "magnifyingglass").font(.system(size: 12, weight: .medium)).foregroundStyle(.secondary)
+                TextField("Search apps", text: $search).textFieldStyle(.plain).font(.system(size: 13))
+                if !search.isEmpty {
+                    Button { search = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(.tertiary) }.buttonStyle(.plain)
+                }
+            }
+            .padding(.horizontal, 12).frame(height: 32).frame(minWidth: 120, maxWidth: 250)
+            .background(Capsule().fill(DS.card))
+            .overlay(Capsule().strokeBorder(DS.border, lineWidth: 1))
+
+            Menu {
+                ForEach(Array(filters.enumerated()), id: \.offset) { _, section in
+                    Section {
+                        ForEach(section, id: \.self) { f in
+                            Button { filter = f } label: {
+                                if f == filter { Label("\(f.title) (\(apps.filter(f.includes).count))", systemImage: "checkmark") }
+                                else { Text("\(f.title) (\(apps.filter(f.includes).count))") }
+                            }
+                        }
+                    }
+                }
+            } label: { pill("\(filter.title) · \(apps.filter(filter.includes).count)", symbol: "line.3.horizontal.decrease") }
+            .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+
+            Menu {
+                ForEach(UninstallerSort.allCases, id: \.self) { o in
+                    Button { sort = o } label: { if o == sort { Label(o.title, systemImage: "checkmark") } else { Text(o.title) } }
+                }
+            } label: { pill(sort.title, symbol: "arrow.up.arrow.down") }
+            .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+
+            Spacer(minLength: 8)
+            layoutSwitch
+        }
+    }
+
+    /// Grid or list, with a highlight that slides between the two.
+    private var layoutSwitch: some View {
+        HStack(spacing: 2) {
+            ForEach([AppsLayout.grid, .list], id: \.self) { l in
+                Button { layout = l } label: {
+                    Image(systemName: l == .grid ? "square.grid.2x2.fill" : "list.bullet")
+                        .font(.system(size: 12.5, weight: .medium))
+                        .foregroundStyle(layout == l ? .primary : .secondary)
+                        .frame(width: 32, height: 26)
+                        .background {
+                            if layout == l {
+                                Capsule().fill(DS.card).overlay(Capsule().strokeBorder(DS.border, lineWidth: 0.8))
+                                    .matchedGeometryEffect(id: "layout", in: layoutNS)
+                            }
+                        }
+                        .contentShape(Capsule())
+                }
+                .buttonStyle(.plain)
+                .help(l == .grid ? String(localized: "Grid") : String(localized: "List"))
+            }
+        }
+        .padding(3).background(Capsule().fill(DS.track))
+    }
+
+    // MARK: Apps
+
+    @ViewBuilder private var appsArea: some View {
+        if apps.isEmpty {
+            VStack(spacing: 12) { ProgressView().controlSize(.regular); Text("Looking at your apps...").foregroundStyle(.secondary) }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+        } else if shown.isEmpty {
+            Text(emptyText).foregroundStyle(.secondary).multilineTextAlignment(.center).padding()
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+        } else {
+            ScrollView {
+                Group {
+                    if layout == .grid {
+                        LazyVGrid(columns: [GridItem(.adaptive(minimum: 140, maximum: 190), spacing: 14)], spacing: 14) {
+                            ForEach(shown) { a in
+                                AppCard(app: a, selected: selected?.id == a.id) { toggleSelection(a) }
+                            }
+                        }
+                    } else {
+                        LazyVStack(spacing: 6) {
+                            ForEach(shown) { a in
+                                AppListRow(app: a, caption: caption(a), selected: selected?.id == a.id) { toggleSelection(a) }
+                            }
+                        }
+                    }
+                }
+                .padding(.horizontal, margin).padding(.bottom, embedded ? DS.Space.pageBottom : 16).padding(.top, 4)
+            }
+        }
+    }
+
+    private func toggleSelection(_ a: InstalledApp) { select(selected?.id == a.id ? nil : a) }
+
+    // MARK: Detail
+
     @ViewBuilder private var detail: some View {
         if let a = selected.map(current) {
-            VStack(alignment: .leading, spacing: 10) {
-                HStack {
-                    Image(nsImage: NSWorkspace.shared.icon(forFile: a.url.path)).resizable().frame(width: 48, height: 48)
-                    VStack(alignment: .leading) {
-                        Text(a.name).font(.title2.bold())
+            VStack(alignment: .leading, spacing: 0) {
+                HStack(alignment: .top, spacing: 14) {
+                    Image(nsImage: NSWorkspace.shared.icon(forFile: a.url.path)).resizable().interpolation(.high).frame(width: 56, height: 56)
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(a.name).font(.system(size: 18, weight: .semibold)).lineLimit(2)
                         Text([a.bundleID ?? String(localized: "no bundle id"), a.store == .other ? nil : a.store.title,
                               cask.map { "Homebrew: \($0.token)" }].compactMap { $0 }.joined(separator: " · "))
-                            .foregroundStyle(.secondary)
+                            .font(.system(size: 11.5)).foregroundStyle(.secondary).lineLimit(2).textSelection(.enabled)
                     }
+                    Spacer(minLength: 0)
+                    Button { select(nil) } label: {
+                        Image(systemName: "xmark").font(.system(size: 10, weight: .bold)).foregroundStyle(.secondary)
+                            .frame(width: 24, height: 24).background(Circle().fill(DS.track))
+                    }
+                    .buttonStyle(.plain).help(String(localized: "Close"))
                 }
+                .padding(.bottom, 16)
+
                 HStack {
-                    Text("Files to remove").font(.headline)
+                    Text("Files to remove").font(.system(size: 13, weight: .semibold))
                     if loadingLeftovers { ProgressView().controlSize(.small) }
                     Spacer()
-                    Text(formatSize(chosenSize(a))).foregroundStyle(.secondary)
+                    Text(formatSize(chosenSize(a))).font(.system(size: 13, weight: .semibold)).monospacedDigit()
                 }
-                .padding(.top, 8)
-                List {
-                    Section(a.kind == .audioPlugin ? String(localized: "Plugins") : String(localized: "Applications")) {
-                        fileRow(a.url, size: a.size, toggle: nil)
-                    }
-                    ForEach(Leftover.Kind.allCases, id: \.self) { kind in
-                        let files = leftovers.filter { $0.kind == kind }
-                        if !files.isEmpty {
-                            Section(kind.title) {
-                                ForEach(files) { l in
-                                    fileRow(l.url, size: l.size, note: l.note, toggle: Binding(get: { !kept.contains(l.url) },
-                                                                                 set: { if $0 { kept.remove(l.url) } else { kept.insert(l.url) } }))
+                .padding(.bottom, 8)
+
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 14) {
+                        fileSection(a.kind == .audioPlugin ? String(localized: "Plugins") : String(localized: "Applications")) {
+                            fileRow(a.url, size: a.size, toggle: nil)
+                        }
+                        ForEach(Leftover.Kind.allCases, id: \.self) { kind in
+                            let files = leftovers.filter { $0.kind == kind }
+                            if !files.isEmpty {
+                                fileSection(kind.title) {
+                                    ForEach(files) { l in
+                                        fileRow(l.url, size: l.size, note: l.note, toggle: Binding(get: { !kept.contains(l.url) },
+                                                                                     set: { if $0 { kept.remove(l.url) } else { kept.insert(l.url) } }))
+                                        if l.id != files.last?.id { Divider().padding(.leading, 38) }
+                                    }
                                 }
                             }
                         }
                     }
                 }
-                if let cask {
-                    HStack {
-                        Button("Uninstall with Homebrew") { confirming = (a, cask) }.buttonStyle(.borderedProminent)
-                        Button("Move to Trash") { confirming = (a, nil) }
+
+                VStack(alignment: .leading, spacing: 8) {
+                    if let cask {
+                        HStack {
+                            Button("Uninstall with Homebrew") { confirming = (a, cask) }.buttonStyle(PrimaryButtonStyle()).fixedSize()
+                            Button("Move to Trash") { confirming = (a, nil) }.buttonStyle(SecondaryButtonStyle())
+                        }
+                        .disabled(loadingLeftovers)
+                        Text("Homebrew deletes the app for good: it cannot be put back. Its other files still go to the Trash.")
+                            .font(.system(size: 11.5)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    } else {
+                        Button("Uninstall") { confirming = (a, nil) }.buttonStyle(PrimaryButtonStyle()).disabled(loadingLeftovers)
                     }
-                    .disabled(loadingLeftovers)
-                    Text("Homebrew deletes the app for good: it cannot be put back. Its other files still go to the Trash.")
-                        .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-                } else {
-                    Button("Uninstall \(a.name)") { confirming = (a, nil) }.buttonStyle(.borderedProminent).disabled(loadingLeftovers)
                 }
+                .padding(.top, 14)
             }
-        } else {
-            Text("Select an app to see everything it leaves on your Mac.").foregroundStyle(.secondary)
+            .padding(DS.Space.card)
+            .card(radius: 20)
+        }
+    }
+
+    private func fileSection<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(title).font(.system(size: 11.5, weight: .semibold)).foregroundStyle(.secondary).padding(.leading, 2)
+            VStack(spacing: 0) { content() }
+                .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(DS.selection.opacity(0.5)))
         }
     }
 
     private func fileRow(_ url: URL, size: Int64, note: String? = nil, toggle: Binding<Bool>?) -> some View {
-        HStack {
-            if let toggle { Toggle(url.lastPathComponent, isOn: toggle).labelsHidden() } else { Toggle(url.lastPathComponent, isOn: .constant(true)).labelsHidden().disabled(true) }
+        HStack(spacing: 10) {
+            if let toggle { CheckBox(state: toggle.wrappedValue, label: url.lastPathComponent) { toggle.wrappedValue.toggle() } }
+            else { CheckBox(state: true, label: url.lastPathComponent) {}.disabled(true).opacity(0.5) }
             VStack(alignment: .leading, spacing: 1) {
-                Text(Paths.abbreviate(url)).lineLimit(1).truncationMode(.middle)
-                if let note { Text(note).font(.caption).foregroundStyle(.secondary) }
+                Text(Paths.abbreviate(url)).font(.system(size: 12.5)).lineLimit(1).truncationMode(.middle)
+                if let note { Text(note).font(.system(size: 11)).foregroundStyle(.secondary) }
             }
-            Spacer()
-            if size > 0 { Text(formatSize(size)).monospacedDigit().foregroundStyle(.secondary) }
+            Spacer(minLength: 6)
+            if size > 0 { Text(formatSize(size)).font(.system(size: 12)).monospacedDigit().foregroundStyle(.secondary) }
         }
+        .padding(.horizontal, 10).padding(.vertical, 8)
         .contextMenu { Button("Reveal in Finder") { NSWorkspace.shared.activateFileViewerSelecting([url]) } }
     }
 
@@ -349,5 +481,72 @@ struct UninstallerSheet: View {
                 NSApp.terminate(nil)
             }
         }
+    }
+}
+
+/// One installed app as a card: big icon, name, size. A round box in the corner shows when it is the one being looked at.
+struct AppCard: View {
+    let app: InstalledApp
+    let selected: Bool
+    let action: () -> Void
+    @State private var hover = false
+
+    var body: some View {
+        Button(action: action) {
+            VStack(spacing: 8) {
+                Image(nsImage: NSWorkspace.shared.icon(forFile: app.url.path)).resizable().interpolation(.high)
+                    .frame(width: 58, height: 58)
+                Text(app.name).font(.system(size: 13, weight: .medium)).lineLimit(1).truncationMode(.tail)
+                Text(app.size > 0 ? formatSize(app.size) : "…").font(.system(size: 12)).foregroundStyle(.secondary).monospacedDigit()
+            }
+            .padding(.vertical, 18).padding(.horizontal, 10)
+            .frame(maxWidth: .infinity)
+            .card(radius: 18, hovering: hover || selected)
+            .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(DS.accent, lineWidth: selected ? 2 : 0))
+            .overlay(alignment: .topLeading) {
+                ZStack {
+                    Circle().strokeBorder(Color.secondary.opacity(0.45), lineWidth: 1.2).opacity(selected ? 0 : 1)
+                    Circle().fill(DS.accent).opacity(selected ? 1 : 0)
+                    Image(systemName: "checkmark").font(.system(size: 9.5, weight: .heavy)).foregroundStyle(.white).opacity(selected ? 1 : 0)
+                }
+                .frame(width: 18, height: 18).padding(10)
+                .opacity(hover || selected ? 1 : 0)
+            }
+            .contentShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+        }
+        .buttonStyle(.plain)
+        .onHover { hover = $0 }
+        .transaction { $0.animation = nil }
+        .help(app.name)
+    }
+}
+
+/// The same app as a row, for the list layout.
+struct AppListRow: View {
+    let app: InstalledApp
+    let caption: String?
+    let selected: Bool
+    let action: () -> Void
+    @State private var hover = false
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 12) {
+                Image(nsImage: NSWorkspace.shared.icon(forFile: app.url.path)).resizable().interpolation(.high).frame(width: 34, height: 34)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(app.name).font(.system(size: 13.5, weight: .medium)).lineLimit(1)
+                    if let caption { Text(caption).font(.system(size: 11.5)).foregroundStyle(.secondary) }
+                }
+                Spacer(minLength: 8)
+                Text(app.size > 0 ? formatSize(app.size) : "…").font(.system(size: 13)).foregroundStyle(.secondary).monospacedDigit()
+            }
+            .padding(.horizontal, 12).padding(.vertical, 8)
+            .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(selected ? DS.accent.opacity(0.14) : hover ? DS.card : Color.clear))
+            .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(selected ? DS.accent : hover ? DS.border : Color.clear, lineWidth: selected ? 1.5 : 1))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .onHover { hover = $0 }
+        .transaction { $0.animation = nil }
     }
 }
