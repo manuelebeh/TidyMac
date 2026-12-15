@@ -42,7 +42,7 @@ enum DS {
     static let glyph = Color.adaptive(light: NSColor(hex: 0x5E5E63), dark: NSColor(hex: 0xB6B6BC))
     static let danger = Color.adaptive(light: NSColor(hex: 0xC0392B), dark: NSColor(hex: 0xFF7A6B))
 
-    static let radius: CGFloat = 14
+    static let radius: CGFloat = 18
 
     /// One spacing scale for every screen, so pages line up with each other.
     enum Space {
@@ -77,6 +77,18 @@ struct CardBackground: ViewModifier {
             .shadow(color: .black.opacity(0.05), radius: 3, y: 1)
     }
 }
+
+/// The window's sidebar material (what Finder and System Settings use).
+struct VisualEffect: NSViewRepresentable {
+    var material: NSVisualEffectView.Material = .sidebar
+    func makeNSView(context: Context) -> NSVisualEffectView {
+        let v = NSVisualEffectView()
+        v.material = material; v.blendingMode = .behindWindow; v.state = .followsWindowActiveState
+        return v
+    }
+    func updateNSView(_ v: NSVisualEffectView, context: Context) { v.material = material }
+}
+
 
 extension Module {
     /// The module's colour, as on a System Settings icon: one flat, saturated hue per area, used only on its icon badge.
@@ -156,7 +168,7 @@ struct ScreenHeader<Trailing: View>: View {
     var body: some View {
         HStack(alignment: .top, spacing: 16) {
             VStack(alignment: .leading, spacing: 3) {
-                Text(title).font(.system(size: 24, weight: .semibold)).lineLimit(1)
+                Text(title).font(.system(size: 26, weight: .bold)).lineLimit(1)
                 if let subtitle {
                     Text(subtitle).font(.system(size: 13)).foregroundStyle(.secondary).lineLimit(2)
                 }
@@ -325,10 +337,10 @@ struct EmptyState<Extra: View>: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            IconChip(symbol: symbol, tint: tint, size: 56).padding(.bottom, 16)
+            IconChip(symbol: symbol, tint: tint, size: 72).padding(.bottom, 16)
             if let title { Text(title).font(.system(size: 19, weight: .semibold)).multilineTextAlignment(.center) }
             if let message {
-                Text(message).font(.system(size: title == nil ? 15 : 13.5)).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                Text(message).font(.system(size: title == nil ? 16 : 13.5)).foregroundStyle(.secondary).multilineTextAlignment(.center)
                     .lineSpacing(2).frame(maxWidth: 440).fixedSize(horizontal: false, vertical: true).padding(.top, 8)
             }
             if let actionTitle {

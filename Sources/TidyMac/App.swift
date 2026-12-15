@@ -377,7 +377,7 @@ struct Sidebar: View {
             .padding(.horizontal, 10).padding(.top, 8).padding(.bottom, 12)
         }
         .frame(maxHeight: .infinity, alignment: .top)
-        .background(DS.sidebar)
+        .background(VisualEffect().ignoresSafeArea())
     }
 
     private var accessCard: some View {
