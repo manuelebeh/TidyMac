@@ -109,9 +109,19 @@ public enum Uninstaller {
         return path.hasPrefix(h + "/") || RemovalGuard.applicationRoots.contains { path == $0 || path.hasPrefix($0 + "/") }
     }
 
-    /// The Applications folder of every drive that is plugged in.
+    /// Whether a volume holds a macOS of its own: its system volume, or the data volume that goes with one. The apps in
+    /// there belong to that other installation, not to this one.
+    static func holdsMacOS(_ volume: URL, fm: FileManager = .default) -> Bool {
+        ["System/Library/CoreServices/SystemVersion.plist", "private/var/db/dslocal"].contains {
+            fm.fileExists(atPath: volume.appendingPathComponent($0).path)
+        }
+    }
+
+    /// The Applications folder of every drive that is plugged in, except those of another macOS. The startup disk, which
+    /// /Volumes lists as a link to "/", is one of them: /Applications is already looked in.
     static func driveFolders(volumes: URL = URL(fileURLWithPath: "/Volumes"), fm: FileManager = .default) -> [URL] {
         ((try? fm.contentsOfDirectory(at: volumes, includingPropertiesForKeys: nil)) ?? [])
+            .filter { !holdsMacOS($0, fm: fm) }
             .map { $0.appendingPathComponent("Applications") }
             .filter { var isDir: ObjCBool = false; return fm.fileExists(atPath: $0.path, isDirectory: &isDir) && isDir.boolValue }
     }
