@@ -637,25 +637,20 @@ public struct CleanupEngine: ScanEngine {
                      "sparkles", items)
     }
 
-    @Sendable static func localModels() -> ResultGroup {
-        var items: [ResultItem] = []
-        // Ollama: manifests/<registry>/<namespace>/<model>/<tag> list the blobs a model uses.
-        let ollama = Paths.home(".ollama/models")
-        let blobs = ollama.appendingPathComponent("blobs")
-        if let e = FileManager.default.enumerator(at: ollama.appendingPathComponent("manifests"), includingPropertiesForKeys: [.isRegularFileKey]) {
-            for case let m as URL in e where (try? m.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true {
-                guard let json = try? JSONSerialization.jsonObject(with: Data(contentsOf: m)) as? [String: Any] else { continue }
-                let layers = (json["layers"] as? [[String: Any]] ?? []) + [json["config"] as? [String: Any] ?? [:]]
-                let size = layers.compactMap { $0["digest"] as? String }
-                    .map { FileSize.allocated(blobs.appendingPathComponent($0.replacingOccurrences(of: ":", with: "-"))) }
-                    .reduce(0, +)
-                let name = "\(m.deletingLastPathComponent().lastPathComponent):\(m.lastPathComponent)"
-                items.append(ResultItem(id: "ollama:\(name)", title: name, subtitle: "Ollama", size: size, url: m,
-                                        action: .run(.tool("ollama", "rm", name), admin: false), selectedByDefault: false))
-            }
+    @Sendable static func localModels() -> ResultGroup { localModels(home: Paths.home) }
+
+    static func localModels(home: URL) -> ResultGroup {
+        var items = OllamaModels.list(root: home.appendingPathComponent(".ollama/models")).map { model in
+            let subtitle = model.shared > 0
+                ? String(localized: "Ollama · \(FileSize.format(model.shared)) shared with other models stays")
+                : "Ollama"
+            // No size rather than none of its own: a second tag of a model frees nothing and must still be offered.
+            return ResultItem(id: "ollama:\(model.name)", title: model.name, subtitle: subtitle,
+                              size: model.own > 0 ? model.own : nil, url: model.manifest,
+                              action: .run(.tool("ollama", "rm", model.name), admin: false), selectedByDefault: false)
         }
         // LM Studio: <root>/<publisher>/<model>
-        for root in [Paths.home(".lmstudio/models"), Paths.home(".cache/lm-studio/models")] {
+        for root in [".lmstudio/models", ".cache/lm-studio/models"].map({ home.appendingPathComponent($0) }) {
             for pub in Paths.children(root) {
                 for model in Paths.children(pub) {
                     items.append(.file(model, subtitle: "LM Studio · \(pub.lastPathComponent)", selected: false))
