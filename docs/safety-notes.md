@@ -26,6 +26,32 @@ deleted, by its position, then looked for once more. One that is no longer there
 
 `Tests/TidyCoreTests/LoginItemTests.swift`: `testTwoLoginItemsOfOneNameAreToldApartByTheirPath`.
 
+## 2026-12-20: Safari's history could be moved while a service was writing it
+
+Found in an internal review, no report. **Affected:** 1.0.0-rc.1 to 1.0.0-rc.4.
+**Introduced:** 71587bd (2026-10-27). **Fixed in:** #114.
+
+### What happened
+
+Privacy waits for Safari to be closed before it removes its browsing history. The database is opened by a service of its
+own, `com.apple.Safari.History`, which runs on with Safari closed, and nothing checked whether it had the file open.
+
+### What could be lost
+
+The history could come back or be left damaged: a database moved away from under the process writing it, with visits not
+yet written to it.
+
+### What changed
+
+Right before browser data goes, every file of the item is looked for among the open files. One held file keeps them all,
+so a database is never parted from its journal. The service running is not enough to refuse: it stays on for days
+without holding the database.
+
+### What catches it now
+
+`Tests/TidyCoreTests/SafariHistoryTests.swift`: `testHistoryWaitsForTheServiceThatHoldsIt` and
+`testHistoryStaysWhenOpenFilesCannotBeRead`.
+
 ## 2026-12-12: Uninstalling a release-channel build offered the stable app's folders
 
 Found in an internal review, no report. **Affected:** 1.0.0-rc.1, 1.0.0-rc.2 and 1.0.0-rc.3.
