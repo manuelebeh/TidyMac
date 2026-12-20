@@ -1,3 +1,4 @@
+import Combine
 import SwiftUI
 import TidyCore
 
@@ -41,8 +42,7 @@ final class MonitorModel: ObservableObject {
     /// Top Consumers are only read while the Memory or CPU details are open.
     var wantsConsumers = false
     private var fastTimer: Timer?
-    private var slowTimer: Timer?
-    private var slowRunning = false
+    private var following: AnyCancellable?
     private var ticks = 0
 
     init(background: Bool = true) {
@@ -53,11 +53,10 @@ final class MonitorModel: ObservableObject {
     /// The Screen Cleaning reminder is a suggestion, not something that needs attention.
     var needsAttention: Bool { visibleIssues.contains { $0.kind != .screenCleaning } }
 
+    /// The expensive readings are `HealthMonitor`'s, once a minute whoever is looking: the menu follows its last pass
+    /// instead of reading the same things on a timer of its own.
     func startBackground() {
-        slowTimer?.invalidate()
-        slowTimer = Timer.scheduledTimer(withTimeInterval: 120, repeats: true) { _ in Task { @MainActor in self.refreshSlow() } }
-        slowTimer?.tolerance = 30
-        Task { try? await Task.sleep(for: .seconds(3)); refreshSlow() }
+        following = HealthMonitor.shared.$latest.compactMap { $0 }.sink { [weak self] pass in self?.apply(pass) }
     }
 
     func start() {
@@ -101,26 +100,20 @@ final class MonitorModel: ObservableObject {
         }
     }
 
-    /// The expensive readings, every two minutes even while the menu is closed: Trash size, drives, Bluetooth, drive health, frozen apps and Mac Health.
-    func refreshSlow() {
-        guard !slowRunning else { return }
-        slowRunning = true
-        hungApps = HungApps.current()
+    /// Asks for a pass of the expensive readings: Trash size, drives, Bluetooth, drive health, frozen apps and Mac Health.
+    /// One under way, or one less than half a minute old, is the answer.
+    /// After something changed (a Trash emptied, an app quit) the answer has to be a new one: `fresh`.
+    func refreshSlow(fresh: Bool = false) {
+        Task { await HealthMonitor.shared.refresh(maxAge: fresh ? 0 : 30) }
+    }
+
+    private func apply(_ pass: HealthMonitor.Pass) {
+        hungApps = pass.hungApps
         if hungApps.isEmpty { confirmingForceQuit = nil }
-        let known = driveHealth
-        let fda = Permissions.hasFullDiskAccess, screenDue = ScreenCleaningSession.reminderDue
-        Task {
-            let r = await Task.detached {
-                let drive = known ?? SystemMonitor.driveHealth()
-                let trash = TrashSize.shared.read()
-                return (trash, SystemMonitor.externalDrives(), SystemMonitor.bluetoothDevices(), drive,
-                        MacHealth.current(hasFullDiskAccess: fda, screenCleaningDue: screenDue, driveHealth: drive, trash: trash))
-            }.value
-            trash = r.0; drives = r.1; bluetooth = r.2; driveHealth = r.3; health = r.4
-            if fastTimer == nil { storage = SystemMonitor.storage(); memory = SystemMonitor.memory() }
-            slowRunning = false
-            updateIssues()
-        }
+        trash = pass.trash; drives = pass.alerts.externalDrives; bluetooth = pass.alerts.bluetooth
+        driveHealth = pass.driveHealth; health = pass.health
+        if fastTimer == nil { storage = pass.alerts.storage; memory = pass.alerts.memory }
+        updateIssues()
     }
 
     func updateIssues() {
@@ -176,7 +169,7 @@ final class MonitorModel: ObservableObject {
         guard let confirmed = confirmingForceQuit else { return }
         confirmingForceQuit = nil
         HungApps.forceQuit(confirmed)
-        Task { try? await Task.sleep(for: .seconds(1.5)); refreshSlow() }
+        Task { try? await Task.sleep(for: .seconds(1.5)); refreshSlow(fresh: true) }
     }
 
     func eject(_ list: [SystemMonitor.Drive]) {
@@ -214,7 +207,7 @@ final class MonitorModel: ObservableObject {
                 return await Executor.run(items)
             }.value
             emptyingTrash = false
-            refreshSlow()
+            refreshSlow(fresh: true)
         }
     }
 
