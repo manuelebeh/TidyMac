@@ -793,3 +793,22 @@ extension TidyCoreTests {
         XCTAssertTrue(state.notified.isEmpty, "a key nobody reports any more is dropped on the next look")
     }
 }
+
+extension TidyCoreTests {
+    /// The monitor reads the disk, the battery and the memory once, and Mac Health is made from those readings.
+    func testMacHealthUsesTheReadingsItIsGiven() {
+        let tight = SystemMonitor.Storage(name: "Test", total: 100_000_000_000, available: 1_000_000_000)
+        var limits = HealthAlerts.Settings(); limits.freeSpaceLimit = 10_000_000_000
+        func ids(storage: SystemMonitor.Storage, battery: Int?, pressure: Int) -> [String] {
+            MacHealth.current(entries: [], hasFullDiskAccess: true, screenCleaningDue: false, uptime: 0, driveHealth: .good, apps: nil,
+                              skipped: SkippedRecommendations(), trash: nil, limits: limits,
+                              storage: storage, batteryHealth: .some(battery), memoryPressure: pressure).recommendations.map(\.id)
+        }
+        let worn = ids(storage: tight, battery: 60, pressure: 4)
+        XCTAssertTrue(worn.contains("space") && worn.contains("battery") && worn.contains("memory"))
+        let roomy = SystemMonitor.Storage(name: "Test", total: 100_000_000_000, available: 90_000_000_000)
+        let calm = ids(storage: roomy, battery: 95, pressure: 1)
+        XCTAssertFalse(calm.contains("space") || calm.contains("battery") || calm.contains("memory"))
+        XCTAssertFalse(ids(storage: roomy, battery: nil, pressure: 1).contains("battery"), "a Mac without a battery reading has no battery advice")
+    }
+}

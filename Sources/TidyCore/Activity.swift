@@ -392,20 +392,23 @@ public struct MacHealth: Sendable {
     ///   - apps: the last update check's findings (`AppFacts`).
     ///   - skipped: recommendations put aside for today; they do not count towards the state either.
     ///   - trash: nil without Full Disk Access.
+    ///   - storage, batteryHealth, memoryPressure: what the caller has just read, so that it is not read twice.
     public static func current(entries: [History.Entry] = History.entries, now: Date = Date(),
                                hasFullDiskAccess: Bool, screenCleaningDue: Bool,
                                uptime: TimeInterval = SystemMonitor.uptime(), driveHealth: SystemMonitor.DriveHealth? = nil,
                                apps: AppFacts? = AppFacts.load(), skipped: SkippedRecommendations = .load(),
                                trash: TrashSize.Reading? = TrashSize.shared.read(),
-                               limits: HealthAlerts.Settings = .load()) -> MacHealth {
+                               limits: HealthAlerts.Settings = .load(),
+                               storage knownStorage: SystemMonitor.Storage? = nil, batteryHealth knownBattery: Int?? = nil,
+                               memoryPressure knownPressure: Int? = nil) -> MacHealth {
         var out = assistant(uptime: uptime, driveHealth: driveHealth, apps: apps)
-        let storage = SystemMonitor.storage()
+        let storage = knownStorage ?? SystemMonitor.storage()
         if storage.total > 0, storage.available < limits.freeSpaceLimit {
             out.append(Recommendation(id: "space", title: String(localized: "You are low on space."),
                                       detail: String(localized: "Only \(FileSize.format(storage.available)) left. Remove unneeded items to reclaim space."),
                                       target: .clutter, severe: storage.available < storage.total / 50))
         }
-        if let b = SystemMonitor.battery(), let h = b.healthPercent, h < 70 {
+        if let h = knownBattery ?? SystemMonitor.battery()?.healthPercent, h < 70 {
             out.append(Recommendation(id: "battery", title: String(localized: "Critical battery health."),
                                       detail: String(localized: "Your battery is in bad condition and should be replaced soon."), target: .smartCare, severe: true))
         }
@@ -427,7 +430,7 @@ public struct MacHealth: Sendable {
             out.append(Recommendation(id: "trash", title: String(localized: "Empty the contents of your Trash Bins."),
                                       detail: String(localized: "Your Trash holds \(FileSize.format(t.size))."), target: .cleanup, severe: false))
         }
-        if SystemMonitor.memory().pressureLevel >= 4 {
+        if (knownPressure ?? SystemMonitor.memory().pressureLevel) >= 4 {
             out.append(Recommendation(id: "memory", title: String(localized: "Heavy memory usage"),
                                       detail: String(localized: "Quitting unused apps can help."), target: .performance, severe: false))
         }

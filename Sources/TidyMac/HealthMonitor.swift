@@ -6,7 +6,7 @@ import UserNotifications
 /// Checks the Mac in the background while TidyMac runs
 /// (the menu bar item keeps it alive after the window closes) and posts macOS notifications.
 @MainActor
-final class HealthMonitor: NSObject, UNUserNotificationCenterDelegate {
+final class HealthMonitor: NSObject, ObservableObject, UNUserNotificationCenterDelegate {
     static let shared = HealthMonitor()
 
     private var timer: Timer?
@@ -47,29 +47,77 @@ final class HealthMonitor: NSObject, UNUserNotificationCenterDelegate {
         Task { try? await Task.sleep(for: .seconds(5)); await check() }
     }
 
+    /// What one pass of reading found, for the alerts and for the menu bar, which used to read it all again on its own.
+    struct Pass {
+        var alerts: HealthAlerts.Readings
+        var trash: TrashSize.Reading?
+        var driveHealth: SystemMonitor.DriveHealth
+        var health: MacHealth
+        var hungApps: [NSRunningApplication]
+        var date: Date
+    }
+
+    /// The last pass. The menu bar's readings follow it.
+    @Published private(set) var latest: Pass?
+    private var running: (id: Int, task: Task<Pass, Never>)?
+    private var passes = 0
+    private var driveHealth: SystemMonitor.DriveHealth?
+
+    /// A pass of readings, or the one already under way, or the last one when it is younger than `maxAge`: opening the
+    /// menu, plugging in a drive and the minute's check all ask for the same thing, and it is read once.
+    @discardableResult
+    func refresh(maxAge: TimeInterval = 0) async -> Pass {
+        if let running { return await running.task.value }
+        if maxAge > 0, let latest, Date().timeIntervalSince(latest.date) < maxAge { return latest }
+        passes += 1
+        let id = passes
+        let task = Task { await self.read() }
+        running = (id, task)
+        let pass = await task.value
+        if running?.id == id { running = nil }
+        latest = pass
+        return pass
+    }
+
+    private func read() async -> Pass {
+        let hung = HungApps.current()
+        let names = hung.compactMap(ForceQuit.Target.init).map(\.name)
+        let fda = Permissions.hasFullDiskAccess, screenDue = ScreenCleaningSession.reminderDue
+        let known = driveHealth
+        let pass = await Task.detached { () -> Pass in
+            let memory = SystemMonitor.memory(), storage = SystemMonitor.storage(), battery = SystemMonitor.battery()
+            let trash = TrashSize.shared.read()
+            let drive = known ?? SystemMonitor.driveHealth()
+            let alerts = HealthAlerts.Readings(
+                storage: storage, memory: memory, trashSize: trash?.size, batteryHealth: battery?.healthPercent,
+                externalDrives: SystemMonitor.externalDrives(), bluetooth: SystemMonitor.bluetoothDevices(), hungApps: names,
+                // Listed even with the setting off, so turning it on does not announce every app already there.
+                trashedApps: SystemMonitor.trashedApps())
+            let health = MacHealth.current(hasFullDiskAccess: fda, screenCleaningDue: screenDue, driveHealth: drive, trash: trash,
+                                           storage: storage, batteryHealth: .some(battery?.healthPercent), memoryPressure: memory.pressureLevel)
+            return Pass(alerts: alerts, trash: trash, driveHealth: drive, health: health, hungApps: hung, date: Date())
+        }.value
+        driveHealth = pass.driveHealth
+        return pass
+    }
+
     func check(now: Date = Date()) async {
         let settings = HealthAlerts.Settings.load()
         let rules = Automations.load()
-        let needs = Automations.needs(rules)
         let wantThreats = settings.threats && now.timeIntervalSince(lastThreatCheck) >= Self.threatInterval
-        let wantTrash = settings.trashSize || needs.trash
         if wantThreats { lastThreatCheck = now }
-        let hungTargets = settings.hungApps ? HungApps.current().compactMap(ForceQuit.Target.init) : []
-        let hung = hungTargets.map(\.name)
-        let readings = await Task.detached { () -> HealthAlerts.Readings in
-            let memory = SystemMonitor.memory()
-            return HealthAlerts.Readings(
-                storage: SystemMonitor.storage(), memory: memory,
-                trashSize: wantTrash ? TrashSize.shared.read()?.size : nil,
-                batteryHealth: SystemMonitor.battery()?.healthPercent,
-                threats: wantThreats ? HealthAlerts.currentThreats() : nil,
-                topConsumer: memory.pressureLevel >= 2 ? HealthAlerts.topMemoryConsumer() : nil,
-                externalDrives: settings.externalDrives || needs.drives ? SystemMonitor.externalDrives() : [],
-                bluetooth: settings.bluetooth ? SystemMonitor.bluetoothDevices() : [],
-                hungApps: hung,
-                chromeMemory: settings.heavyChrome ? HealthAlerts.chromeMemory(SystemMonitor.consumers()) : nil,
-                // Listed even with the setting off, so turning it on does not announce every app already there.
-                trashedApps: SystemMonitor.trashedApps())
+        let pass = await refresh()
+        var readings = pass.alerts
+        let hungTargets = settings.hungApps ? pass.hungApps.compactMap(ForceQuit.Target.init) : []
+        let pressure = readings.memory.pressureLevel
+        let wantsConsumers = pressure >= 2 || settings.heavyChrome
+        (readings.threats, readings.topConsumer, readings.chromeMemory) = await Task.detached {
+            () -> ([(key: String, name: String)]?, (name: String, bytes: Int64)?, Int64?) in
+            // One look at the processes serves both the memory alert and the Chrome one.
+            let consumers = wantsConsumers ? SystemMonitor.consumers() : []
+            return (wantThreats ? HealthAlerts.currentThreats() : nil,
+                    pressure >= 2 ? consumers.max { $0.memory < $1.memory }.map { ($0.name, $0.memory) } : nil,
+                    settings.heavyChrome ? HealthAlerts.chromeMemory(consumers) : nil)
         }.value
 
         var state = HealthAlerts.State.load()
@@ -120,7 +168,7 @@ final class HealthMonitor: NSObject, UNUserNotificationCenterDelegate {
         content.userInfo = ["reveal": drive.url.path]
         guard let center else { print("alert: \(content.title) - \(content.body)"); return }
         center.add(UNNotificationRequest(identifier: "mount:\(drive.url.path)", content: content, trigger: nil))
-        // Its free space is checked right away rather than at the next minute.
+        // Its free space is checked right away rather than at the next minute, in the pass the menu shares.
         Task { await check() }
     }
 
