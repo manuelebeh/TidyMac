@@ -87,6 +87,15 @@ final class StoppingWorkTests: XCTestCase {
         XCTAssertTrue(sizes.allSatisfy { $0 < whole })
     }
 
+    func testTheProgramsAProgramStartedAreEndedWithIt() throws {
+        let file = tmp.appendingPathComponent("child")
+        let r = Shell.run("/bin/sh", ["-c", "sleep 30 & echo $! > '\(file.path)'; wait"], timeout: 0.8)
+        XCTAssertTrue(r.timedOut)
+        let child = try XCTUnwrap(pid(in: file))
+        for _ in 0..<30 where processIsRunning(child) { usleep(100_000) }
+        XCTAssertFalse(processIsRunning(child), "the child was left running")
+    }
+
     // MARK: Removals
 
     func testStoppingARemovalDoesNotEndTheProgramsItReads() async {

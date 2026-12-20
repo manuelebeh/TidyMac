@@ -637,8 +637,12 @@ public enum Shell {
             timeout == nil ? Cancellation.isRequested : token.map { $0.stopsReaders && $0.isCancelled } ?? false
         }
         func stop() {
+            // What the program started (`brew` runs `curl`, `git`...) goes with it, instead of running on unattended.
+            let children = Cancellation.descendants(of: p.processIdentifier)
             if p.isRunning { p.terminate() }
+            for child in children { kill(child, SIGTERM) }
             if exited.wait(timeout: .now() + 2) == .timedOut { kill(p.processIdentifier, SIGKILL); exited.wait() }
+            for child in children where kill(child, 0) == 0 { kill(child, SIGKILL) }
         }
         let deadline = timeout.map { DispatchTime.now() + $0 }
         var timedOut = false, cancelled = false
