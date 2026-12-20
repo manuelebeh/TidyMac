@@ -173,7 +173,13 @@ extension PerformanceEngine {
 
 /// Performance module: maintenance tasks, login items, background items.
 public struct PerformanceEngine: ScanEngine {
-    public init() {}
+    /// What a scan reads. Login items are not among the default: no public API lists them, so they are read by asking
+    /// System Events, which macOS may answer with a permission prompt. Only the tool that shows them does.
+    public enum Part: Sendable { case tasks, loginItems, backgroundItems, snapshots }
+
+    let parts: Set<Part>
+
+    public init(parts: Set<Part> = [.tasks, .backgroundItems, .snapshots]) { self.parts = parts }
 
     public struct Task: Sendable {
         public let id, title, detail, symbol: String
@@ -218,43 +224,50 @@ public struct PerformanceEngine: ScanEngine {
     }
 
     public func scan(progress: @escaping @Sendable (String) -> Void) async -> [ResultGroup] {
-        progress(String(localized: "Maintenance tasks"))
-        let lastRun = UserDefaults.standard.dictionary(forKey: "TidyMac.taskRuns") as? [String: Date] ?? [:]
-        let tasks = Self.taskItems(lastRun: lastRun)
+        var groups: [ResultGroup] = []
 
-        progress(String(localized: "Login items"))
-        let listing = Shell.osascript(Self.loginItemsScript)
-        let logins = listing.status != 0 ? [] : Self.loginRows(listing.output)
-
-        progress(String(localized: "Background items"))
-        let agents = LaunchItems.all().filter { !$0.label.hasPrefix("com.apple.") }.map { li in
-            ResultItem(id: "launch:\(li.plist.path)", title: li.label,
-                       subtitle: (li.isDaemon ? String(localized: "System daemon") : li.isSystemWide ? String(localized: "Agent for all users") : String(localized: "User agent"))
-                           + (li.isBroken ? String(localized: " · broken") : ""),
-                       url: li.plist, action: .removeLaunchItem(li.plist, admin: li.isSystemWide),
-                       selectedByDefault: false, badge: li.isBroken ? String(localized: "Broken") : nil)
-        }
-
-        let snapshots = (LocalSnapshotReader.read()?.removable ?? []).map { s in
-            ResultItem(id: "snap:\(s.uuid)", title: s.name,
-                       subtitle: String(localized: "Local Time Machine snapshot") + " · " + s.date.formatted(date: .abbreviated, time: .shortened),
-                       action: .deleteSnapshot(uuid: s.uuid, name: s.name), selectedByDefault: false)
-        }
-
-        return [
-            ResultGroup(id: "maintenance", title: String(localized: "Maintenance Tasks"),
+        if parts.contains(.tasks) {
+            progress(String(localized: "Maintenance tasks"))
+            let lastRun = UserDefaults.standard.dictionary(forKey: "TidyMac.taskRuns") as? [String: Date] ?? [:]
+            groups.append(ResultGroup(id: "maintenance", title: String(localized: "Maintenance Tasks"),
                         description: String(localized: "For when something is wrong: pick what you need. Most tasks ask for your administrator password once."),
-                        symbol: "wrench.and.screwdriver", items: tasks, verb: String(localized: "to run")),
-            ResultGroup(id: "login-items", title: String(localized: "Login Items"),
+                        symbol: "wrench.and.screwdriver", items: Self.taskItems(lastRun: lastRun), verb: String(localized: "to run")))
+        }
+
+        if parts.contains(.loginItems) {
+            progress(String(localized: "Login items"))
+            let listing = Shell.osascript(Self.loginItemsScript)
+            groups.append(ResultGroup(id: "login-items", title: String(localized: "Login Items"),
                         description: String(localized: "Apps that open automatically when you log in."), symbol: "person.badge.clock",
-                        items: logins, verb: String(localized: "to review")),
-            ResultGroup(id: "background-items", title: String(localized: "Background Items"),
+                        items: listing.status != 0 ? [] : Self.loginRows(listing.output), verb: String(localized: "to review")))
+        }
+
+        if parts.contains(.backgroundItems) {
+            progress(String(localized: "Background items"))
+            let agents = LaunchItems.all().filter { !$0.label.hasPrefix("com.apple.") }.map { li in
+                ResultItem(id: "launch:\(li.plist.path)", title: li.label,
+                           subtitle: (li.isDaemon ? String(localized: "System daemon") : li.isSystemWide ? String(localized: "Agent for all users") : String(localized: "User agent"))
+                               + (li.isBroken ? String(localized: " · broken") : ""),
+                           url: li.plist, action: .removeLaunchItem(li.plist, admin: li.isSystemWide),
+                           selectedByDefault: false, badge: li.isBroken ? String(localized: "Broken") : nil)
+            }
+            groups.append(ResultGroup(id: "background-items", title: String(localized: "Background Items"),
                         description: String(localized: "Launch agents and daemons that run in the background."), symbol: "gearshape.arrow.triangle.2.circlepath",
-                        items: agents, verb: String(localized: "to review")),
-            ResultGroup(id: "snapshots", title: String(localized: "Time Machine Snapshots"),
+                        items: agents, verb: String(localized: "to review")))
+        }
+
+        if parts.contains(.snapshots) {
+            let snapshots = (LocalSnapshotReader.read()?.removable ?? []).map { s in
+                ResultItem(id: "snap:\(s.uuid)", title: s.name,
+                           subtitle: String(localized: "Local Time Machine snapshot") + " · " + s.date.formatted(date: .abbreviated, time: .shortened),
+                           action: .deleteSnapshot(uuid: s.uuid, name: s.name), selectedByDefault: false)
+            }
+            groups.append(ResultGroup(id: "snapshots", title: String(localized: "Time Machine Snapshots"),
                         description: String(localized: "macOS removes these on its own after a day or when space runs low. Removing one is permanent. The newest and those kept for a backup disk stay."), symbol: "clock.arrow.circlepath",
-                        items: snapshots, verb: String(localized: "to remove")),
-        ].filter { !$0.isEmpty }
+                        items: snapshots, verb: String(localized: "to remove")))
+        }
+
+        return groups.filter { !$0.isEmpty }
     }
 
     public static func markRun(_ items: [ResultItem], defaults: UserDefaults = .standard) {

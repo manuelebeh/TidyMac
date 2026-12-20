@@ -5,6 +5,8 @@ import TidyCore
 enum ScanModule: String, CaseIterable, ExpressibleByArgument {
     /// The app's Full Scan.
     case full, cleanup, protection, performance, applications, clutter
+    /// Not part of `performance`: it asks System Events, which macOS may answer with a permission prompt.
+    case loginItems = "login-items"
 
     /// The same engines as the app, except that updates are only looked for when asked.
     func engine(checkUpdates: Bool, root: URL) -> any ScanEngine {
@@ -14,6 +16,7 @@ enum ScanModule: String, CaseIterable, ExpressibleByArgument {
         case .cleanup: CleanupEngine()
         case .protection: ProtectionEngine()
         case .performance: PerformanceEngine()
+        case .loginItems: PerformanceEngine(parts: [.loginItems])
         case .applications: ApplicationsEngine(updates: updates)
         case .clutter: ClutterEngine(root: root)
         }
@@ -27,7 +30,8 @@ struct ScanCommand: AsyncParsableCommand {
         discussion: """
         Without a module, runs the app's Full Scan. The app's ignore list and scan settings apply.
 
-        The performance scan asks System Events for your login items: macOS may ask to allow your terminal to do so.
+        'scan login-items' asks System Events for your login items: macOS may ask to allow your terminal to do so. \
+        The other scans never do.
         """)
 
     @Argument(help: "What to scan.")

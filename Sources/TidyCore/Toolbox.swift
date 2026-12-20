@@ -51,8 +51,9 @@ public enum Toolbox {
         }
     }
 
-    static func performance(_ ids: Set<String>) -> @Sendable () async -> [ResultGroup] {
-        { await PerformanceEngine().scan { _ in }.filter { ids.contains($0.id) } }
+    /// Reads only the parts of Performance the tool shows, so that login items are asked for by their own tool alone.
+    static func performance(_ parts: Set<PerformanceEngine.Part>) -> @Sendable () async -> [ResultGroup] {
+        { await PerformanceEngine(parts: parts).scan { _ in } }
     }
 
     static func clutter(_ pick: @escaping @Sendable ([ClutterEngine.FileInfo]) -> ResultGroup) -> @Sendable () async -> [ResultGroup] {
@@ -88,7 +89,7 @@ public enum Toolbox {
              description: String(localized: "Manage background apps and processes running on your Mac."),
              symbol: "gearshape.2.fill", module: "performance", scanTitle: String(localized: "Looking for background items..."),
              keywords: keywords("background items,background apps,background processes,launch agents,daemons,helpers,background tasks,running in background,background services"),
-             kind: .scan(performance(["background-items"]))),
+             kind: .scan(performance([.backgroundItems]))),
         Tool(id: "developerJunk", title: String(localized: "Developer Junk"),
              description: String(localized: "Clear build folders, tool caches, simulator runtimes and unused Docker data."),
              symbol: "hammer.fill", module: "cleanup", scanTitle: String(localized: "Looking for developer junk..."),
@@ -126,7 +127,7 @@ public enum Toolbox {
              description: String(localized: "Manage apps that open automatically when you start your Mac."),
              symbol: "person.badge.clock.fill", module: "performance", scanTitle: String(localized: "Looking for login items..."),
              keywords: keywords("login items,startup items,startup,startup apps,boot items,launch at login,autostart,slow startup,startup programs,login apps"),
-             kind: .scan(performance(["login-items"]))),
+             kind: .scan(performance([.loginItems]))),
         Tool(id: "mailAttachments", title: String(localized: "Mail Attachments"),
              description: String(localized: "Remove copies of attachments you opened in Mail. Copies you edited are never selected for you."),
              symbol: "paperclip", module: "cleanup", scanTitle: String(localized: "Looking for mail attachments..."),
@@ -136,7 +137,7 @@ public enum Toolbox {
              description: String(localized: "Run a set of recommended maintenance tasks to keep your Mac running smoothly."),
              symbol: "wrench.and.screwdriver.fill", module: "performance", scanTitle: String(localized: "Analyzing your Mac..."),
              keywords: keywords("maintenance,maintenance tasks,tune up,optimize,speed up mac,slow mac,reindex spotlight,flush dns,dns cache,periodic scripts,weekly maintenance"),
-             kind: .scan(performance(["maintenance"]))),
+             kind: .scan(performance([.tasks]))),
         Tool(id: "malwareFinder", title: String(localized: "Suspicious Launch Agents"),
              description: String(localized: "Find adware-like background items: unsigned, or run from a hidden folder."),
              symbol: "ladybug.fill", module: "protection", scanTitle: String(localized: "Checking background items..."),
@@ -168,7 +169,7 @@ public enum Toolbox {
              description: String(localized: "Remove local Time Machine snapshots without affecting your backups."),
              symbol: "clock.arrow.circlepath", module: "performance", scanTitle: String(localized: "Looking for local snapshots..."),
              keywords: keywords("time machine,snapshots,local snapshots,tm snapshots,time machine space,local backups,thin snapshots,remove snapshots"),
-             kind: .scan(performance(["snapshots"]))),
+             kind: .scan(performance([.snapshots]))),
         Tool(id: "trashBin", title: String(localized: "Trash Bins"),
              description: String(localized: "Empty all of the available Trash Bins on your Mac."),
              symbol: "trash.fill", module: "cleanup", scanTitle: String(localized: "Looking for junk..."),
