@@ -231,7 +231,9 @@ public struct PerformanceEngine: ScanEngine {
             let lastRun = UserDefaults.standard.dictionary(forKey: "TidyMac.taskRuns") as? [String: Date] ?? [:]
             groups.append(ResultGroup(id: "maintenance", title: String(localized: "Maintenance Tasks"),
                         description: String(localized: "For when something is wrong: pick what you need. Most tasks ask for your administrator password once."),
-                        symbol: "wrench.and.screwdriver", items: Self.taskItems(lastRun: lastRun), verb: String(localized: "to run")))
+                        symbol: "wrench.and.screwdriver",
+                        items: Self.offered(Self.taskItems(lastRun: lastRun), spotlightIsBroken: Self.spotlightIsBroken),
+                        verb: String(localized: "to run")))
         }
 
         if parts.contains(.loginItems) {
@@ -268,6 +270,29 @@ public struct PerformanceEngine: ScanEngine {
         }
 
         return groups.filter { !$0.isEmpty }
+    }
+
+    /// What `mdutil -s` says about a volume whose index is gone or in a state it does not know. An index that is on, off
+    /// by choice, read-only (macOS does that on its own) or being changed is no reason to rebuild it, and a command that
+    /// failed says nothing.
+    static func spotlightIsBroken(_ status: Int32, _ output: String) -> Bool {
+        guard status == 0 else { return false }
+        let text = output.lowercased()
+        if text.contains("indexing enabled") || text.contains("disabled") || text.contains("read-only") || text.contains("changing state") { return false }
+        return text.contains("no index") || text.contains("unknown indexing state") || text.contains("unexpected indexing state")
+    }
+
+    /// Whether the startup disk's Spotlight index needs rebuilding. Asked only when the task could be offered.
+    static func spotlightIsBroken() -> Bool {
+        let r = Shell.run("/usr/bin/mdutil", ["-s", "/"], timeout: 10)
+        return spotlightIsBroken(r.status, r.output)
+    }
+
+    /// The tasks to list in a scan: rebuilding the index is only worth offering when it is broken. `tidymac maintenance`
+    /// still lists it, for whoever asks for it.
+    static func offered(_ items: [ResultItem], spotlightIsBroken: () -> Bool) -> [ResultItem] {
+        guard items.contains(where: { $0.id == "task:reindexSpotlight" }), !spotlightIsBroken() else { return items }
+        return items.filter { $0.id != "task:reindexSpotlight" }
     }
 
     public static func markRun(_ items: [ResultItem], defaults: UserDefaults = .standard) {
