@@ -6,7 +6,7 @@ import Foundation
 public enum HealthAlerts {
 
     public struct Alert: Equatable, Sendable {
-        public enum Kind: String, Sendable { case lowDisk, trashSize, memory, battery, threat, externalFull, bluetoothLow, smartCare, hungApps, heavyChrome, trashedApp }
+        public enum Kind: String, Sendable { case lowDisk, trashSize, memory, battery, threat, externalFull, bluetoothLow, hungApps, heavyChrome, trashedApp }
         public let kind: Kind
         /// One per condition; threats get one per launch item so a new one is reported even if another is ignored.
         public let key: String
@@ -28,17 +28,11 @@ public enum HealthAlerts {
         public var externalDrives = true
         public var bluetooth = true
         public var driveConnected = true
-        /// "Remind to run regular Full Scan", every `smartCareInterval` days.
-        public var smartCareReminder = true
-        public var smartCareInterval = 7
         public var hungApps = true
         public var heavyChrome = true
         /// "Offer to uninstall applications correctly" when an app lands in the Trash.
         public var trashedApps = true
         public init() {}
-
-        /// Reminder options: Once in 3 Days, Weekly, Every 2 Weeks, Monthly.
-        public static let smartCareIntervals: [(days: Int, title: String)] = [(3, String(localized: "Once in 3 Days")), (7, String(localized: "Weekly")), (14, String(localized: "Every 2 Weeks")), (30, String(localized: "Monthly"))]
 
         public static let defaultsKey = "TidyMac.alerts"
         public static func load(_ d: UserDefaults = .standard) -> Settings {
@@ -49,9 +43,8 @@ public enum HealthAlerts {
             bool("trashSize", &s.trashSize); size("trashLimit", &s.trashLimit)
             bool("memory", &s.memory); bool("battery", &s.battery); bool("threats", &s.threats)
             bool("externalDrives", &s.externalDrives); bool("bluetooth", &s.bluetooth); bool("driveConnected", &s.driveConnected)
-            bool("smartCareReminder", &s.smartCareReminder); bool("hungApps", &s.hungApps)
+            bool("hungApps", &s.hungApps)
             bool("heavyChrome", &s.heavyChrome); bool("trashedApps", &s.trashedApps)
-            if let n = d.object(forKey: "\(defaultsKey).smartCareInterval") as? Int, n > 0 { s.smartCareInterval = n }
             return s
         }
     }
@@ -74,15 +67,13 @@ public enum HealthAlerts {
         public var chromeMemory: Int64?
         /// Apps in the Trash; nil without Full Disk Access, which leaves the known list as it was.
         public var trashedApps: [String]?
-        /// The last run that removed something, for the Full Scan reminder.
-        public var lastCleanup: Date?
         public init(storage: SystemMonitor.Storage, memory: SystemMonitor.Memory, trashSize: Int64? = nil, batteryHealth: Int? = nil,
                     threats: [(key: String, name: String)]? = nil, topConsumer: (name: String, bytes: Int64)? = nil,
                     externalDrives: [SystemMonitor.Drive] = [], bluetooth: [SystemMonitor.BluetoothDevice] = [],
-                    hungApps: [String] = [], chromeMemory: Int64? = nil, trashedApps: [String]? = nil, lastCleanup: Date? = nil) {
+                    hungApps: [String] = [], chromeMemory: Int64? = nil, trashedApps: [String]? = nil) {
             self.storage = storage; self.memory = memory; self.trashSize = trashSize; self.batteryHealth = batteryHealth
             self.threats = threats; self.topConsumer = topConsumer; self.externalDrives = externalDrives; self.bluetooth = bluetooth
-            self.hungApps = hungApps; self.chromeMemory = chromeMemory; self.trashedApps = trashedApps; self.lastCleanup = lastCleanup
+            self.hungApps = hungApps; self.chromeMemory = chromeMemory; self.trashedApps = trashedApps
         }
     }
 
@@ -134,7 +125,6 @@ public enum HealthAlerts {
         case .threat: nil
         case .externalFull: 86_400
         case .bluetoothLow: 6 * 3_600
-        case .smartCare: Double(settings.smartCareInterval) * 86_400
         case .hungApps, .heavyChrome: 6 * 3_600
         case .trashedApp: nil
         }
@@ -183,12 +173,6 @@ public enum HealthAlerts {
                              target: "smartCare"))
         }
 
-        if s.smartCareReminder, let last = r.lastCleanup, now.timeIntervalSince(last) >= Double(s.smartCareInterval) * 86_400 {
-            let days = Int(now.timeIntervalSince(last) / 86_400)
-            out.append(Alert(kind: .smartCare, key: "smartCare", title: String(localized: "It’s time to care for your Mac!"),
-                             body: String(localized: "Your last cleanup was \(days) days ago. Run Full Scan to keep your Mac clean, safe and fast."),
-                             target: "smartCare"))
-        }
         if s.hungApps, !r.hungApps.isEmpty {
             let one = r.hungApps.count == 1, names = r.hungApps.joined(separator: ", ")
             out.append(Alert(kind: .hungApps, key: "hungApps", title: String(localized: "Non-responsive applications"),

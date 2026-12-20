@@ -56,7 +56,6 @@ final class HealthMonitor: NSObject, UNUserNotificationCenterDelegate {
         if wantThreats { lastThreatCheck = now }
         let hungTargets = settings.hungApps ? HungApps.current().compactMap(ForceQuit.Target.init) : []
         let hung = hungTargets.map(\.name)
-        let lastCleanup = History.entries.last { $0.removed > 0 }?.date
         let readings = await Task.detached { () -> HealthAlerts.Readings in
             let memory = SystemMonitor.memory()
             return HealthAlerts.Readings(
@@ -70,7 +69,7 @@ final class HealthMonitor: NSObject, UNUserNotificationCenterDelegate {
                 hungApps: hung,
                 chromeMemory: settings.heavyChrome ? HealthAlerts.chromeMemory(SystemMonitor.consumers()) : nil,
                 // Listed even with the setting off, so turning it on does not announce every app already there.
-                trashedApps: SystemMonitor.trashedApps(), lastCleanup: lastCleanup)
+                trashedApps: SystemMonitor.trashedApps())
         }.value
 
         var state = HealthAlerts.State.load()

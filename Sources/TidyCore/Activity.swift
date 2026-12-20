@@ -399,7 +399,6 @@ public struct MacHealth: Sendable {
                                trash: TrashSize.Reading? = TrashSize.shared.read(),
                                limits: HealthAlerts.Settings = .load()) -> MacHealth {
         var out = assistant(uptime: uptime, driveHealth: driveHealth, apps: apps)
-        let week: TimeInterval = 7 * 86_400
         let storage = SystemMonitor.storage()
         if storage.total > 0, storage.available < limits.freeSpaceLimit {
             out.append(Recommendation(id: "space", title: String(localized: "You are low on space."),
@@ -418,15 +417,11 @@ public struct MacHealth: Sendable {
         if cleanups.isEmpty {
             out.append(Recommendation(id: "smartcare-first", title: String(localized: "Run Full Scan for the first time ever."),
                                       detail: String(localized: "Quick maintenance that takes care of the essentials."), target: .smartCare, severe: false))
-        } else if let last = cleanups.last?.date, now.timeIntervalSince(last) > week {
-            out.append(Recommendation(id: "smartcare", title: String(localized: "It's time to care for your Mac! Run Full Scan."),
-                                      detail: String(localized: "Your last cleanup was \(RelativeDateTimeFormatter().localizedString(for: last, relativeTo: now))."),
-                                      target: .smartCare, severe: false))
         }
-        let lastScan = entries.last { $0.scanned != nil }?.date
-        if lastScan.map({ now.timeIntervalSince($0) > week }) ?? true {
+        // Only for a Mac that was never checked: a clock is no reason to ask again.
+        if !entries.contains(where: { $0.scanned != nil }) {
             out.append(Recommendation(id: "malware", title: String(localized: "Check your security settings and background items."),
-                                      detail: lastScan == nil ? String(localized: "No scans yet.") : String(localized: "Last scan was over a week ago."), target: .protection, severe: false))
+                                      detail: String(localized: "No scans yet."), target: .protection, severe: false))
         }
         if let t = trash, t.size > limits.trashLimit {
             out.append(Recommendation(id: "trash", title: String(localized: "Empty the contents of your Trash Bins."),
