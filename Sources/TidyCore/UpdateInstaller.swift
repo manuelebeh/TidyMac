@@ -106,7 +106,7 @@ public enum UpdateInstaller {
         try? fm.removeItem(at: stagingRoot)
         let folder = stagingRoot.appendingPathComponent(release.version)
         try fm.createDirectory(at: folder, withIntermediateDirectories: true)
-        guard Shell.run("/usr/bin/ditto", ["-x", "-k", file.path, folder.path], timeout: 120).status == 0 else { throw Failure.damaged }
+        guard await Shell.run("/usr/bin/ditto", ["-x", "-k", file.path, folder.path], timeout: 120).status == 0 else { throw Failure.damaged }
         let app = stagedApp(release.version, in: stagingRoot)
         do {
             guard fm.fileExists(atPath: app.path) else { throw Failure.damaged }

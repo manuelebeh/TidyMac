@@ -154,9 +154,10 @@ public enum SystemMonitor {
     static func reportedBatteryHealth(now: Date = Date()) -> Int? {
         healthLock.lock(); defer { healthLock.unlock() }
         if let read = healthRead, now.timeIntervalSince(read.at) < 3_600 { return read.percent }
-        let output = Shell.run("/usr/sbin/system_profiler", ["SPPowerDataType", "-json"], timeout: 10).output
-        let percent = maximumCapacity(Data(output.utf8))
-        healthRead = (now, percent)
+        let r = Shell.run("/usr/sbin/system_profiler", ["SPPowerDataType", "-json"], timeout: 10)
+        let percent = maximumCapacity(Data(r.output.utf8))
+        // A reading that ran out of time or was stopped is asked again next time, not trusted for an hour.
+        if r.status == 0 { healthRead = (now, percent) }
         return percent
     }
 

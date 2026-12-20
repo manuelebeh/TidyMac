@@ -2,14 +2,28 @@ import XCTest
 @testable import TidyCore
 
 /// A Trash inside the test folder that cancels the run once it has taken its first item.
-private final class CancellingTrash: FileManager {
+/// Ctrl-C: the task that runs the removal is cancelled from outside, while the removal is under way on another thread.
+private final class CancellingTrash: FileManager, @unchecked Sendable {
     var trash: URL!
+    private let lock = NSLock()
+    private var task: Task<ActionReport, Never>?
+
+    func cancelling(_ task: Task<ActionReport, Never>) { lock.lock(); self.task = task; lock.unlock() }
+
+    private func cancelTask() {
+        while true {
+            lock.lock(); let task = self.task; lock.unlock()
+            if let task { task.cancel(); return }
+            usleep(1_000)
+        }
+    }
+
     override func trashItem(at url: URL, resultingItemURL: AutoreleasingUnsafeMutablePointer<NSURL?>?) throws {
         try createDirectory(at: trash, withIntermediateDirectories: true)
         let to = trash.appendingPathComponent(url.lastPathComponent)
         try moveItem(at: url, to: to)
         resultingItemURL?.pointee = to as NSURL
-        withUnsafeCurrentTask { $0?.cancel() }
+        cancelTask()
     }
 }
 
@@ -76,9 +90,11 @@ extension TidyCoreTests {
         let first = try write("one.bin", 10), second = try write("two.bin", 10)
         let fm = CancellingTrash()
         fm.trash = tmp.appendingPathComponent(".Trash")
+        let home = tmp!
         let work = Task {
-            await Executor.run([ResultItem.file(first), ResultItem.file(second)], fm: fm, home: tmp, processes: { [] }, space: nil)
+            await Executor.run([ResultItem.file(first), ResultItem.file(second)], fm: fm, home: home, processes: { [] }, space: nil)
         }
+        fm.cancelling(work)
         let report = await work.value
         XCTAssertEqual(report.succeeded.map(\.title), ["one.bin"])
         XCTAssertEqual(report.notStarted.map(\.title), ["two.bin"])

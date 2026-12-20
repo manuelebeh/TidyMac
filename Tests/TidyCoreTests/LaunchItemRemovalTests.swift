@@ -154,16 +154,20 @@ extension TidyCoreTests {
     /// With the real `launchd`, on a throwaway agent. Skipped without a graphical session.
     func testRealAgentIsStoppedBeforeItsPlistGoes() async throws {
         let domain = "gui/\(getuid())"
-        try XCTSkipIf(Shell.run("/bin/launchctl", ["print", domain]).status != 0, "no graphical session")
+        try XCTSkipIf(blockingShell("/bin/launchctl", ["print", domain]).status != 0, "no graphical session")
         let label = "com.tidymac.tests.\(UUID().uuidString)"
         let plist = try agent("Library/LaunchAgents/\(label).plist", label: label)
-        defer { _ = Shell.run("/bin/launchctl", ["bootout", "\(domain)/\(label)"]) }
-        let loaded = Shell.run("/bin/launchctl", ["bootstrap", domain, plist.path])
+        defer { _ = blockingShell("/bin/launchctl", ["bootout", "\(domain)/\(label)"]) }
+        let loaded = blockingShell("/bin/launchctl", ["bootstrap", domain, plist.path])
         XCTAssertEqual(loaded.status, 0, loaded.output)
-        XCTAssertEqual(Shell.run("/bin/launchctl", ["print", "\(domain)/\(label)"]).status, 0)
+        XCTAssertEqual(blockingShell("/bin/launchctl", ["print", "\(domain)/\(label)"]).status, 0)
 
         let report = await Executor.run([launchResult(plist, admin: false)], fm: LaunchTrash(), home: tmp, processes: { [] })
         XCTAssertEqual(report.succeeded.count, 1, report.failed.first?.1 ?? "")
-        XCTAssertNotEqual(Shell.run("/bin/launchctl", ["print", "\(domain)/\(label)"]).status, 0)
+        XCTAssertNotEqual(blockingShell("/bin/launchctl", ["print", "\(domain)/\(label)"]).status, 0)
     }
 }
+
+
+/// A program run and waited for on the spot, for a test that is `async` and has nothing to wait on but the program.
+func blockingShell(_ path: String, _ args: [String]) -> Shell.Result { Shell.run(path, args) }

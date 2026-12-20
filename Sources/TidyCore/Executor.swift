@@ -24,9 +24,9 @@ public enum Executor {
     }
 
     static func run(_ items: [ResultItem], fm: FileManager = .default, home homeURL: URL,
-                    processes: () -> [AppTerminator.App]?,
-                    artifactUsage: () -> ClutterEngine.ArtifactUsage = ClutterEngine.ArtifactUsage.current,
-                    holders: () -> FileHolders = FileHolders.current,
+                    processes: @escaping () -> [AppTerminator.App]?,
+                    artifactUsage: @escaping () -> ClutterEngine.ArtifactUsage = ClutterEngine.ArtifactUsage.current,
+                    holders: @escaping () -> FileHolders = FileHolders.current,
                     tools: ToolCaches = .live,
                     versions: ToolVersions = .live,
                     worktrees: Worktrees = .live,
@@ -34,13 +34,17 @@ public enum Executor {
                     ides: IDEData = .live,
                     cloud: CloudFiles = .live,
                     launch: LaunchJobs = LaunchJobs(),
-                    admin: (String) -> Shell.Result = Shell.runAsAdministrator,
+                    admin: @escaping (String) -> Shell.Result = Shell.runAsAdministrator,
                     space: VolumeSpace? = .live,
                     source: String? = nil,
                     onMeasure: @Sendable () -> Void = {}) async -> ActionReport {
         let before = space?.before(items, home: homeURL) ?? []
-        var report = perform(items, fm: fm, home: homeURL, processes: processes, artifactUsage: artifactUsage,
-                             holders: holders, tools: tools, versions: versions, worktrees: worktrees, drives: drives, ides: ides, cloud: cloud, launch: launch, admin: admin)
+        // Everything `perform` does waits on programs and files: not on a thread of the task pool, and with a token that
+        // a cancelled run (Ctrl-C) ends the wait of.
+        var report = await Cancellation.offload(stopsReaders: false) {
+            perform(items, fm: fm, home: homeURL, processes: processes, artifactUsage: artifactUsage,
+                    holders: holders, tools: tools, versions: versions, worktrees: worktrees, drives: drives, ides: ides, cloud: cloud, launch: launch, admin: admin)
+        }
         report.reclaimed = await space?.reclaimed(since: before, removed: report.succeeded, onMeasure: onMeasure)
         keep(&report, home: homeURL)
         History.record(report, source: source)
@@ -70,9 +74,9 @@ public enum Executor {
     }
 
     static func run(_ children: [ResultItem], after parent: ResultItem, fm: FileManager = .default, home homeURL: URL,
-                    processes: () -> [AppTerminator.App]?,
+                    processes: @escaping () -> [AppTerminator.App]?,
                     launch: LaunchJobs = LaunchJobs(),
-                    admin: (String) -> Shell.Result = Shell.runAsAdministrator,
+                    admin: @escaping (String) -> Shell.Result = Shell.runAsAdministrator,
                     space: VolumeSpace? = .live,
                     source: String? = nil) async -> ParentFirstReport {
         // When the parent needs root, what else needs it goes in the same script, so the password is asked once.
@@ -84,13 +88,17 @@ public enum Executor {
             later = children.filter { !needsRoot($0.action) }
         }
         let before = space?.before([parent] + children, home: homeURL) ?? []
-        var report = perform([parent] + rootChildren, fm: fm, home: homeURL, processes: processes, gate: gate, launch: launch, admin: admin)
+        var report = await Cancellation.offload(stopsReaders: false) {
+            perform([parent] + rootChildren, fm: fm, home: homeURL, processes: processes, gate: gate, launch: launch, admin: admin)
+        }
         let removed = report.succeeded.contains { $0.id == parent.id } && parent.url.map(isGone) == true
         if removed {
-            if let app = parent.url, app.pathExtension == "app" { forget(app) }
+            if let app = parent.url, app.pathExtension == "app" { await forget(app) }
             // The cask's own uninstall steps may have taken some of the files already.
             if case .homebrewUninstall = parent.action { later = later.filter { $0.url.map(isGone) != true } }
-            let rest = perform(later, fm: fm, home: homeURL, processes: processes, launch: launch, admin: admin)
+            let rest = await Cancellation.offload(stopsReaders: false) {
+                perform(later, fm: fm, home: homeURL, processes: processes, launch: launch, admin: admin)
+            }
             report.succeeded += rest.succeeded
             report.failed += rest.failed
             report.busy += rest.busy
@@ -104,8 +112,8 @@ public enum Executor {
     }
 
     /// So that "Open With" stops offering an app that is gone. Put Back needs nothing: the Finder registers it again.
-    private static func forget(_ app: URL) {
-        _ = Shell.run("/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister",
+    private static func forget(_ app: URL) async {
+        _ = await Shell.run("/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister",
                       ["-u", app.path])
     }
 
@@ -215,7 +223,7 @@ public enum Executor {
         // The same file twice, or a file along with its folder, would fail the second time.
         for item in ResultItem.distinct(items) {
             // Ctrl-C in `tidymac`: stop between two items, so that none is left half removed.
-            if Task.isCancelled { report.notStarted.append(item); continue }
+            if Cancellation.isRequested { report.notStarted.append(item); continue }
             do {
                 switch item.action {
                 case .trash(let url):
@@ -357,7 +365,7 @@ public enum Executor {
         // The item the others depend on was refused before reaching the script: nothing else may run.
         if gate != nil, adminItems.first?.item.url != gate { adminItems = [] }
 
-        if Task.isCancelled {
+        if Cancellation.isRequested {
             report.notStarted += adminItems.map(\.item)
         } else if !adminItems.isEmpty {
             let r = admin(adminScript(adminItems.map(\.command), guards: adminItems.map(\.guarded), gate: gate))
@@ -598,6 +606,12 @@ public enum Shell {
 
     /// Runs a program and waits for it. Past `timeout` it is stopped (nil waits for as long as it takes, for what the
     /// user asked for). Output and errors come back together.
+    ///
+    /// A program the user asked for (no `timeout`) is also stopped when the run is cancelled, which is what Ctrl-C in
+    /// `tidymac` expects. One that only reads something is stopped when the scan it belongs to is cancelled or has given
+    /// up on it (`withDeadline`), and not when a removal is: its answer would be taken for a real one.
+    ///
+    /// This waits on the thread it is called on: in code that is `async`, use the version that is.
     @discardableResult
     public static func run(_ launchPath: String, _ args: [String], in directory: URL? = nil,
                            timeout: TimeInterval? = defaultTimeout) -> Result {
@@ -618,20 +632,22 @@ public enum Shell {
             Log.shell.error("could not start \(launchPath, privacy: .public): \(error.localizedDescription, privacy: .public)")
             return Result(status: -1, output: error.localizedDescription)
         }
-        var timedOut = false, cancelled = false
-        if let timeout, exited.wait(timeout: .now() + timeout) == .timedOut {
-            timedOut = true
-            Log.shell.error("\(launchPath, privacy: .public) took more than \(Int(timeout)) s and was stopped")
+        let token = Cancellation.current
+        func stopRequested() -> Bool {
+            timeout == nil ? Cancellation.isRequested : token.map { $0.stopsReaders && $0.isCancelled } ?? false
+        }
+        func stop() {
             if p.isRunning { p.terminate() }
             if exited.wait(timeout: .now() + 2) == .timedOut { kill(p.processIdentifier, SIGKILL); exited.wait() }
-        } else if timeout == nil {
-            // What the user asked for runs to its end, unless the run is cancelled: then the program is stopped, which
-            // is what Ctrl-C in `tidymac` expects of a long command.
-            while exited.wait(timeout: .now() + 0.5) == .timedOut {
-                guard Task.isCancelled else { continue }
-                if p.isRunning { p.terminate() }
-                if exited.wait(timeout: .now() + 2) == .timedOut { kill(p.processIdentifier, SIGKILL); exited.wait() }
-                cancelled = true
+        }
+        let deadline = timeout.map { DispatchTime.now() + $0 }
+        var timedOut = false, cancelled = false
+        while exited.wait(timeout: .now() + 0.1) == .timedOut {
+            if stopRequested() { cancelled = true; stop(); break }
+            if let deadline, DispatchTime.now() >= deadline {
+                timedOut = true
+                Log.shell.error("\(launchPath, privacy: .public) took more than \(Int(timeout ?? 0)) s and was stopped")
+                stop()
                 break
             }
         }
@@ -639,6 +655,14 @@ public enum Shell {
         _ = output.finished.wait(timeout: .now() + 2)
         pipe.fileHandleForReading.readabilityHandler = nil
         return Result(status: timedOut ? -2 : cancelled ? cancelledStatus : p.terminationStatus, output: output.text, timedOut: timedOut)
+    }
+
+    /// The same, for code that is `async`: the wait is on a Dispatch thread, not on one of the task pool, and the program
+    /// is stopped when the task is cancelled.
+    @discardableResult
+    public static func run(_ launchPath: String, _ args: [String], in directory: URL? = nil,
+                           timeout: TimeInterval? = defaultTimeout) async -> Result {
+        await Cancellation.offload(stopsReaders: true) { run(launchPath, args, in: directory, timeout: timeout) }
     }
 
     @discardableResult

@@ -72,16 +72,19 @@ public enum StorageBreakdown {
 
         private struct Watcher { let kinds: [Kind]; let cont: AsyncStream<[Part]>.Continuation }
         private let lock = NSLock()
-        private let size: @Sendable (Kind) async -> Int64
+        private let size: @Sendable (Kind) async -> Int64?
+        /// Kinds whose measure was cut short: shown as far as it got, but neither kept nor given to a later look.
+        private var cutShort: Set<Kind> = []
         private let defaults: UserDefaults
         private var done: [Kind: (bytes: Int64, date: Date)] = [:]
         private var running: Set<Kind> = []
         private var watchers: [UUID: Watcher] = [:]
 
-        init(home: URL, defaults: UserDefaults = .standard, size: (@Sendable (Kind) async -> Int64)? = nil) {
+        init(home: URL, defaults: UserDefaults = .standard, size: (@Sendable (Kind) async -> Int64?)? = nil) {
             self.defaults = defaults
             self.size = size ?? { kind in
-                let sizes = await withDeadline(120) { FileSize.allocated(all: StorageBreakdown.folders(kind, home: home)) } ?? []
+                // Nil when it ran out of time or was stopped: what was measured by then is not the size.
+                guard let sizes = await withDeadline(120, { FileSize.allocated(all: StorageBreakdown.folders(kind, home: home)) }) else { return nil }
                 return sizes.reduce(0, +)
             }
         }
@@ -96,7 +99,8 @@ public enum StorageBreakdown {
                 let id = UUID()
                 lock.lock()
                 let now = Date()
-                done = done.filter { now.timeIntervalSince($0.value.date) < StorageBreakdown.cacheLife }
+                done = done.filter { now.timeIntervalSince($0.value.date) < StorageBreakdown.cacheLife && !cutShort.contains($0.key) }
+                cutShort = []
                 let ready = kinds.compactMap { k in done[k].map { Part(kind: k, bytes: $0.bytes) } }
                 let missing = kinds.filter { done[$0] == nil }
                 if missing.isEmpty {
@@ -117,10 +121,12 @@ public enum StorageBreakdown {
 
         private func forget(_ id: UUID) { lock.lock(); watchers[id] = nil; lock.unlock() }
 
-        private func finished(_ kind: Kind, bytes: Int64) {
+        private func finished(_ kind: Kind, bytes: Int64?) {
             lock.lock()
             let now = Date()
-            done[kind] = (bytes, now)
+            // Whoever is watching gets 0 rather than waiting for ever, but a later look measures it again.
+            done[kind] = (bytes ?? 0, now)
+            if bytes == nil { cutShort.insert(kind) }
             running.remove(kind)
             var complete: [(Watcher, [Part])] = []
             var progress: [(Watcher, [Part])] = []
@@ -130,10 +136,11 @@ public enum StorageBreakdown {
             }
             lock.unlock()
             for (w, parts) in progress { w.cont.yield(parts) }
+            lock.lock(); let cut = cutShort; lock.unlock()
             for (w, parts) in complete {
                 w.cont.yield(parts)
                 w.cont.finish()
-                StorageBreakdown.keep(parts, now: now, defaults)
+                if cut.isDisjoint(with: w.kinds) { StorageBreakdown.keep(parts, now: now, defaults) }
             }
         }
     }

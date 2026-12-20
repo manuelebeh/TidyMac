@@ -14,6 +14,7 @@ enum FileAge {
         for case let entry as URL in e {
             count += 1
             if let limit, count > limit { return nil }
+            if count & 255 == 0, Cancellation.isRequested { return nil }
             if let date = (try? entry.resourceValues(forKeys: keys))?.contentModificationDate, date > newest { newest = date }
         }
         return unreadable ? nil : newest
@@ -28,7 +29,10 @@ enum FileAge {
         if own > cutoff { return false }
         var unreadable = false
         guard let e = FileManager.default.enumerator(at: url, includingPropertiesForKeys: Array(keys), errorHandler: { _, _ in unreadable = true; return true }) else { return nil }
+        var visited = 0
         for case let entry as URL in e {
+            visited += 1
+            if visited & 255 == 0, Cancellation.isRequested { return nil }
             guard let date = (try? entry.resourceValues(forKeys: keys))?.contentModificationDate else { unreadable = true; continue }
             if date > cutoff { return false }
         }

@@ -116,9 +116,13 @@ public enum FileSize {
         }) else {
             return (0, [:], .wholly)
         }
+        var visited = 0
         for case let u as URL in e {
             progress?.tick()
             if progress?.isCancelled == true { break }
+            // A scan that gave up, or was stopped, ends the walk. What it measured is not the size of the folder.
+            visited += 1
+            if visited & 255 == 0, Cancellation.isRequested { break }
             let v = try? u.resourceValues(forKeys: Set(keys))
             if v?.isDirectory == true, v?.isVolume == true { e.skipDescendants(); continue }
             add(u, v)
@@ -130,8 +134,10 @@ public enum FileSize {
     public static func allocated(all urls: [URL]) -> [Int64] {
         var sizes = [Int64](repeating: 0, count: urls.count)
         let lock = NSLock()
+        // The threads that do the work are not the one that was told to stop.
+        let token = Cancellation.current
         DispatchQueue.concurrentPerform(iterations: urls.count) { i in
-            let size = allocated(urls[i])
+            let size = Cancellation.with(token) { allocated(urls[i]) }
             lock.lock(); sizes[i] = size; lock.unlock()
         }
         return sizes

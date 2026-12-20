@@ -47,11 +47,11 @@ final class FileSizeTests: XCTestCase {
         try write(outer.appendingPathComponent("file"))
         let before = FileSize.allocated(outer)
         let image = tmp.appendingPathComponent("image.dmg").path
-        guard Shell.run("/usr/bin/hdiutil", ["create", "-size", "8m", "-fs", "HFS+", "-volname", "T", image]).status == 0,
-              Shell.run("/usr/bin/hdiutil", ["attach", image, "-nobrowse", "-mountpoint", mount.path]).status == 0 else {
+        guard await Shell.run("/usr/bin/hdiutil", ["create", "-size", "8m", "-fs", "HFS+", "-volname", "T", image]).status == 0,
+              await Shell.run("/usr/bin/hdiutil", ["attach", image, "-nobrowse", "-mountpoint", mount.path]).status == 0 else {
             throw XCTSkip("No disk image can be mounted here")
         }
-        defer { Shell.run("/usr/bin/hdiutil", ["detach", mount.path, "-force"]) }
+        defer { _ = Shell.run("/usr/bin/hdiutil", ["detach", mount.path, "-force"]) as Shell.Result }
         try write(mount.appendingPathComponent("elsewhere"))
         XCTAssertEqual(FileSize.allocated(outer), before)
         let names = await SpaceLens.children(of: outer).map(\.name)
