@@ -202,9 +202,31 @@ public struct ApplicationsEngine: ScanEngine {
         return !url.path.contains("/.Trash")
     }
 
+    /// How long nothing may have been written to a folder before it is called a leftover: an app that is closed, or
+    /// that lives where this scan does not look, may still be using it.
+    static let leftoverQuietTime: TimeInterval = 30 * 86_400
+
+    /// The IDs of the apps in the Trash. Those who put an app there want its files gone, so they are listed at once. Empty
+    /// without Full Disk Access, which cannot read the Trash.
+    static func trashedIDs(trash: URL = Paths.home(".Trash"), fm: FileManager = .default) -> Set<String> {
+        Set(((try? fm.contentsOfDirectory(at: trash, includingPropertiesForKeys: nil)) ?? [])
+            .filter { $0.pathExtension == "app" }
+            .compactMap { Bundle(url: $0)?.bundleIdentifier?.lowercased() })
+    }
+
+    /// Whether a folder named `name` (an ID, in any case) may be listed: its app is in the Trash, or nothing was written
+    /// to it for a month. A folder that cannot be read is left out.
+    static func isLeftoverNow(_ url: URL, name: String, trashed: Set<String>, now: Date) -> Bool {
+        let id = name.lowercased()
+        if trashed.contains(where: { id == $0 || id.hasPrefix($0 + ".") || $0.hasPrefix(id + ".") }) { return true }
+        return FileAge.isQuiet(url, for: leftoverQuietTime, now: now) == true
+    }
+
     static func leftovers(installed: [InstalledApp], library lib: URL = Paths.library,
                           fullDiskAccess: Bool = Permissions.hasFullDiskAccess,
+                          trashed: Set<String>? = nil, now: Date = Date(),
                           isRegistered: (String) -> Bool = ApplicationsEngine.isRegistered) -> ResultGroup {
+        let trashed = trashed ?? trashedIDs()
         var ids = Set(installed.compactMap { $0.bundleID?.lowercased() })
         // The command line tool has no bundle id of its own, and TidyMac's data is never a leftover.
         ids.formUnion([BundleMigration.bundleID, Bundle.main.bundleIdentifier].compactMap { $0?.lowercased() })
@@ -223,16 +245,17 @@ public struct ApplicationsEngine: ScanEngine {
                 if ids.contains(where: { id == $0 || id.hasPrefix($0 + ".") || $0.hasPrefix(id + ".") }) { continue }
                 if vendors.contains(id.split(separator: ".").prefix(2).joined(separator: ".")) { continue }
                 if isRegistered(name) { continue }
+                guard isLeftoverNow(u, name: name, trashed: trashed, now: now) else { continue }
                 items.append(.file(u, subtitle: String(localized: "\(dir) · no matching app"), selected: false))
             }
         }
         // Data of Safari web apps that are gone. One that is installed, or that macOS still knows, keeps its data.
         let webApps = Set(installed.compactMap { SafariWebApps.uuid(of: $0) })
-        for u in SafariWebApps.orphanFolders(library: lib, known: webApps, fullDiskAccess: fullDiskAccess) where !isRegistered(u.lastPathComponent) {
+        for u in SafariWebApps.orphanFolders(library: lib, known: webApps, fullDiskAccess: fullDiskAccess) where !isRegistered(u.lastPathComponent) && isLeftoverNow(u, name: u.lastPathComponent, trashed: trashed, now: now) {
             items.append(.file(u, subtitle: String(localized: "Safari web app data · no matching web app"), selected: false))
         }
         return ResultGroup(id: "leftovers", title: String(localized: "App Leftovers"),
-                           description: String(localized: "Support files of apps that are no longer installed."),
+                           description: String(localized: "Support files of apps that are no longer installed. Folders written to in the last 30 days are left out, unless their app is in the Trash."),
                            symbol: "shippingbox", items: items.filter { ($0.size ?? 0) > 0 }.sorted { ($0.size ?? 0) > ($1.size ?? 0) },
                            verb: String(localized: "to remove"))
     }

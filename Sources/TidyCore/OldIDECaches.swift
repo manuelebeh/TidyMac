@@ -94,18 +94,7 @@ enum OldIDECaches {
     }
 
     /// The newest change inside `url`, or nil when it has too many entries to look through.
-    static func lastChange(_ url: URL) -> Date? {
-        let keys: [URLResourceKey] = [.contentModificationDateKey]
-        guard let e = FileManager.default.enumerator(at: url, includingPropertiesForKeys: keys, errorHandler: { _, _ in true }) else { return nil }
-        var newest = (try? url.resourceValues(forKeys: Set(keys)))?.contentModificationDate ?? .distantFuture
-        var count = 0
-        for case let entry as URL in e {
-            count += 1
-            if count > ageLimit { return nil }
-            if let date = (try? entry.resourceValues(forKeys: Set(keys)))?.contentModificationDate, date > newest { newest = date }
-        }
-        return newest
-    }
+    static func lastChange(_ url: URL) -> Date? { FileAge.newestChange(url, limit: ageLimit) }
 
     /// Why `url` must not go now, or nil: it has to still be a folder of a version nobody installed.
     static func refusal(for url: URL, home: URL, installed: Set<String>?) -> String? {

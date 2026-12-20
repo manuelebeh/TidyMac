@@ -146,6 +146,10 @@ final class BinaryTests: XCTestCase {
         let content = Data(repeating: 7, count: 200_000)
         for name in ["a.bin", "b.bin"] { try content.write(to: folder.appendingPathComponent(name)) }
         try content.write(to: gone.appendingPathComponent("data"))
+        // A leftover is only one once nothing has written to it for a month.
+        for url in [gone.appendingPathComponent("data"), gone] {
+            try FileManager.default.setAttributes([.modificationDate: Date().addingTimeInterval(-40 * 86_400)], ofItemAtPath: url.path)
+        }
         let before = try snapshot()
 
         func items(_ data: Data) throws -> [[String: Any]] {

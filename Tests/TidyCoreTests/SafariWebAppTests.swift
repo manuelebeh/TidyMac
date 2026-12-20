@@ -79,12 +79,12 @@ extension TidyCoreTests {
         let b = try webApp("Chat", uuid: Self.uuidB)
         try shareData(of: [Self.uuidA, Self.uuidB])
         let library = tmp.appendingPathComponent("home/Library")
-        let items = ApplicationsEngine.leftovers(installed: [b], library: library, fullDiskAccess: true) { _ in false }.items
+        let items = ApplicationsEngine.leftovers(installed: [b], library: library, fullDiskAccess: true, now: Date().addingTimeInterval(40 * 86_400)) { _ in false }.items
         XCTAssertEqual(items.count, 2)
         XCTAssertTrue(items.allSatisfy { $0.url?.lastPathComponent.hasSuffix(Self.uuidA) == true && !$0.selectedByDefault })
         // A web app macOS still knows, or none at all without Full Disk Access, leaves nothing to offer.
-        XCTAssertTrue(ApplicationsEngine.leftovers(installed: [b], library: library, fullDiskAccess: true) { _ in true }.items.isEmpty)
-        XCTAssertTrue(ApplicationsEngine.leftovers(installed: [b], library: library, fullDiskAccess: false) { _ in false }.items.isEmpty)
+        XCTAssertTrue(ApplicationsEngine.leftovers(installed: [b], library: library, fullDiskAccess: true, now: Date().addingTimeInterval(40 * 86_400)) { _ in true }.items.isEmpty)
+        XCTAssertTrue(ApplicationsEngine.leftovers(installed: [b], library: library, fullDiskAccess: false, now: Date().addingTimeInterval(40 * 86_400)) { _ in false }.items.isEmpty)
     }
 
     func testTheFoldersOfAWebAppCanGoToTheTrash() throws {

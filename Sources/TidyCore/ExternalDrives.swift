@@ -139,18 +139,7 @@ enum ExternalDrives {
     }
 
     /// The newest change in `url` or below it; nil when it holds too many entries to look through.
-    static func newestChange(_ url: URL, limit: Int = 20_000) -> Date? {
-        let keys: Set<URLResourceKey> = [.contentModificationDateKey]
-        var newest = (try? url.resourceValues(forKeys: keys))?.contentModificationDate ?? .distantFuture
-        guard let e = FileManager.default.enumerator(at: url, includingPropertiesForKeys: Array(keys), errorHandler: { _, _ in true }) else { return newest }
-        var count = 0
-        for case let entry as URL in e {
-            count += 1
-            if count > limit { return nil }
-            if let date = (try? entry.resourceValues(forKeys: keys))?.contentModificationDate, date > newest { newest = date }
-        }
-        return newest
-    }
+    static func newestChange(_ url: URL, limit: Int = 20_000) -> Date? { FileAge.newestChange(url, limit: limit) }
 
     // MARK: Before it goes
 
