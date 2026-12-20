@@ -27,3 +27,25 @@ extension TidyCoreTests {
         }
     }
 }
+
+extension TidyCoreTests {
+    /// Reading the source rather than running the scan: running it would ask System Events.
+    func testOnlyTheLoginItemsToolAsksSystemEvents() throws {
+        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("../../Sources/TidyCore").standardized
+        let performance = try String(contentsOf: root.appendingPathComponent("PerformanceEngine.swift"), encoding: .utf8)
+        XCTAssertEqual(performance.components(separatedBy: "Shell.osascript(Self.loginItemsScript)").count - 1, 1)
+        XCTAssertTrue(performance.contains("if parts.contains(.loginItems) {\n            progress(String(localized: \"Login items\"))"))
+        XCTAssertFalse(PerformanceEngine().parts.contains(.loginItems))
+        XCTAssertEqual(PerformanceEngine(parts: [.tasks]).parts, [.tasks])
+        let smart = try String(contentsOf: root.appendingPathComponent("SmartCareEngine.swift"), encoding: .utf8)
+        XCTAssertTrue(smart.contains("PerformanceEngine(parts: [.tasks])"))
+    }
+
+    func testEachToolReadsOnlyItsOwnPart() async {
+        for tool in Toolbox.tools where ["backgroundItems", "maintenanceTasks", "timeMachineSnapshot"].contains(tool.id) {
+            guard case .scan(let build) = tool.kind else { return XCTFail(tool.id) }
+            let ids = Set(await build().map(\.id))
+            XCTAssertFalse(ids.contains("login-items"), tool.id)
+        }
+    }
+}
