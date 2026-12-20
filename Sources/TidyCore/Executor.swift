@@ -322,9 +322,11 @@ public enum Executor {
                         return to as URL?
                     }
                     if report.moved.last?.itemID == item.id { report.moved[report.moved.count - 1].loadedIn = loaded }
-                case .removeLoginItem(let name):
-                    let r = Shell.osascript("tell application \"System Events\" to delete login item \(Shell.appleScriptString(name))", timeout: nil)
+                case .removeLoginItem(let name, let path):
+                    let r = Shell.osascript(PerformanceEngine.removalScript(name: name, path: path), timeout: nil)
                     if r.status != 0 { throw Failure(r.output) }
+                    if r.output == "missing" { throw Failure(String(localized: "Changed since the scan")) }
+                    if r.output != "removed" { throw Failure(String(localized: "macOS kept this login item")) }
                 case .evict(let url):
                     // The copy may have changed, or stopped being droppable, since the scan: read it all again.
                     try unchanged(url, item)

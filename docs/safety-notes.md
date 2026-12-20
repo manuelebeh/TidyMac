@@ -3,6 +3,29 @@
 Every time TidyMac removed, or could have removed, something it should not have. Each entry names the test that would
 catch it again. A lesson that is only written down is not done.
 
+## 2026-12-20: Removing a login item could remove another with the same name
+
+Found in an internal review, no report. **Affected:** 1.0.0-rc.1 to 1.0.0-rc.4.
+**Introduced:** bcf093b (2026-10-27). **Fixed in:** #115.
+
+### What happened
+
+Login items were listed and removed by name alone. With two of the same name, `delete login item "name"` takes the
+first, whichever one was ticked.
+
+### What could be lost
+
+The setting that opens an app at login: the one kept, not the one chosen. No file was touched.
+
+### What changed
+
+An item is its name and its path. Right before removing, both lists are read again and only the entry matching both is
+deleted, by its position, then looked for once more. One that is no longer there is reported, and nothing else goes.
+
+### What catches it now
+
+`Tests/TidyCoreTests/LoginItemTests.swift`: `testTwoLoginItemsOfOneNameAreToldApartByTheirPath`.
+
 ## 2026-12-20: Safari's history could be moved while a service was writing it
 
 Found in an internal review, no report. **Affected:** 1.0.0-rc.1 to 1.0.0-rc.4.

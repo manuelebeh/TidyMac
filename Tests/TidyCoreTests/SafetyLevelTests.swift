@@ -27,7 +27,7 @@ extension TidyCoreTests {
 
     func testNothingIsSafeUnlessAnEngineSaysSo() {
         let url = URL(fileURLWithPath: "/nowhere/x")
-        for action: ItemAction in [.trash(url), .run(Command("/usr/bin/true"), admin: false), .removeLoginItem(name: "x"), .open(url)] {
+        for action: ItemAction in [.trash(url), .run(Command("/usr/bin/true"), admin: false), .removeLoginItem(name: "x", path: "/x"), .open(url)] {
             XCTAssertEqual(ResultItem(title: "x", action: action).level, .review, "\(action)")
         }
     }
