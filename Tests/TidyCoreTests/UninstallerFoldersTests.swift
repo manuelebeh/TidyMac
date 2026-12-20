@@ -42,4 +42,20 @@ final class UninstallerFoldersTests: XCTestCase {
         let apps = Uninstaller.installedApps(home: home, system: system, extraFolders: [])
         XCTAssertEqual(apps.map(\.name), ["OBS"])
     }
+
+    func testAppsOfAnotherMacOSAreNotListed() throws {
+        let fm = FileManager.default
+        let system = root.appendingPathComponent("system"), home = root.appendingPathComponent("home")
+        let volumes = system.appendingPathComponent("Volumes")
+        func app(_ path: String) throws { try fm.createDirectory(at: volumes.appendingPathComponent(path), withIntermediateDirectories: true) }
+        try app("Plain/Applications/Paint.app")
+        // Another macOS: its system volume, and the data volume that goes with it.
+        try app("Other macOS/Applications/Old.app")
+        try app("Other macOS/System/Library/CoreServices")
+        try Data().write(to: volumes.appendingPathComponent("Other macOS/System/Library/CoreServices/SystemVersion.plist"))
+        try app("Other macOS - Data/Applications/Older.app")
+        try app("Other macOS - Data/private/var/db/dslocal")
+        let names = Uninstaller.installedApps(home: home, system: system, extraFolders: []).map(\.name)
+        XCTAssertEqual(names, ["Paint"])
+    }
 }
