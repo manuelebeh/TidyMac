@@ -155,6 +155,8 @@
 "Categories to scan using Cleanup:" = "Catégories à analyser avec Nettoyage :";
 "Changed since the scan" = "Modifié depuis l’analyse";
 "Safari is still saving its history. Try again in a moment." = "Safari enregistre encore son historique. Réessayez dans un instant.";
+"Steam has no record of this folder. Check what it holds." = "Steam n’a aucune fiche pour ce dossier. Vérifiez ce qu’il contient.";
+"Shared by several Steam games. Removing it removes them all." = "Partagé par plusieurs jeux Steam. Le supprimer les supprime tous.";
 "Charging" = "En charge";
 "Check History" = "Historique des vérifications";
 "Check Now" = "Vérifier";
@@ -441,6 +443,7 @@
 "Microphone" = "Micro";
 "Missing: %@" = "Introuvable : %@";
 "Mode" = "Mode";
+"Ollama · %@ shared with other models stays" = "Ollama · %@ partagés avec d’autres modèles restent";
 "Models downloaded with Ollama and LM Studio. Removing one means downloading it again before use." = "Modèles téléchargés avec Ollama et LM Studio. Un modèle supprimé doit être téléchargé de nouveau avant utilisation.";
 "Modules to scan using Full Scan:" = "Modules à analyser avec Analyse complète :";
 "Monthly change" = "Évolution mensuelle";

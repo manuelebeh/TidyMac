@@ -87,7 +87,7 @@ struct UninstallPlan: TextReport {
             return Item(path: url.path, kind: kind, sizeBytes: size, preselected: preselected && refused == nil, note: note,
                         action: ScanReport.name(action), removal: ScanReport.name(removal), admin: permanent, refused: refused)
         }
-        var items = [item(app.url, kind: "app", size: size, preselected: true, note: nil,
+        var items = [item(app.removalURL, kind: "app", size: size, preselected: true, note: nil,
                           action: Uninstaller.removalAction(for: app, home: home))]
         items += leftovers.map {
             item($0.url, kind: $0.kind.rawValue.lowercased().replacingOccurrences(of: " ", with: "_"), size: $0.size,
@@ -95,7 +95,7 @@ struct UninstallPlan: TextReport {
         }
         return UninstallPlan(version: version, name: app.name, bundleId: app.bundleID, homebrewCask: cask,
                              fullDiskAccess: fullDiskAccess,
-                             running: AppTerminator.related(to: [app.url] + leftovers.map(\.url), among: open).map(\.name).sorted(),
+                             running: AppTerminator.related(to: [app.url, app.removalURL] + leftovers.map(\.url), among: open).map(\.name).sorted(),
                              totalBytes: items.reduce(0) { $0 + $1.sizeBytes },
                              preselectedBytes: items.filter(\.preselected).reduce(0) { $0 + $1.sizeBytes }, items: items)
     }
@@ -202,7 +202,7 @@ struct UninstallCommand: AsyncParsableCommand {
         Output.progress("installed apps")
         let installed = Uninstaller.installedApps()
         guard let app, !list else {
-            let sizes = FileSize.allocated(all: installed.map(\.url))
+            let sizes = FileSize.allocated(all: installed.map(\.removalURL))
             let report = AppList(version: ToolVersion.current, apps: zip(installed, sizes).map {
                 AppList.app($0, size: $1, cask: HomebrewCask.owner(of: $0.url)?.token)
             })
