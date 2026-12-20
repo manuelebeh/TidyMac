@@ -3,9 +3,10 @@ import XCTest
 @testable import TidyCore
 
 final class ScanReportTests: XCTestCase {
-    private func report(_ items: [ResultItem], fullDiskAccess: Bool = true) -> ScanReport {
+    /// `timedOut` is given: by default the report reads a count the whole test process shares.
+    private func report(_ items: [ResultItem], fullDiskAccess: Bool = true, timedOut: Bool = false) -> ScanReport {
         let group = ResultGroup(id: "g", title: "Group", description: "About", symbol: "trash", items: items)
-        return ScanReport(module: "cleanup", groups: [group], fullDiskAccess: fullDiskAccess, duration: 1.24, version: nil)
+        return ScanReport(module: "cleanup", groups: [group], fullDiskAccess: fullDiskAccess, duration: 1.24, version: nil, timedOut: timedOut)
     }
 
     /// Scripts read this: a change here is a change of `schema_version`.
@@ -96,6 +97,12 @@ final class ScanReportTests: XCTestCase {
         XCTAssertEqual(report.safeBytes, 5)
         XCTAssertTrue(report.text.contains("safe · to the Trash"))
         XCTAssertTrue(report.text.contains("review · deleted for good"))
+    }
+
+    func testAScanThatLeftSomethingOutIsPartial() {
+        let report = report([], timedOut: true)
+        XCTAssertEqual(report.scanStatus, "partial")
+        XCTAssertTrue(report.text.contains("part of it took too long"))
     }
 
     func testScanWithoutFullDiskAccessIsPartial() {
