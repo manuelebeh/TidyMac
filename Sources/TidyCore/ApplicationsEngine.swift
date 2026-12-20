@@ -142,11 +142,15 @@ public struct ApplicationsEngine: ScanEngine {
             let v = info["CFBundleShortVersionString"] as? String ?? info["CFBundleVersion"] as? String ?? "0"
             return (app, feed, v, info["CFBundleVersion"] as? String)
         }
+        let now = Date()
         return await withTaskGroup(of: Update?.self) { tg in
             for (app, feed, current, build) in candidates {
+                // Read here, off the network task: it asks the preferences of the other app.
+                let group = AppcastParser.updateGroup(of: app)
                 tg.addTask {
                     guard let (data, _) = try? await URLSession.shared.data(from: feed),
-                          let latest = AppcastParser.latest(in: data) else { return nil }
+                          let latest = AppcastParser.latest(in: data, rollout: .init(group: group, now: now, hostVersion: build ?? current))
+                    else { return nil }
                     // Sparkle itself compares build numbers (sparkle:version vs CFBundleVersion).
                     let newer = if let lb = latest.build, let build { Version(lb) > Version(build) }
                                 else { Version(latest.version) > Version(current) }
@@ -257,15 +261,55 @@ public struct ApplicationsEngine: ScanEngine {
 
 public enum AppcastParser {
     /// `version` is the display version; `build` is `sparkle:version` when the feed has both.
-    public struct Entry { public let version: String; public let build: String?; public let url: URL? }
+    public struct Entry {
+        public let version: String
+        public let build: String?
+        public let url: URL?
+        /// When the developer published it, if the feed says so in a form Sparkle reads.
+        public var date: Date?
+        /// A gradual release: each of the seven groups of users waits this many seconds more than the one before.
+        public var rolloutInterval: TimeInterval?
+        /// `sparkle:criticalUpdate`: for everyone, or only for those on a version below `criticalBelow`.
+        public var critical = false
+        public var criticalBelow: String?
 
-    /// Returns the highest version announced in a Sparkle appcast.
-    public static func latest(in data: Data) -> Entry? {
+        /// Whether the update has reached users of `rollout.group`. Sparkle's rule: a critical update, one with no interval
+        /// and one with no readable date go out to everybody at once.
+        func isOpen(to rollout: Rollout) -> Bool {
+            if critical, criticalBelow.map({ Version(rollout.hostVersion) < Version($0) }) ?? true { return true }
+            guard let rolloutInterval, let date else { return true }
+            return rollout.now.timeIntervalSince(date) >= rolloutInterval * Double(rollout.group)
+        }
+    }
+
+    /// Who is asking: the group Sparkle put this Mac in for the app, when, and the version it runs.
+    public struct Rollout {
+        public var group: Int, now: Date, hostVersion: String
+        public init(group: Int, now: Date = Date(), hostVersion: String) { self.group = group; self.now = now; self.hostVersion = hostVersion }
+    }
+
+    /// Sparkle's number of groups.
+    static let rolloutGroups = 7
+
+    /// The group Sparkle chose for this Mac: the number it keeps in the app's preferences, modulo 7. Read from the
+    /// preferences domain only, never from the app's container. Without it the app has not looked for updates yet, and
+    /// the last group is the safe answer: an update is offered no sooner than it will be to the app itself.
+    public static func updateGroup(of app: InstalledApp) -> Int {
+        let info = Bundle(url: app.url)?.infoDictionary
+        guard let domain = info?["SUDefaultsDomain"] as? String ?? app.bundleID,
+              let number = CFPreferencesCopyAppValue("SUUpdateGroupIdentifier" as CFString, domain as CFString) as? NSNumber else { return rolloutGroups - 1 }
+        return Int(number.uint32Value % UInt32(rolloutGroups))
+    }
+
+    /// Returns the highest version announced in a Sparkle appcast. With `rollout`, the versions that have not reached
+    /// this Mac's group yet are passed over for the newest one that has.
+    public static func latest(in data: Data, rollout: Rollout? = nil) -> Entry? {
         let delegate = Delegate()
         let p = XMLParser(data: data)
         p.delegate = delegate
         p.parse()
-        return delegate.entries.max { Version($0.build ?? $0.version) < Version($1.build ?? $1.version) }
+        return delegate.entries.filter { rollout.map($0.isOpen(to:)) ?? true }
+            .max { Version($0.build ?? $0.version) < Version($1.build ?? $1.version) }
     }
 
     final class Delegate: NSObject, XMLParserDelegate {
@@ -273,6 +317,7 @@ public enum AppcastParser {
         var inItem = false, text = "", short: String?, build: String?, url: URL?
         /// An update on a channel is for those who asked for it; one may also need a newer macOS.
         var channel: String?, minimumSystem: String?
+        var date: Date?, interval: TimeInterval?, critical = false, criticalBelow: String?
         /// An item with no channel is the default one. Some feeds (OBS) name it "stable" and keep betas on another.
         var isDefaultChannel: Bool { channel.map { $0.lowercased() == "stable" } ?? true }
         var system = Delegate.currentSystem
@@ -281,9 +326,21 @@ public enum AppcastParser {
             return "\(v.majorVersion).\(v.minorVersion).\(v.patchVersion)"
         }
 
+        /// The one form Sparkle reads. Feeds that write a date otherwise get no gradual release.
+        static let dateFormatter: DateFormatter = {
+            let f = DateFormatter()
+            f.locale = Locale(identifier: "en_US")
+            f.dateFormat = "E, dd MMM yyyy HH:mm:ss Z"
+            return f
+        }()
+
         func parser(_ parser: XMLParser, didStartElement name: String, namespaceURI: String?, qualifiedName: String?, attributes: [String: String] = [:]) {
             text = ""
-            if name == "item" { inItem = true; short = nil; build = nil; url = nil; channel = nil; minimumSystem = nil }
+            if name == "item" {
+                inItem = true; short = nil; build = nil; url = nil; channel = nil; minimumSystem = nil
+                date = nil; interval = nil; critical = false; criticalBelow = nil
+            }
+            if inItem, name == "sparkle:criticalUpdate" { critical = true; criticalBelow = attributes["sparkle:version"] }
             if inItem, name == "enclosure" {
                 short = attributes["sparkle:shortVersionString"] ?? short
                 build = attributes["sparkle:version"] ?? build
@@ -297,10 +354,15 @@ public enum AppcastParser {
             if inItem, name == "sparkle:version", !t.isEmpty { build = t }
             if inItem, name == "sparkle:channel", !t.isEmpty { channel = t }
             if inItem, name == "sparkle:minimumSystemVersion", !t.isEmpty { minimumSystem = t }
+            if inItem, name == "pubDate" { date = Self.dateFormatter.date(from: t) }
+            if inItem, name == "sparkle:phasedRolloutInterval", let seconds = Int(t) { interval = TimeInterval(seconds) }
             if name == "item" {
                 inItem = false
                 let runsHere = minimumSystem.map { Version($0) <= Version(system) } ?? true
-                if isDefaultChannel, runsHere, let v = short ?? build { entries.append(Entry(version: v, build: short == nil ? nil : build, url: url)) }
+                if isDefaultChannel, runsHere, let v = short ?? build {
+                    entries.append(Entry(version: v, build: short == nil ? nil : build, url: url, date: date, rolloutInterval: interval,
+                                         critical: critical, criticalBelow: criticalBelow))
+                }
             }
         }
     }
