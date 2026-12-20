@@ -154,6 +154,7 @@
 "Case" = "Boîtier";
 "Categories to scan using Cleanup:" = "Catégories à analyser avec Nettoyage :";
 "Changed since the scan" = "Modifié depuis l’analyse";
+"Safari is still saving its history. Try again in a moment." = "Safari enregistre encore son historique. Réessayez dans un instant.";
 "Steam has no record of this folder. Check what it holds." = "Steam n’a aucune fiche pour ce dossier. Vérifiez ce qu’il contient.";
 "Shared by several Steam games. Removing it removes them all." = "Partagé par plusieurs jeux Steam. Le supprimer les supprime tous.";
 "Charging" = "En charge";
