@@ -154,6 +154,7 @@
 "Case" = "Boîtier";
 "Categories to scan using Cleanup:" = "Catégories à analyser avec Nettoyage :";
 "Changed since the scan" = "Modifié depuis l’analyse";
+"Safari is still saving its history. Try again in a moment." = "Safari enregistre encore son historique. Réessayez dans un instant.";
 "Charging" = "En charge";
 "Check History" = "Historique des vérifications";
 "Check Now" = "Vérifier";
