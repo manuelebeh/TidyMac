@@ -51,9 +51,12 @@ final class ModuleController: ObservableObject {
         let root = clutterRoot
         let engine: any ScanEngine = tool.map { ToolEngine($0, root: root) } ?? module.engine(clutterRoot: root)
         task = Task {
-            let result = await Task.detached(priority: .userInitiated) {
+            let work = Task.detached(priority: .userInitiated) {
                 await engine.scan { p in Task { @MainActor in self.current = p } }
-            }.value
+            }
+            // Stop (or scanning again) has to reach the scan itself: a detached task is not a child of this one, and went on
+            // reading the disk with nobody waiting for it.
+            let result = await withTaskCancellationHandler { await work.value } onCancel: { work.cancel() }
             guard !Task.isCancelled else { return }
             groups = IgnoreList.apply(result)
             selected = Set(groups.flatMap(\.items).filter(\.selectedByDefault).map(\.id))

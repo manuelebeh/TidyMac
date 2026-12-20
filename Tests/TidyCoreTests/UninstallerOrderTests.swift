@@ -17,7 +17,7 @@ extension TidyCoreTests {
     private func trashItem(_ url: URL) -> ResultItem { ResultItem(title: url.lastPathComponent, url: url, action: .trash(url)) }
 
     private func uninstall(_ children: [ResultItem], after app: ResultItem, fm: FileManager = FakeTrash(),
-                           admin: (String) -> Shell.Result = { _ in XCTFail("no password expected"); return Shell.Result(status: 1, output: "") }) async -> ParentFirstReport {
+                           admin: @escaping (String) -> Shell.Result = { _ in XCTFail("no password expected"); return Shell.Result(status: 1, output: "") }) async -> ParentFirstReport {
         await Executor.run(children, after: app, fm: fm, home: tmp, processes: { [] }, admin: admin)
     }
 

@@ -283,15 +283,59 @@ public protocol ScanEngine: Sendable {
     func scan(progress: @escaping @Sendable (String) -> Void) async -> [ResultGroup]
 }
 
-/// Runs blocking work on a background queue and gives up waiting after `seconds`.
+/// Runs blocking work on a background queue and gives up waiting after `seconds`, or when the task is cancelled.
 /// File reads can block indefinitely while macOS shows a privacy prompt; a scan must not.
+/// Giving up also tells the work to stop: the programs it started are ended and the folder walks it makes return, as far
+/// as they look (`Cancellation`). A read stuck in the system cannot be interrupted, and ends by itself, unused.
+/// Only running past `seconds` counts as a missed deadline: a cancelled scan was not incomplete, it was stopped.
 public func withDeadline<T: Sendable>(_ seconds: Double, _ work: @escaping @Sendable () -> T) async -> T? {
-    let once = OnceFlag()
-    return await withCheckedContinuation { cont in
-        DispatchQueue.global(qos: .userInitiated).async { let v = work(); if once.claim() { cont.resume(returning: v) } }
-        DispatchQueue.global().asyncAfter(deadline: .now() + seconds) {
-            if once.claim() { Deadlines.missed(); cont.resume(returning: nil) }
+    let token = CancelToken(stopsReaders: true)
+    let race = DeadlineRace<T>()
+    return await withTaskCancellationHandler {
+        await withCheckedContinuation { (cont: CheckedContinuation<T?, Never>) in
+            guard race.install(cont) else { return }
+            DispatchQueue.global(qos: .userInitiated).async { race.finish(Cancellation.with(token, work)) }
+            DispatchQueue.global().asyncAfter(deadline: .now() + seconds) {
+                if race.giveUp() { Deadlines.missed(); token.cancel() }
+            }
         }
+    } onCancel: {
+        token.cancel()
+        _ = race.giveUp()
+    }
+}
+
+/// Who answers first: the work, the clock or a cancellation.
+private final class DeadlineRace<T: Sendable>: @unchecked Sendable {
+    private let lock = NSLock()
+    private var continuation: CheckedContinuation<T?, Never>?
+    private var settled = false
+
+    /// False when it was settled before the continuation arrived, and has been answered with nothing.
+    func install(_ cont: CheckedContinuation<T?, Never>) -> Bool {
+        lock.lock(); defer { lock.unlock() }
+        if settled { cont.resume(returning: nil); return false }
+        continuation = cont
+        return true
+    }
+
+    func finish(_ value: T) {
+        lock.lock()
+        let cont = settled ? nil : continuation
+        settled = true
+        lock.unlock()
+        cont?.resume(returning: value)
+    }
+
+    /// True when this is what ended the wait.
+    func giveUp() -> Bool {
+        lock.lock()
+        let first = !settled
+        let cont = first ? continuation : nil
+        settled = true
+        lock.unlock()
+        cont?.resume(returning: nil)
+        return first
     }
 }
 

@@ -60,6 +60,8 @@ public final class TrashSize: @unchecked Sendable {
     public func read() -> Reading? {
         refreshLock.lock(); defer { refreshLock.unlock() }
         let reading = refresh()
+        // A reading that was stopped says nothing: the last good one stays.
+        if Cancellation.isRequested { return latest }
         latestLock.lock(); stored = reading; latestLock.unlock()
         return reading
     }
@@ -87,6 +89,12 @@ public final class TrashSize: @unchecked Sendable {
             } else {
                 fresh[name] = (stamp, measure(url))
             }
+        }
+        // Stopped part way: what was measured is not the size of the Trash, and none of it is kept.
+        if Cancellation.isRequested {
+            items = [:]
+            measuredAll = .distantPast
+            return nil
         }
         items = fresh
         return Reading(size: fresh.values.reduce(0) { $0 + $1.size },
