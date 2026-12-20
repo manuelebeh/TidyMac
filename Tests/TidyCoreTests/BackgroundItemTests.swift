@@ -14,7 +14,7 @@ final class BackgroundItemTests: XCTestCase {
 
     func testLoginItemNamesKeepCommasAndLeaveTidyMacOut() {
         let output = "Notes, Inc. Helper\t/Applications/Helper.app\nTidyMac\t/Applications/TidyMac.app\nDock\t\n"
-        XCTAssertEqual(PerformanceEngine.loginItemNames(output), ["Notes, Inc. Helper", "Dock"])
+        XCTAssertEqual(PerformanceEngine.loginItems(output).map(\.name), ["Notes, Inc. Helper", "Dock"])
     }
 
     func testSandboxedSafariCookiesAreListed() throws {

@@ -34,7 +34,7 @@ extension TidyCoreTests {
             (.delete(url), 10, .delete), (.adminDelete(url), 10, .delete), (.deleteSnapshot(uuid: "u", name: "n"), nil, .delete),
             (.run(command, admin: false), 10, .delete), (.run(command, admin: false), nil, .none),
             (.run(command, admin: true), 0, .none),
-            (.removeLoginItem(name: "x"), 10, .none), (.open(url), 10, .none),
+            (.removeLoginItem(name: "x", path: "/x"), 10, .none), (.open(url), 10, .none),
         ]
         for (action, size, removal) in expected {
             XCTAssertEqual(ResultItem(title: "x", size: size, action: action).removal, removal, "\(action)")

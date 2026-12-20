@@ -154,6 +154,7 @@
 "Case" = "Boîtier";
 "Categories to scan using Cleanup:" = "Catégories à analyser avec Nettoyage :";
 "Changed since the scan" = "Modifié depuis l’analyse";
+"macOS kept this login item" = "macOS a conservé cet élément de connexion";
 "Charging" = "En charge";
 "Check History" = "Historique des vérifications";
 "Check Now" = "Vérifier";
