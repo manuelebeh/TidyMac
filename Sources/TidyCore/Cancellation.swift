@@ -55,3 +55,20 @@ enum Cancellation {
         return result.value!
     }
 }
+
+extension Cancellation {
+    /// Every process started, directly or not, by `pid`. Taken before the parent is ended, since its children are
+    /// handed to launchd as soon as it is gone.
+    static func descendants(of pid: Int32) -> [Int32] {
+        var found: [Int32] = []
+        var queue = [pid]
+        while let next = queue.popLast() {
+            var children = [pid_t](repeating: 0, count: 256)
+            let bytes = proc_listchildpids(next, &children, Int32(children.count * MemoryLayout<pid_t>.size))
+            for child in children.prefix(max(Int(bytes) / MemoryLayout<pid_t>.size, 0)) where child > 0 && !found.contains(child) {
+                found.append(child); queue.append(child)
+            }
+        }
+        return found
+    }
+}
