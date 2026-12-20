@@ -557,25 +557,21 @@ extension TidyCoreTests {
         XCTAssertTrue(look(["Another", "New", "Old"], at: 300).isEmpty, "apps trashed while off are not announced later")
     }
 
-    func testSmartCareReminderHungAppsAndChrome() {
+    func testHungAppsAndChromeAreReportedAgainAfterSixHoursAndNoReminderComesOnItsOwn() {
         var state = HealthAlerts.State()
         let now = Date()
-        var s = HealthAlerts.Settings(); s.smartCareInterval = 3
-        let r = HealthAlerts.Readings(storage: roomyDisk, memory: calmMemory, hungApps: ["Pages"], chromeMemory: 5_000_000_000,
-                                      lastCleanup: now.addingTimeInterval(-4 * 86_400))
+        let s = HealthAlerts.Settings()
+        let r = HealthAlerts.Readings(storage: roomyDisk, memory: calmMemory, hungApps: ["Pages"], chromeMemory: 5_000_000_000)
         let alerts = HealthAlerts.evaluate(r, settings: s, state: &state, now: now)
-        XCTAssertEqual(alerts.map(\.kind), [.smartCare, .hungApps, .heavyChrome])
-        XCTAssertTrue(alerts[0].body.contains("4 days"))
-        XCTAssertTrue(alerts[1].body.hasPrefix("Pages is not responding"))
-        // The reminder comes back after another interval; hung apps and Chrome after six hours.
+        XCTAssertEqual(alerts.map(\.kind), [.hungApps, .heavyChrome])
+        XCTAssertTrue(alerts[0].body.hasPrefix("Pages is not responding"))
         XCTAssertTrue(HealthAlerts.evaluate(r, settings: s, state: &state, now: now + 3_600).isEmpty)
         XCTAssertEqual(HealthAlerts.evaluate(r, settings: s, state: &state, now: now + 7 * 3_600).map(\.kind), [.hungApps, .heavyChrome])
-        XCTAssertEqual(HealthAlerts.evaluate(r, settings: s, state: &state, now: now + 3 * 86_400).map(\.kind), [.smartCare, .hungApps, .heavyChrome])
 
-        state = HealthAlerts.State(); s.smartCareInterval = 7
-        let light = HealthAlerts.Readings(storage: roomyDisk, memory: calmMemory, chromeMemory: 3_000_000_000,
-                                          lastCleanup: now.addingTimeInterval(-4 * 86_400))
-        XCTAssertTrue(HealthAlerts.evaluate(light, settings: s, state: &state, now: now).isEmpty, "4 GB limit on 16 GB, weekly reminder")
+        // A calm Mac gets no notification, however long ago it was cleaned.
+        state = HealthAlerts.State()
+        let calm = HealthAlerts.Readings(storage: roomyDisk, memory: calmMemory, chromeMemory: 3_000_000_000)
+        XCTAssertTrue(HealthAlerts.evaluate(calm, settings: s, state: &state, now: now + 400 * 86_400).isEmpty, "4 GB limit on 16 GB")
         XCTAssertEqual(HealthAlerts.chromeLimit(totalMemory: 4_000_000_000), 2_000_000_000)
         let consumers = SystemMonitor.parseConsumers("""
           1 1000000 1.0 /Applications/Google Chrome.app/Contents/MacOS/Google Chrome
@@ -761,5 +757,39 @@ extension TidyCoreTests {
         XCTAssertEqual(Automations.onDriveConnected(rules).map(\.name), ["C"])
         XCTAssertTrue(Automations.needs(rules).trash)
         XCTAssertFalse(Automations.needs(rules).drives)
+    }
+}
+
+extension TidyCoreTests {
+    func testMacHealthOnlyAsksForAFirstFullScanAndAFirstSecurityCheck() {
+        let old = History.Entry(date: Date().addingTimeInterval(-90 * 86_400), items: 3, trashed: 5)
+        let scan = History.Entry(date: Date().addingTimeInterval(-90 * 86_400), items: 0, scanned: 10, threats: 0)
+        let calm = SkippedRecommendations()
+        func ids(_ entries: [History.Entry]) -> [String] {
+            MacHealth.current(entries: entries, hasFullDiskAccess: true, screenCleaningDue: false, uptime: 0, driveHealth: .good,
+                              apps: nil, skipped: calm, trash: nil,
+                              limits: { var l = HealthAlerts.Settings(); l.freeSpaceLimit = 0; return l }()).recommendations.map(\.id)
+        }
+        XCTAssertTrue(ids([]).contains("smartcare-first"))
+        XCTAssertTrue(ids([]).contains("malware"))
+        XCTAssertFalse(ids([old, scan]).contains("smartcare"), "an old cleanup is not a reason to ask again")
+        XCTAssertFalse(ids([old, scan]).contains("malware"), "nor is an old security check")
+        XCTAssertTrue(ids([old]).contains("malware"), "never checked")
+    }
+
+    func testAlertsSavedWithTheReminderStillLoad() throws {
+        let d = try XCTUnwrap(UserDefaults(suiteName: "TidyMacTests.oldAlerts"))
+        defer { d.removePersistentDomain(forName: "TidyMacTests.oldAlerts") }
+        d.set(true, forKey: "TidyMac.alerts.smartCareReminder"); d.set(14, forKey: "TidyMac.alerts.smartCareInterval")
+        d.set(false, forKey: "TidyMac.alerts.lowDisk")
+        var saved = HealthAlerts.State()
+        saved.notified["smartCare"] = Date()
+        saved.save(d)
+        XCTAssertFalse(HealthAlerts.Settings.load(d).lowDisk)
+        var state = HealthAlerts.State.load(d)
+        XCTAssertEqual(state.notified.keys.sorted(), ["smartCare"])
+        let calm = HealthAlerts.Readings(storage: roomyDisk, memory: calmMemory)
+        XCTAssertTrue(HealthAlerts.evaluate(calm, settings: HealthAlerts.Settings.load(d), state: &state).isEmpty)
+        XCTAssertTrue(state.notified.isEmpty, "a key nobody reports any more is dropped on the next look")
     }
 }

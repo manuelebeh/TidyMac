@@ -175,8 +175,6 @@ struct NotificationSettingsView: View {
     @AppStorage("\(k).externalDrives") private var externalDrives = d.externalDrives
     @AppStorage("\(k).driveConnected") private var driveConnected = d.driveConnected
     @AppStorage("\(k).bluetooth") private var bluetooth = d.bluetooth
-    @AppStorage("\(k).smartCareReminder") private var smartCareReminder = d.smartCareReminder
-    @AppStorage("\(k).smartCareInterval") private var smartCareInterval = d.smartCareInterval
     @AppStorage("\(k).hungApps") private var hungApps = d.hungApps
     @AppStorage("\(k).heavyChrome") private var heavyChrome = d.heavyChrome
 
@@ -208,16 +206,6 @@ struct NotificationSettingsView: View {
                 Toggle("Notify when a drive is connected to the Mac", isOn: $driveConnected)
             }
             SettingsSection("General") {
-                VStack(alignment: .leading, spacing: 8) {
-                    Toggle("Remind to run regular Full Scan", isOn: $smartCareReminder)
-                    HStack {
-                        Spacer()
-                        Picker("Remind to run regular Full Scan", selection: $smartCareInterval) {
-                            ForEach(HealthAlerts.Settings.smartCareIntervals, id: \.days) { Text($0.title).tag($0.days) }
-                        }
-                        .labelsHidden().fixedSize().disabled(!smartCareReminder)
-                    }
-                }
                 Toggle("Notify when too low on free RAM", isOn: $memory)
                 Toggle("Warn about critical battery health", isOn: $battery)
                 Toggle("Warn when connected device batteries are running low", isOn: $bluetooth)
