@@ -677,7 +677,7 @@ Essayez un autre mot-clé.";
 "Strong" = "Élevée";
 "Successfully ejected!" = "Éjection réussie !";
 "Suggest to clean up overfilled external drives" = "Proposer de nettoyer les disques externes trop remplis";
-"Support files of apps that are no longer installed." = "Fichiers de support d’apps qui ne sont plus installées.";
+"Support files of apps that are no longer installed. Folders written to in the last 30 days are left out, unless their app is in the Trash." = "Fichiers de support d’apps qui ne sont plus installées. Les dossiers modifiés depuis moins de 30 jours sont écartés, sauf si leur app est dans la Corbeille.";
 "Supporting Files" = "Fichiers de support";
 "Suspicious background items." = "Éléments d’arrière-plan suspects.";
 "Suspicious" = "Suspect";

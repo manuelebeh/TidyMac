@@ -3,6 +3,32 @@
 Every time TidyMac removed, or could have removed, something it should not have. Each entry names the test that would
 catch it again. A lesson that is only written down is not done.
 
+## 2026-12-20: Files of an app still in use were listed as leftovers
+
+Found in an internal review, no report. **Affected:** 1.0.0-rc.1 to 1.0.0-rc.4.
+**Introduced:** 4446681 (2026-10-27). **Fixed in:** #120.
+
+### What happened
+
+App Leftovers listed any folder named like an app ID that no installed app claimed. An app kept on a drive that was
+unplugged, or one macOS does not know yet, passed for gone, and its data was offered. Nothing was ticked.
+
+### What could be lost
+
+Settings, caches and data of an app that was only out of sight.
+
+### What changed
+
+A folder is only listed once nothing in it, at any depth, was written for 30 days, and one that cannot be read is
+left out. The exception is an app the person put in the Trash: its files are listed at once, since they asked for it
+to go. Safari web app data follows the same rule.
+
+### What catches it now
+
+`Tests/TidyCoreTests/LeftoverAgeTests.swift`: `testOnlyWhatNothingWroteToForAMonthIsListed`,
+`testAFreshFileDeepInAnOldFolderKeepsItOut`, `testAFolderThatCannotBeReadIsNotListed` and
+`testTheFilesOfAnAppInTheTrashAreListedAtOnce`.
+
 ## 2026-12-20: Removing a login item could remove another with the same name
 
 Found in an internal review, no report. **Affected:** 1.0.0-rc.1 to 1.0.0-rc.4.

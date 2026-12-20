@@ -58,7 +58,7 @@ final class UninstallerOtherPlacesTests: XCTestCase {
     func testAnAppKnownToMacOSLeavesNoLeftovers() throws {
         try write("Library/Caches/com.acme.writer/a")
         let library = home.appendingPathComponent("Library")
-        XCTAssertEqual(ApplicationsEngine.leftovers(installed: [], library: library) { _ in false }.items.count, 1)
-        XCTAssertTrue(ApplicationsEngine.leftovers(installed: [], library: library) { _ in true }.items.isEmpty)
+        XCTAssertEqual(ApplicationsEngine.leftovers(installed: [], library: library, now: Date().addingTimeInterval(40 * 86_400)) { _ in false }.items.count, 1)
+        XCTAssertTrue(ApplicationsEngine.leftovers(installed: [], library: library, now: Date().addingTimeInterval(40 * 86_400)) { _ in true }.items.isEmpty)
     }
 }
