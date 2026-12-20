@@ -20,6 +20,11 @@ public struct InstalledApp: Identifiable, Sendable {
     public var store: Store = .other
     /// Spotlight's last-opened date; nil when Spotlight has none.
     public var lastUsed: Date?
+    /// The folder of a Steam game that no other game shares.
+    public internal(set) var gameFolder: URL?
+
+    /// What uninstalling takes and measures: the app, or the whole folder of a Steam game.
+    public var removalURL: URL { gameFolder ?? url }
 
     public init(url: URL, name: String, bundleID: String?, size: Int64) {
         self.url = url; self.name = name; self.bundleID = bundleID; self.size = size
@@ -131,6 +136,7 @@ public enum Uninstaller {
             var a = InstalledApp(url: u, name: u.deletingPathExtension().lastPathComponent, bundleID: Bundle(url: u)?.bundleIdentifier, size: 0)
             a.store = store(of: u, fm: fm)
             a.lastUsed = lastUsed(u)
+            a.gameFolder = gameFolder(of: u, home: home, fm: fm)
             return a
         }
         let pluginDirs = [system, home].flatMap { root in
@@ -148,12 +154,18 @@ public enum Uninstaller {
     static func isPartOfMacOS(_ url: URL) -> Bool { url.resolvingSymlinksInPath().path.hasPrefix("/System/") }
 
     /// Any app bundle, wherever it is: Finder's "Uninstall with TidyMac" can point at an app outside the usual folders.
-    public static func app(at url: URL, fm: FileManager = .default) -> InstalledApp? {
+    public static func app(at url: URL, home: URL = Paths.home, fm: FileManager = .default) -> InstalledApp? {
         guard url.pathExtension == "app", fm.fileExists(atPath: url.path), !isPartOfMacOS(url) else { return nil }
         var a = InstalledApp(url: url, name: url.deletingPathExtension().lastPathComponent, bundleID: Bundle(url: url)?.bundleIdentifier, size: 0)
         a.store = store(of: url, fm: fm)
         a.lastUsed = lastUsed(url)
+        a.gameFolder = gameFolder(of: url, home: home, fm: fm)
         return a
+    }
+
+    /// Only with exactly one game recorded there: without a record, or with several, the folder is not the app's alone.
+    private static func gameFolder(of app: URL, home: URL, fm: FileManager) -> URL? {
+        SteamLibrary.install(of: app, home: home, fm: fm).flatMap { $0.records.count == 1 ? $0.folder : nil }
     }
 
     /// `tidymac://uninstall?path=/Applications/Foo.app` opens the Uninstaller on that app. Finder's service uses it,
@@ -189,16 +201,17 @@ public enum Uninstaller {
     /// The bundle itself goes to the Trash when it sits where the executor may move it and the user can delete it;
     /// root-owned apps and system-wide plug-ins go through the administrator prompt instead.
     public static func removalAction(for app: InstalledApp, home: URL = Paths.home, fm: FileManager = .default) -> ItemAction {
-        let p = app.url.standardizedFileURL.path
-        let movable = p.hasPrefix(home.standardizedFileURL.path + "/") || (p.hasPrefix("/Applications/") && app.url.pathExtension == "app")
-        return movable && fm.isDeletableFile(atPath: p) ? .trash(app.url) : .adminDelete(app.url)
+        let url = app.removalURL
+        let p = url.standardizedFileURL.path
+        let movable = p.hasPrefix(home.standardizedFileURL.path + "/") || (p.hasPrefix("/Applications/") && url.pathExtension == "app")
+        return movable && fm.isDeletableFile(atPath: p) ? .trash(url) : .adminDelete(url)
     }
 
     /// Removes the app, then `leftovers` only once it is gone. With `cask`, Homebrew removes the app.
     public static func uninstall(_ app: InstalledApp, leftovers: [Leftover], cask: HomebrewCask? = nil,
                                  administrator: Bool = true, source: String? = nil) async -> ParentFirstReport {
         let action = cask.map { ItemAction.homebrewUninstall(app: app.url, cask: $0) } ?? removalAction(for: app)
-        var bundle = ResultItem.file(app.url, size: app.size, action: action)
+        var bundle = ResultItem.file(cask == nil ? app.removalURL : app.url, size: app.size, action: action)
         bundle.category = "uninstalled"
         let files = leftovers.map { leftover -> ResultItem in
             var item = ResultItem.file(leftover.url, size: leftover.size, action: leftover.action)
@@ -209,7 +222,7 @@ public enum Uninstaller {
     }
 
     /// Sizing whole bundles is slow, so it is done separately from listing.
-    public static func size(of app: InstalledApp) -> Int64 { FileSize.allocated(app.url) }
+    public static func size(of app: InstalledApp) -> Int64 { FileSize.allocated(app.removalURL) }
 
     /// How a file was tied to the app. Only an exact ID is certain enough to preselect.
     enum Match { case exact, related, name }
@@ -222,7 +235,9 @@ public enum Uninstaller {
                                  system: URL = URL(fileURLWithPath: "/"), fm: FileManager = .default,
                                  appGroups: ((URL) -> Set<String>)? = nil,
                                  fullDiskAccess: Bool = Permissions.hasFullDiskAccess) -> [Leftover] {
-        guard let bid = app.bundleID?.lowercased() else { return [] }
+        // A game without a bundle ID still has its record and shaders.
+        let steam = steamFiles(app, home: home, fm: fm)
+        guard let bid = app.bundleID?.lowercased() else { return steam }
         // A Safari web app owns its data: the folders named by its own ID, and nothing else of Safari's or macOS's.
         if let uuid = SafariWebApps.uuid(of: app, fm: fm) {
             let lib = home.appendingPathComponent("Library")
@@ -265,7 +280,7 @@ public enum Uninstaller {
             claimed = all
             return all
         }
-        var out: [Leftover] = []
+        var out = steam
 
         // A helper ID that does not extend the app's own may serve the vendor's other apps too.
         let exactID = { (n: String) -> Match? in
@@ -423,6 +438,23 @@ public enum Uninstaller {
             if certain.contains(item.url.standardizedFileURL) { item.selected = true; item.note = nil }
             return item
         }
+    }
+
+    /// What goes with a Steam game: the record that keeps it listed as installed, and its compiled shaders. A folder
+    /// the app is not alone to hold is shown, and never preselected.
+    private static func steamFiles(_ app: InstalledApp, home: URL, fm: FileManager) -> [Leftover] {
+        guard let install = SteamLibrary.install(of: app.url, home: home, fm: fm) else { return [] }
+        func leftover(_ url: URL, _ kind: Leftover.Kind, selected: Bool = true, note: String? = nil) -> Leftover {
+            Leftover(url: url, size: FileSize.allocated(url), kind: kind, action: .trash(url), selected: selected, note: note)
+        }
+        guard install.records.count == 1, let record = install.records.first else {
+            let note = install.records.isEmpty ? String(localized: "Steam has no record of this folder. Check what it holds.")
+                : String(localized: "Shared by several Steam games. Removing it removes them all.")
+            return [leftover(install.folder, .supportingFiles, selected: false, note: note)]
+        }
+        let shaders = install.steamapps.appendingPathComponent("shadercache/" + record.id)
+        return [leftover(record.manifest, .supportingFiles)]
+            + (fm.fileExists(atPath: shaders.path) ? [leftover(shaders, .caches)] : [])
     }
 
     /// Those of `folders`, relative to the home folder, that exist, as files to remove only if the user ticks them.

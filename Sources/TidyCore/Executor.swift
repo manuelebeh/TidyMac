@@ -190,6 +190,7 @@ public enum Executor {
                 if !ideNamesRead { ideNames = ides.installed(homeURL); ideNamesRead = true }
                 if let reason = OldIDECaches.refusal(for: url, home: homeURL, installed: ideNames) { throw Failure(reason) }
             }
+            if let reason = SteamLibrary.refusal(for: url, category: item.category, running: running) { throw Failure(reason) }
             if let reason = CacheSafety.refusal(for: url, category: item.category, home: homeURL, running: running) { throw Failure(reason) }
             if let reason = CacheSafety.openRefusal(for: url, category: item.category, home: homeURL, holders: openFiles) {
                 throw Failure(reason)

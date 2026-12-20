@@ -343,7 +343,7 @@ struct UninstallerSheet: View {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 14) {
                         fileSection(a.kind == .audioPlugin ? String(localized: "Plugins") : String(localized: "Applications")) {
-                            fileRow(a.url, size: a.size, toggle: nil)
+                            fileRow(a.removalURL, size: a.size, toggle: nil)
                         }
                         ForEach(Leftover.Kind.allCases, id: \.self) { kind in
                             let files = leftovers.filter { $0.kind == kind }
@@ -444,7 +444,7 @@ struct UninstallerSheet: View {
 
     /// Asks to quit the app (and anything holding its files) first.
     func uninstall(_ a: InstalledApp, cask: HomebrewCask? = nil) {
-        let apps = RunningApps.related(to: [a.url] + leftovers.map(\.url))
+        let apps = RunningApps.related(to: [a.url, a.removalURL] + leftovers.map(\.url))
         if apps.isEmpty { remove(a, cask: cask) } else { pending = (a, cask, apps) }
     }
 
@@ -457,10 +457,10 @@ struct UninstallerSheet: View {
             let result = await Task.detached { await Uninstaller.uninstall(a, leftovers: chosen, cask: cask) }.value
             let r = result.report
             moved = r.moved; putBackResult = nil
-            blocked = !result.parentRemoved && r.needsAccess.contains { $0.url == a.url }
+            blocked = !result.parentRemoved && r.needsAccess.contains { $0.url == a.removalURL }
             // The app is still there: the selection stays, to try again.
             guard result.parentRemoved else {
-                let reason = r.failed.first { $0.0.url == a.url }?.1 ?? ""
+                let reason = r.failed.first { $0.0.url == a.removalURL }?.1 ?? ""
                 message = blocked
                     ? String(localized: "macOS did not let TidyMac move \(a.name), so nothing was touched. Allow TidyMac under App Management, or drag the app to the Trash in Finder.")
                     : String(localized: "\(a.name) is still installed, so its files were not touched. \(reason)")
@@ -472,7 +472,8 @@ struct UninstallerSheet: View {
                 message = [message, String(localized: "Homebrew still lists it. To clear that: brew uninstall --cask --force \(owner.token)")]
                     .compactMap { $0 }.joined(separator: "\n")
             }
-            apps.removeAll { $0.id == a.id }; select(nil)
+            // A game's folder may have held more than one app.
+            apps.removeAll { $0.id == a.id || $0.url.path.hasPrefix(a.removalURL.path + "/") }; select(nil)
             // TidyMac removed itself: nothing is left to keep running.
             if isSelf {
                 // Otherwise its entry stays in System Settings › Login Items.
