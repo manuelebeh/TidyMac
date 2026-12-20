@@ -130,9 +130,13 @@ public struct PerformanceEngine: ScanEngine {
         public var heavy = false
     }
 
+    /// `killall` run as root would signal any process of that name. As the account mDNSResponder runs under, it can only
+    /// reach that account's.
+    static let flushDNS: StaticString = "/usr/bin/dscacheutil -flushcache && /usr/bin/sudo -n -u _mdnsresponder /usr/bin/killall -u _mdnsresponder -HUP mDNSResponder"
+
     public static let tasks: [Task] = [
         Task(id: "flushDNSCache", title: String(localized: "Flush DNS Cache"), detail: String(localized: "Clears cached domain lookups that may be stale."),
-             symbol: "network", command: .script("/usr/bin/dscacheutil -flushcache; /usr/bin/killall -HUP mDNSResponder"), admin: true),
+             symbol: "network", command: .script(PerformanceEngine.flushDNS), admin: true),
         Task(id: "reindexSpotlight", title: String(localized: "Reindex Spotlight"), detail: String(localized: "Rebuilds the Spotlight index for the startup disk."),
              symbol: "magnifyingglass", command: Command("/usr/bin/mdutil", "-E", "/"), admin: true, heavy: true),
         Task(id: "repairDiskPermissions", title: String(localized: "Repair Disk Permissions"),
