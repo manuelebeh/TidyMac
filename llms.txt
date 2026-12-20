@@ -31,5 +31,5 @@ Every command takes `--json`: parse it, never the text, whose layout and colors 
 ## More
 
 - Skill for agents: docs/agents/SKILL.md
-- Command reference: README.md, section "Command line"
+- Command reference: docs/cli.md
 - Safety rules and past incidents: CONTRIBUTING.md and docs/safety-notes.md
