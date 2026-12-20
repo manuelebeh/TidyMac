@@ -69,7 +69,7 @@ final class ScanReportTests: XCTestCase {
             (.prune(command, tool: "uv", root: url), "prune", "delete", false),
             (.run(command, admin: true), "run", "none", true),
             (.removeLaunchItem(url, admin: false), "remove_launch_item", "trash", false),
-            (.removeLoginItem(name: "x"), "remove_login_item", "none", false),
+            (.removeLoginItem(name: "x", path: "/x"), "remove_login_item", "none", false),
             (.open(url), "open", "none", false),
         ]
         for expected in cases {

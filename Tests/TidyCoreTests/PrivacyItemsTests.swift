@@ -78,7 +78,7 @@ extension TidyCoreTests {
 }
 
 /// Removes instead of moving to the Trash, so tests leave the real one alone.
-private final class RemovingTrash: FileManager {
+final class RemovingTrash: FileManager {
     override func trashItem(at url: URL, resultingItemURL: AutoreleasingUnsafeMutablePointer<NSURL?>?) throws {
         try removeItem(at: url)
     }

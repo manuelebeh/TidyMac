@@ -53,8 +53,8 @@ public enum ItemAction: Hashable, Sendable {
     case run(Command, admin: Bool)
     /// Unload a launchd job, then move its plist to the Trash.
     case removeLaunchItem(URL, admin: Bool)
-    /// Remove a login item registered with System Events.
-    case removeLoginItem(name: String)
+    /// Remove a login item registered with System Events. Two may share a name, so the path tells them apart.
+    case removeLoginItem(name: String, path: String)
     /// Drop the copy of an iCloud file on this Mac and keep it in iCloud (Finder's Remove Download), once it is read
     /// again and confirmed to be uploaded and droppable. Nothing is deleted, and nothing goes to the Trash.
     case evict(URL)

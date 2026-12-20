@@ -176,6 +176,17 @@ public enum Executor {
             if item.category == "privacy", AppTerminator.browserData.contains(where: { url.standardizedFileURL.path.lowercased().contains($0.path) }) {
                 guard let now = running() else { throw Failure(String(localized: "Could not check whether its app is open")) }
                 if let browser = AppTerminator.browsers(using: url, among: now).first { throw Failure(String(localized: "\(browser.name) is open")) }
+                // Safari's history is written by a service of its own, which runs on with Safari closed. All the files
+                // of a database are asked about before one goes, so that it is never parted from its journal.
+                for file in item.action.paths where !isGone(file) {
+                    switch openFiles().holder(of: file, home: homeURL) {
+                    case .running("com.apple.Safari.History"):
+                        throw Failure(String(localized: "Safari is still saving its history. Try again in a moment."))
+                    case .running(let process): throw Failure(String(localized: "\(process) is using it"))
+                    case .unknown: throw Failure(String(localized: "Could not check whether something is using it"))
+                    case .stopped: break
+                    }
+                }
             }
             // An old Chromium version is only old while `Current` points elsewhere and its app is closed.
             if item.category == "old-chromium", let reason = OldFrameworkVersions.refusal(for: url, running: running()) { throw Failure(reason) }
@@ -190,6 +201,7 @@ public enum Executor {
                 if !ideNamesRead { ideNames = ides.installed(homeURL); ideNamesRead = true }
                 if let reason = OldIDECaches.refusal(for: url, home: homeURL, installed: ideNames) { throw Failure(reason) }
             }
+            if let reason = SteamLibrary.refusal(for: url, category: item.category, running: running) { throw Failure(reason) }
             if let reason = CacheSafety.refusal(for: url, category: item.category, home: homeURL, running: running) { throw Failure(reason) }
             if let reason = CacheSafety.openRefusal(for: url, category: item.category, home: homeURL, holders: openFiles) {
                 throw Failure(reason)
@@ -310,9 +322,11 @@ public enum Executor {
                         return to as URL?
                     }
                     if report.moved.last?.itemID == item.id { report.moved[report.moved.count - 1].loadedIn = loaded }
-                case .removeLoginItem(let name):
-                    let r = Shell.osascript("tell application \"System Events\" to delete login item \(Shell.appleScriptString(name))", timeout: nil)
+                case .removeLoginItem(let name, let path):
+                    let r = Shell.osascript(PerformanceEngine.removalScript(name: name, path: path), timeout: nil)
                     if r.status != 0 { throw Failure(r.output) }
+                    if r.output == "missing" { throw Failure(String(localized: "Changed since the scan")) }
+                    if r.output != "removed" { throw Failure(String(localized: "macOS kept this login item")) }
                 case .evict(let url):
                     // The copy may have changed, or stopped being droppable, since the scan: read it all again.
                     try unchanged(url, item)

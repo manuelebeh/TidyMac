@@ -96,25 +96,78 @@ public enum LaunchItems {
 }
 
 extension PerformanceEngine {
-    /// One login item per line, as name, tab, path: a name may contain the ", " AppleScript joins a list with.
+    /// One login item per line, as name, tab, path: a name may contain the ", " AppleScript joins a list with. The
+    /// names and the paths are each read as one list, since an item taken from the list one at a time is looked up again
+    /// by its name, and two of them may share it.
     static let loginItemsScript = """
-    set out to ""
+    on pathText(v)
+        if v is missing value then return ""
+        return v
+    end pathText
     tell application "System Events"
-        repeat with i in login items
-            set out to out & (name of i) & tab & (path of i) & linefeed
-        end repeat
+        set itemNames to name of every login item
+        set itemPaths to path of every login item
     end tell
+    set out to ""
+    repeat with i from 1 to count of itemNames
+        set out to out & (item i of itemNames) & tab & pathText(item i of itemPaths) & linefeed
+    end repeat
     return out
     """
 
     /// TidyMac's own is left out: Settings › General turns it off.
-    static func loginItemNames(_ output: String) -> [String] {
+    static func loginItems(_ output: String) -> [(name: String, path: String)] {
         output.split(whereSeparator: \.isNewline).compactMap { line in
             let fields = line.split(separator: "\t", maxSplits: 1, omittingEmptySubsequences: false).map(String.init)
             guard let name = fields.first, !name.isEmpty else { return nil }
             let path = fields.count > 1 ? fields[1] : ""
-            return (path as NSString).lastPathComponent == "TidyMac.app" ? nil : name
+            return (path as NSString).lastPathComponent == "TidyMac.app" ? nil : (name, path)
         }
+    }
+
+    static func loginRows(_ output: String) -> [ResultItem] {
+        let logins = loginItems(output)
+        let count = Dictionary(grouping: logins, by: \.name).mapValues(\.count)
+        return logins.map { login in
+            let shared = count[login.name, default: 0] > 1
+            let subtitle = String(localized: "Opens when you log in")
+            return ResultItem(id: shared ? "login:\(login.name):\(login.path)" : "login:\(login.name)", title: login.name,
+                              subtitle: shared ? subtitle + " · " + Paths.abbreviate(URL(fileURLWithPath: login.path)) : subtitle,
+                              action: .removeLoginItem(name: login.name, path: login.path), selectedByDefault: false)
+        }
+    }
+
+    /// Removes the login item with this name and this path, and no other, then looks again. Answers `removed`,
+    /// `missing` when there is none, or `left` when it is still there.
+    static func removalScript(name: String, path: String) -> String {
+        """
+        on pathText(v)
+            if v is missing value then return ""
+            return v
+        end pathText
+        on matches(wantedName, wantedPath)
+            tell application "System Events"
+                set itemNames to name of every login item
+                set itemPaths to path of every login item
+            end tell
+            set found to {}
+            considering case
+                repeat with i from (count of itemNames) to 1 by -1
+                    if (item i of itemNames) is wantedName and pathText(item i of itemPaths) is wantedPath then set end of found to i
+                end repeat
+            end considering
+            return found
+        end matches
+        set wantedName to \(Shell.appleScriptString(name))
+        set wantedPath to \(Shell.appleScriptString(path))
+        set found to matches(wantedName, wantedPath)
+        if found is {} then return "missing"
+        repeat with i in found
+            tell application "System Events" to delete login item (contents of i)
+        end repeat
+        if matches(wantedName, wantedPath) is {} then return "removed"
+        return "left"
+        """
     }
 }
 
@@ -171,10 +224,7 @@ public struct PerformanceEngine: ScanEngine {
 
         progress(String(localized: "Login items"))
         let listing = Shell.osascript(Self.loginItemsScript)
-        let logins = listing.status != 0 ? [] : Self.loginItemNames(listing.output).map {
-            ResultItem(id: "login:\($0)", title: $0, subtitle: String(localized: "Opens when you log in"),
-                       action: .removeLoginItem(name: $0), selectedByDefault: false)
-        }
+        let logins = listing.status != 0 ? [] : Self.loginRows(listing.output)
 
         progress(String(localized: "Background items"))
         let agents = LaunchItems.all().filter { !$0.label.hasPrefix("com.apple.") }.map { li in
