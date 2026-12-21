@@ -16,7 +16,3 @@ updates:
       prefix: build(deps)
     labels: [dependencies, swift]
     open-pull-requests-limit: 3
-    ignore:
-      # 1.8 needs Swift 6; the package builds with the Swift of macos-15.
-      - dependency-name: swift-argument-parser
-        update-types: ['version-update:semver-minor', 'version-update:semver-major']
