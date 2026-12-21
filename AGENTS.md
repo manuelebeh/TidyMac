@@ -8,7 +8,7 @@ TidyMac deletes files on other people's Macs. Before touching `Executor`, `Remov
 | To | Run |
 | --- | --- |
 | build | `swift build` |
-| check everything, about 1 min | `./test.sh` |
+| check everything, about 30 s | `./test.sh` |
 | run one test | `./test.sh TidyCoreTests.SourceBansTests/testNoSwitchOnAnItemActionHasADefault` |
 | build the app | `./bundle.sh` |
 | draw a screen to a file, without opening the app | `build/TidyMac.app/Contents/MacOS/TidyMac --snapshot-main out.png activity still --demo` |
@@ -19,7 +19,6 @@ No environment variable is needed to build or test.
 
 - `swift test --filter` exits 0 when nothing matches, and its last line counts the other test bundle. `./test.sh <filter>`
   fails when no test ran.
-- Do not use `swift test --parallel`: some tests share a preferences domain and fail at random.
 - In a sandbox, `swift build` needs
   `CLANG_MODULE_CACHE_PATH="$PWD/.build/module-cache" swift build --disable-sandbox`, and four tests fail because
   `osascript`, `launchctl`, the network list and Vision are blocked. Ask to run `./test.sh` outside it. Do not change

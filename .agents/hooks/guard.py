@@ -1,0 +1,207 @@
+#!/usr/bin/python3 -I
+"""Before a tool runs: refuses the commands nobody may run here, and edits of the files that hold the checks.
+
+Reads the hook's JSON on standard input. Exit 2 refuses, with the reason on standard error. It reads commands the way a
+shell would, but a script can always hide one: this stops mistakes, not someone who wants to get around it.
+"""
+import json
+import os
+import re
+import shlex
+import subprocess
+import sys
+
+ROOT = os.path.realpath(os.path.join(os.path.dirname(os.path.realpath(__file__)), "..", ".."))
+PROTECTED = [
+    "test.sh", ".agents/hooks",
+    "Packaging/check-translations.sh", "Packaging/check-translations.swift",
+    "Tests/TidyCoreTests/SourceBansTests.swift", "Tests/TidyCoreTests/TestIsolationTests.swift",
+]
+SHELLS = {"sh", "bash", "zsh", "dash"}
+WRAPPERS = {"env", "command", "exec", "nohup", "time", "builtin", "nice", "caffeinate", "xargs", "then", "do", "else", "if", "!", "{"}
+HEREDOC = re.compile(r"(?<!<)<<(?!<)-?[ \t]*(['\"]?)(\w+)\1([^\n]*)\n((?:.*?\n)?)[ \t]*\2(?=[ \t]*(?:\n|\)|$))", re.S)
+
+
+def refuse(reason):
+    print(reason, file=sys.stderr)
+    sys.exit(2)
+
+
+def without_heredocs(text):
+    """The text with each here-document replaced by a mark, and their bodies."""
+    bodies = []
+    while True:
+        found = HEREDOC.search(text)
+        if not found:
+            return text, bodies
+        bodies.append(found.group(4))
+        text = text[:found.start()] + f" __HEREDOC_{len(bodies) - 1}__ {found.group(3)}" + text[found.end():]
+
+
+def expand(token, bodies):
+    return re.sub(r"__HEREDOC_(\d+)__", lambda m: bodies[int(m.group(1))] if int(m.group(1)) < len(bodies) else "", token)
+
+
+def commands(text, depth=0):
+    """Every simple command of `text`, as (arguments, files it writes by redirection, bodies of its here-documents)."""
+    if depth > 5:
+        return
+    text, bodies = without_heredocs(text)
+    for inner in re.findall(r"\$\(((?:[^()]|\([^()]*\))*)\)", text) + re.findall(r"`([^`]*)`", text):
+        yield from commands(expand(inner, []), depth + 1)
+    lexer = shlex.shlex(text.replace("\\\n", " ").replace("\n", " ; "), posix=True, punctuation_chars="();<>|&")
+    lexer.whitespace_split, lexer.commenters = True, ""
+    try:
+        tokens = list(lexer)
+    except ValueError:
+        tokens = text.split()
+    args, writes, target = [], [], None
+    for token in tokens + [";"]:
+        if token and all(c in "();<>|&" for c in token):
+            if "<" in token or ">" in token:
+                target = ">" in token and "&" != token[-1]
+                continue
+            if args or writes:
+                yield from unwrapped(args, writes, bodies, depth)
+            args, writes, target = [], [], None
+        elif target is not None:
+            if target:
+                writes.append(token)
+            target = None
+        else:
+            args.append(token)
+
+
+def unwrapped(args, writes, bodies, depth):
+    while args and (re.match(r"\w+=", args[0]) or os.path.basename(args[0]) in WRAPPERS):
+        wrapper = os.path.basename(args[0])
+        args = args[1:]
+        while wrapper in WRAPPERS and args and args[0].startswith("-"):
+            args = args[1:]
+    yield args, writes, bodies
+    if not args:
+        return
+    name = os.path.basename(args[0])
+    if name in SHELLS:
+        for i, arg in enumerate(args[1:], 1):
+            if re.fullmatch(r"-[a-z]*c[a-z]*", arg) and i + 1 < len(args):
+                yield from commands(expand(args[i + 1], bodies), depth + 1)
+                break
+            if not arg.startswith("-"):
+                yield from commands(expand(arg, bodies) if "__HEREDOC_" in arg else shlex.quote(arg), depth + 1)
+                break
+    elif name == "eval":
+        yield from commands(expand(" ".join(args[1:]), bodies), depth + 1)
+
+
+def check_git(args):
+    i = 1
+    while i < len(args) and args[i].startswith("-"):
+        i += 2 if args[i] in ("-C", "-c", "--git-dir", "--work-tree") else 1
+    if i >= len(args) or args[i] != "push":
+        return
+    rest = args[i + 1:]
+    names = [a for a in rest if not a.startswith("-")]
+    if any(a.startswith("--force") or a == "--mirror" or re.fullmatch(r"-[a-zA-Z]*f[a-zA-Z]*", a) or a.startswith("+") for a in rest):
+        refuse("No force push here. Add a commit, or ask the person to do it.")
+    if any(a in ("--tags", "--follow-tags") for a in rest) or "tag" in names \
+            or any(re.match(r"(.*:)?(refs/tags/|v\d)", a) for a in names[1:]):
+        refuse("A pushed v* tag starts a release. Releases are for the person: give them the command.")
+
+
+def message_of(args, bodies, cwd):
+    """The text a commit or a pull request would carry, with the files it is read from."""
+    text = [expand(a, bodies) for a in args]
+    for flag, value in zip(args, args[1:] + [""]):
+        if flag in ("-F", "--file", "--body-file") and value and "__HEREDOC_" not in value:
+            try:
+                with open(os.path.join(cwd, value), encoding="utf-8", errors="replace") as file:
+                    text.append(file.read())
+            except OSError:
+                pass
+    return "\n".join(text)
+
+
+def local_list(name):
+    """The lines of `.git/info/<name>`: what the person adds on this Mac, without putting it in the repository."""
+    git = subprocess.run(["/usr/bin/git", "-C", ROOT, "rev-parse", "--path-format=absolute", "--git-common-dir"],
+                         capture_output=True, text=True).stdout.strip()
+    try:
+        with open(os.path.join(git, "info", name), encoding="utf-8") as file:
+            return [line.strip() for line in file if line.strip() and not line.startswith("#")]
+    except OSError:
+        return []
+
+
+def check_message(text):
+    """`forbidden-words` holds one regular expression per line."""
+    for word in local_list("forbidden-words"):
+        found = re.search(word, text, re.I)
+        if found:
+            refuse(f"\"{found.group(0)}\" may not appear in a commit or a pull request. Describe the change on its own terms.")
+
+
+def protected(path, cwd):
+    path = os.path.realpath(os.path.join(cwd, os.path.expanduser(path)))
+    return next((p for p in PROTECTED + local_list("protected-files") if path == os.path.join(ROOT, p) or path.startswith(os.path.join(ROOT, p) + os.sep)), None)
+
+
+def check_write(paths, cwd):
+    for path in paths:
+        name = protected(path, cwd)
+        if name:
+            refuse(f"{name} holds the checks, so an agent does not change it. Say what should change and why, and let the person do it.")
+
+
+def check_command(text, cwd):
+    for args, writes, bodies in commands(text):
+        check_write(writes, cwd)
+        if not args:
+            continue
+        name, rest = os.path.basename(args[0]), args[1:]
+        if name == "sudo":
+            refuse("Nothing here needs root. Give the command to the person.")
+        if name == "take-screenshots.sh":
+            refuse("This quits the installed app, changes its settings and captures real data. Ask the person to run it.")
+        if name == "git":
+            check_git(args)
+            if "commit" in rest:
+                check_message(message_of(rest, bodies, cwd))
+        if name == "gh":
+            if rest[:1] == ["release"] and rest[1:2] and rest[1] in ("create", "edit", "upload", "delete"):
+                refuse("Releases are published by the person.")
+            if rest[:1] == ["pr"] and rest[1:2] and rest[1] in ("create", "edit", "comment", "merge", "review"):
+                check_message(message_of(rest, bodies, cwd))
+        tool = next((i for i, a in enumerate(args) if os.path.basename(a) in ("tidymac", "tidymac-cli")), None)
+        if tool is not None and (tool == 0 or name == "swift"):
+            asked = args[tool + 1:]
+            if "--yes" in asked:
+                refuse("With --yes, tidymac moves real files of this Mac. Use --dry-run, or a test with a temporary home folder.")
+            if asked[:2] == ["maintenance", "run"]:
+                refuse("This opens the administrator password window. Ask the person to run it.")
+        if name in ("tee", "cp", "mv", "rm", "truncate", "ln", "chmod") \
+                or (name in ("sed", "perl") and any(re.match(r"-[a-zA-Z0-9]*i", a) for a in rest)):
+            files = [a for a in rest if not a.startswith("-")]
+            check_write(files[-1:] if name in ("cp", "ln") else files, cwd)
+
+
+def main():
+    event = json.load(sys.stdin)
+    given = event.get("tool_input") or {}
+    cwd = event.get("cwd") or ROOT
+    tool = event.get("tool_name", "")
+    if tool == "Bash":
+        check_command(given.get("command", ""), cwd)
+    elif tool == "apply_patch":
+        check_write(re.findall(r"^\*\*\* (?:(?:Add|Update|Delete) File|Move to): (.+)$", given.get("command", ""), re.M), cwd)
+    else:
+        check_write([given[k] for k in ("file_path", "notebook_path") if given.get(k)], cwd)
+
+
+try:
+    main()
+except SystemExit:
+    raise
+except Exception as error:
+    # Refusing on a fault is safer than letting everything through without anyone knowing.
+    refuse(f"guard.py failed ({error!r}): tell the person.")

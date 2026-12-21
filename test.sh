@@ -21,7 +21,7 @@ report() {
     if [[ -s "$work/lines" ]]; then cat "$work/lines"; else plain "$2" | tail -20; fi
 }
 
-# How many tests ran: each test bundle ends with its own total, so they are added up.
+# How many tests ran. Without --parallel, each one says how it ended.
 ran() { plain "$1" | grep -cE "^Test Case .* (passed|failed) \("; }
 
 error='(^|[^a-z])error:'
@@ -43,9 +43,9 @@ fi
 Packaging/check-translations.sh > "$work/translations" 2>&1 &
 translations=$!
 
-# Not --parallel: some tests share a preferences domain between processes.
-swift test --skip-build > "$work/tests" 2>&1 || report tests "$work/tests" "$error"
-count=$(ran "$work/tests")
+swift test --skip-build --parallel > "$work/tests" 2>&1 || report tests "$work/tests" "$error"
+# With --parallel each test is announced as "[12/619] Testing …".
+count=$(plain "$work/tests" | grep -cE '^\[[0-9]+/[0-9]+\] Testing ')
 if (( ! failed && count == 0 )); then echo "FAILED: no test ran"; failed=1; fi
 
 wait $translations || report translations "$work/translations" "$error|^[A-Za-z-]+\.lproj:"

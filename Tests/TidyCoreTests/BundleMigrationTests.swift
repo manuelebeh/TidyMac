@@ -3,7 +3,7 @@ import XCTest
 
 final class BundleMigrationTests: XCTestCase {
     private var defaults: UserDefaults!
-    private let suite = "BundleMigrationTests"
+    private let suite = "BundleMigrationTests.\(UUID().uuidString)"
 
     override func setUp() {
         UserDefaults().removePersistentDomain(forName: suite)
