@@ -95,7 +95,10 @@ struct UpdateSettingsView: View {
                 }
                 if let installError { Text(installError).font(.caption).foregroundStyle(DS.danger) }
                 Toggle("Check for new versions once a day", isOn: $checksDaily)
-                Toggle("Install new versions automatically", isOn: $installsAutomatically).disabled(!checksDaily || canInstall != true)
+                // A copy that cannot install shows the switch off, whatever was saved: it would do nothing.
+                Toggle("Install new versions automatically", isOn: Binding(get: { installsAutomatically && canInstall != false },
+                                                                         set: { installsAutomatically = $0 }))
+                    .disabled(!checksDaily || canInstall != true)
                 if canInstall == false {
                     Text("This copy of TidyMac cannot replace itself: it is not signed by a developer account, or its folder is read-only. Download new versions from the project page.")
                         .font(.caption).foregroundStyle(.secondary)
