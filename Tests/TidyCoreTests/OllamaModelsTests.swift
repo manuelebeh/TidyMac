@@ -135,4 +135,19 @@ extension TidyCoreTests {
         XCTAssertEqual(ResultItem.jointSize(pick("one:latest", "two:latest", "three:latest")),
                        allocated("c") + allocated("d") + allocated("ba5e"))
     }
+
+    func testTheReportCountsASharedLayerOnlyOnceEveryModelUsingItWasRemoved() throws {
+        try blob("ba5e", 100_000)
+        try blob("c", 20_000)
+        try model("manifests/registry.ollama.ai/library/one/latest", ["ba5e", "c"])
+        // Nothing of its own: it has no removal of its own.
+        try model("manifests/registry.ollama.ai/library/two/latest", ["ba5e"])
+        let items = models()
+        func allocated(_ d: String) -> Int64 { FileSize.allocated(tmp.appendingPathComponent("\(store)/blobs/sha256-\(d)")) }
+        var report = ActionReport()
+        report.succeeded = items.filter { $0.title == "one:latest" }
+        XCTAssertEqual(report.deleted, allocated("c"))
+        report.succeeded = items
+        XCTAssertEqual(report.deleted, allocated("c") + allocated("ba5e"))
+    }
 }

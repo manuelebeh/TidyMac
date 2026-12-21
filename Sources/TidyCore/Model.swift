@@ -121,8 +121,9 @@ public struct ResultItem: Identifiable, Hashable, Sendable {
 
     /// What removing `items` together gives back: their sizes, and each shared part once when all of its users are among
     /// them.
-    public static func jointSize(_ items: [ResultItem]) -> Int64 {
-        let ids = Set(items.map(\.id))
+    /// `among` is everything removed in the same run, when `items` is only part of it.
+    public static func jointSize(_ items: [ResultItem], among all: [ResultItem]? = nil) -> Int64 {
+        let ids = Set((all ?? items).map(\.id))
         var counted = Set<String>()
         var total: Int64 = 0
         for item in items {
@@ -255,7 +256,9 @@ public struct ActionReport: Sendable {
     public var removed: Int64 { trashed + deleted + evicted }
 
     private func bytes(_ removal: Removal) -> Int64 {
-        succeeded.reduce(0) { $0 + ($1.removal == removal ? $1.size ?? 0 : 0) }
+        // A model with nothing of its own has no removal of its own, but the layer it shares goes with the deleted ones.
+        let these = succeeded.filter { $0.removal == removal || ($0.removal == .none && removal == .delete && !$0.shares.isEmpty) }
+        return ResultItem.jointSize(these, among: succeeded)
     }
 
     /// Takes out what was put back: an item counts again as removed while any of its files is still in the Trash.

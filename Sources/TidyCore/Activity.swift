@@ -198,11 +198,16 @@ public enum History {
         let done = counted(r.succeeded)
         guard !done.isEmpty else { return }
         var cats: [String: Stat] = [:]
+        var byCategory: [String: [ResultItem]] = [:]
         for item in done {
             // A moved Downloads duplicate counts as a duplicate; anything unknown is still counted in the totals.
             guard let c = item.category.flatMap(ActivityCategory.init(group:)) else { continue }
             cats[c.rawValue, default: Stat(items: 0, bytes: 0)].items += 1
-            if item.removal != .none { cats[c.rawValue]!.bytes += item.size ?? 0 }
+            byCategory[c.rawValue, default: []].append(item)
+        }
+        for (name, items) in byCategory {
+            // A layer two models share counts once, when every model using it was removed.
+            cats[name]!.bytes = ResultItem.jointSize(items.filter { $0.removal != .none || !$0.shares.isEmpty }, among: done)
         }
         var entry = Entry(date: Date(), items: done.count, trashed: r.trashed, deleted: r.deleted,
                           reclaimed: r.reclaimed, categories: cats)
