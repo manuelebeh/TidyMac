@@ -1,46 +1,34 @@
 import XCTest
 
-/// `./test.sh` runs the tests in parallel, each in its own process. Two tests that use one preferences domain then empty
-/// it under each other, and one of them fails now and then: three classes did.
+/// `./test.sh` runs the tests in parallel, each in its own process, and two checkouts can run it at the same time. A
+/// preferences domain with a fixed name is then shared: one test empties it under another, which fails now and then.
+/// Nine tests or classes did.
 final class TestIsolationTests: XCTestCase {
-    func testNoTwoTestsShareAPreferencesDomain() throws {
+    func testNoPreferencesDomainHasAFixedName() throws {
         let tests = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("..").standardized
         let files = try XCTUnwrap(FileManager.default.enumerator(at: tests, includingPropertiesForKeys: nil))
             .compactMap { $0 as? URL }.filter { $0.pathExtension == "swift" && $0.lastPathComponent != "TestIsolationTests.swift" }
         XCTAssertGreaterThan(files.count, 20, "the tests were not found")
-        for problem in Self.sharedDomains(try files.map { ($0.lastPathComponent, try String(contentsOf: $0, encoding: .utf8)) }) {
-            XCTFail("\(problem): add \\(UUID().uuidString) to the name")
-        }
-    }
-
-    /// The domains whose fixed name reaches more than one test: named by a property of the class, or in two functions.
-    static func sharedDomains(_ files: [(name: String, code: String)]) -> [String] {
-        var users: [String: Set<String>] = [:]
-        var shared: Set<String> = []
-        for (file, code) in files {
-            var function: String?
-            for line in code.components(separatedBy: "\n") {
-                if let name = line.firstMatch(#"^ {4}(?:[a-z]+ )*func (\w+)"#) { function = name }
-                if line.hasPrefix("    }") { function = nil }
-                guard let domain = line.firstMatch(#"(?:suiteName: |let suite(?:: String)? = )"([^"\\]+)""#) else { continue }
-                if let function { users[domain, default: []].insert("\(file) \(function)") } else { shared.insert("\(file) \(domain)") }
+        for file in files {
+            for (line, name) in Self.fixedNames(in: try String(contentsOf: file, encoding: .utf8)) {
+                XCTFail("\(file.lastPathComponent):\(line) uses the domain \"\(name)\": add \\(UUID().uuidString) to the name")
             }
         }
-        for (domain, functions) in users where functions.count > 1 {
-            shared.insert("\(domain) in \(functions.sorted().joined(separator: ", "))")
-        }
-        return shared.sorted()
     }
 
-    func testASharedDomainIsFound() {
-        let property = "final class A {\n    private let suite = \"A\"\n}"
-        XCTAssertEqual(Self.sharedDomains([("A.swift", property)]), ["A.swift A"])
+    /// The domains named by a plain text, with their line: given to `UserDefaults`, or kept in a constant called `suite`.
+    static func fixedNames(in code: String) -> [(line: Int, name: String)] {
+        code.components(separatedBy: "\n").enumerated().compactMap { index, line in
+            line.firstMatch(#"(?:suiteName: |\bsuite(?:: String)? = )"([^"\\]+)""#).map { (index + 1, $0) }
+        }
+    }
 
-        let twice = "    func testOne() {\n        UserDefaults(suiteName: \"B\")\n    }\n    func testTwo() {\n        UserDefaults(suiteName: \"B\")\n    }"
-        XCTAssertEqual(Self.sharedDomains([("B.swift", twice)]), ["B in B.swift testOne, B.swift testTwo"])
-
-        let fine = "    private let suite = \"C.\\(UUID().uuidString)\"\n    func testOne() throws {\n        let suite = \"D\"\n        UserDefaults(suiteName: \"D\")\n    }"
-        XCTAssertEqual(Self.sharedDomains([("C.swift", fine)]), [])
+    func testAFixedNameIsFound() {
+        func found(_ code: String) -> [String] { Self.fixedNames(in: code).map { "\($0.line) \($0.name)" } }
+        XCTAssertEqual(found("final class A {\n    private let suite = \"A\"\n}"), ["2 A"])
+        XCTAssertEqual(found("    func testOne() {\n        let d = UserDefaults(suiteName: \"B\")\n    }"), ["2 B"], "even in one test only")
+        XCTAssertEqual(found("    let suite: String = \"C\""), ["1 C"])
+        XCTAssertEqual(found("    let suite = \"D.\\(UUID().uuidString)\"\n    UserDefaults(suiteName: suite)\n    UserDefaults(suiteName: UUID().uuidString)"), [])
     }
 }
 
