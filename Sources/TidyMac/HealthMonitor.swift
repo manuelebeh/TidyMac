@@ -33,7 +33,7 @@ final class HealthMonitor: NSObject, ObservableObject, UNUserNotificationCenterD
                 UNNotificationCategory(identifier: "automation", actions: [UNNotificationAction(identifier: "clean", title: String(localized: "Clean")),
                                                                            UNNotificationAction(identifier: "later", title: String(localized: "Later"))], intentIdentifiers: []),
             ])
-            center.requestAuthorization(options: [.alert, .sound]) { _, _ in }
+            center.requestAuthorization(options: [.alert, .sound]) { @Sendable _, _ in }
         }
         // "Notify when a drive is connected to the Mac".
         NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didMountNotification, object: nil, queue: .main) { note in
@@ -157,8 +157,9 @@ final class HealthMonitor: NSObject, ObservableObject, UNUserNotificationCenterD
             content.body = String(localized: "Click to open the download page.")
             content.userInfo = ["open": release.page.absoluteString]
         }
-        guard let center else { print("alert: \(content.title) - \(content.body)"); return }
-        try? await center.add(UNNotificationRequest(identifier: "update:\(release.version)", content: content, trigger: nil))
+        guard center != nil else { print("alert: \(content.title) - \(content.body)"); return }
+        // Asked for again: Swift 6.1 refuses to send the one held on the main actor.
+        try? await UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: "update:\(release.version)", content: content, trigger: nil))
     }
 
     func announceMount(_ url: URL) {

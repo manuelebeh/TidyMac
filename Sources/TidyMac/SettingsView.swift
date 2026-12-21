@@ -129,7 +129,7 @@ struct UpdateSettingsView: View {
         var notifications: String?
         if Bundle.main.bundleIdentifier != nil {
             let names: [UNAuthorizationStatus: String] = [.notDetermined: "not asked yet", .denied: "denied", .authorized: "allowed", .provisional: "provisional"]
-            let status = await UNUserNotificationCenter.current().notificationSettings().authorizationStatus
+            let status = await notificationAuthorization()
             notifications = names[status] ?? "unknown"
         }
         let opensAtLogin = HealthMonitor.opensAtLogin
@@ -240,7 +240,7 @@ struct NotificationSettingsView: View {
         }
         .task {
             guard Bundle.main.bundleIdentifier != nil else { return }
-            authorization = await UNUserNotificationCenter.current().notificationSettings().authorizationStatus
+            authorization = await notificationAuthorization()
         }
     }
 

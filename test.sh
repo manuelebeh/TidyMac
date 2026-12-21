@@ -73,7 +73,7 @@ translations=$!
 typecheck() {
     local platform=$(xcrun --show-sdk-platform-path)/Developer
     for folder in Sources/TidyCLI Tests/*(/); do
-        xcrun swiftc -typecheck -parse-as-library -target "$(uname -m)-apple-macos14.0" -module-name ${folder:t} -I .build/debug \
+        xcrun swiftc -typecheck -parse-as-library -swift-version 6 -target "$(uname -m)-apple-macos14.0" -module-name ${folder:t} -I .build/debug \
             -F "$platform/Library/Frameworks" -I "$platform/usr/lib" $folder/*.swift > "$work/types-${folder:t}" 2>&1 &
     done
     wait

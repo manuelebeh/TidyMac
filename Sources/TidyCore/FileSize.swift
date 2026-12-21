@@ -132,7 +132,7 @@ public enum FileSize {
 
     /// Sizes of several folders, measured side by side: big trees can hold hundreds of thousands of files.
     public static func allocated(all urls: [URL]) -> [Int64] {
-        var sizes = [Int64](repeating: 0, count: urls.count)
+        nonisolated(unsafe) var sizes = [Int64](repeating: 0, count: urls.count)
         let lock = NSLock()
         // The threads that do the work are not the one that was told to stop.
         let token = Cancellation.current

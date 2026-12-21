@@ -3,7 +3,7 @@ import XCTest
 
 /// A Trash inside the test folder that cancels the run once it has taken its first item.
 /// Ctrl-C: the task that runs the removal is cancelled from outside, while the removal is under way on another thread.
-private final class CancellingTrash: FileManager, @unchecked Sendable {
+private final class CancellingTrash: FileManager {
     var trash: URL!
     private let lock = NSLock()
     private var task: Task<ActionReport, Never>?
@@ -37,13 +37,14 @@ extension TidyCoreTests {
         let first = try XCTUnwrap(acquired)
         XCTAssertTrue(RunLock.isHeld(home: tmp))
 
-        let waiting = Task { await RunLock.acquire(home: tmp) }
+        let home = tmp!
+        let waiting = Task { await RunLock.acquire(home: home) }
         try await Task.sleep(nanoseconds: 400_000_000)
         waiting.cancel()
         let none = await waiting.value
         XCTAssertNil(none, "a run that is stopped while it waits never starts")
 
-        let next = Task { await RunLock.acquire(home: tmp) }
+        let next = Task { await RunLock.acquire(home: home) }
         try await Task.sleep(nanoseconds: 300_000_000)
         first.release()
         let granted = await next.value
@@ -74,9 +75,10 @@ extension TidyCoreTests {
 
     func testARunCancelledBeforeItStartsTouchesNothing() async throws {
         let file = try write("a.bin", 10)
+        let home = tmp!
         let work = Task {
             while !Task.isCancelled { await Task.yield() }
-            return await Executor.run([ResultItem.file(file)], home: tmp, processes: { [] }, space: nil)
+            return await Executor.run([ResultItem.file(file)], home: home, processes: { [] }, space: nil)
         }
         work.cancel()
         let report = await work.value
@@ -91,8 +93,10 @@ extension TidyCoreTests {
         let fm = CancellingTrash()
         fm.trash = tmp.appendingPathComponent(".Trash")
         let home = tmp!
+        // The run has the removals to itself; the test only hands it the task to cancel, behind a lock.
+        let files = Cancellation.Unchecked(fm)
         let work = Task {
-            await Executor.run([ResultItem.file(first), ResultItem.file(second)], fm: fm, home: home, processes: { [] }, space: nil)
+            await Executor.run([ResultItem.file(first), ResultItem.file(second)], fm: files.value, home: home, processes: { [] }, space: nil)
         }
         fm.cancelling(work)
         let report = await work.value

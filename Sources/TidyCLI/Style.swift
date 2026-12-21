@@ -74,7 +74,7 @@ struct Paint {
 
     /// Green while there is room, amber when it gets tight, red when nearly full.
     func fill(_ fraction: Double) -> (String) -> String {
-        fraction >= 0.9 ? red : fraction >= 0.75 ? amber : green
+        if fraction >= 0.9 { red } else if fraction >= 0.75 { amber } else { green }
     }
 }
 

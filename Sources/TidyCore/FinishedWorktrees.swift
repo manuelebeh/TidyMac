@@ -19,7 +19,7 @@ enum FinishedWorktrees {
         let upstreamGone: Bool
     }
 
-    typealias Git = (_ arguments: [String], _ directory: URL?, _ timeout: TimeInterval?) -> Shell.Result?
+    typealias Git = @Sendable (_ arguments: [String], _ directory: URL?, _ timeout: TimeInterval?) -> Shell.Result?
 
     static let walkLimit = 400_000
     static let maxDepth = 6

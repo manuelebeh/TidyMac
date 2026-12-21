@@ -34,7 +34,10 @@ public enum SystemMonitor {
         _ = withUnsafeMutablePointer(to: &stats) {
             $0.withMemoryRebound(to: integer_t.self, capacity: Int(count)) { host_statistics64(mach_host_self(), HOST_VM_INFO64, $0, &count) }
         }
-        let page = Int64(vm_kernel_page_size)
+        // Not `vm_kernel_page_size`, a global Swift 6 refuses, nor `getpagesize`, which says 4096 under Rosetta.
+        var pageSize = vm_size_t()
+        host_page_size(mach_host_self(), &pageSize)
+        let page = Int64(pageSize)
         let total = Int64(ProcessInfo.processInfo.physicalMemory)
         let active = Int64(stats.active_count) * page
         let wired = Int64(stats.wire_count) * page

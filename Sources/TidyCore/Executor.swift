@@ -18,8 +18,9 @@ public enum Executor {
             return report
         }
         defer { turn.release() }
+        let admin: (String) -> Shell.Result = if administrator { Shell.runAsAdministrator } else { refuseAdministrator }
         return await run(items, fm: fm, home: Paths.home, processes: RunningProcesses.current,
-                         admin: administrator ? Shell.runAsAdministrator : refuseAdministrator,
+                         admin: admin,
                          space: measure ? .live : nil, source: source, onMeasure: onMeasure)
     }
 
@@ -69,8 +70,9 @@ public enum Executor {
             return ParentFirstReport(report: report, parentRemoved: false)
         }
         defer { turn.release() }
+        let admin: (String) -> Shell.Result = if administrator { Shell.runAsAdministrator } else { refuseAdministrator }
         return await run(children, after: parent, fm: fm, home: Paths.home, processes: RunningProcesses.current,
-                         admin: administrator ? Shell.runAsAdministrator : refuseAdministrator, source: source)
+                         admin: admin, source: source)
     }
 
     static func run(_ children: [ResultItem], after parent: ResultItem, fm: FileManager = .default, home homeURL: URL,

@@ -28,7 +28,7 @@ final class AutomationRunner {
         case .ask(let ids):
             let size = items.reduce(0) { $0 + ($1.size ?? 0) }
             let found = size > 0 ? FileSize.format(size) : String(localized: "\(items.count) items")
-            if let center, await center.notificationSettings().authorizationStatus == .denied {
+            if center != nil, await notificationAuthorization() == .denied {
                 return String(localized: "Found \(found), but notifications are off, so TidyMac cannot ask you. Nothing was cleaned.")
             }
             // macOS can also refuse a notification without anyone having turned them off.
@@ -54,7 +54,7 @@ final class AutomationRunner {
     /// False when macOS did not take the notification.
     @discardableResult
     private func post(id: String, title: String, body: String, category: String?, info: [String: String]) async -> Bool {
-        guard let center else { print("automation: \(title) - \(body)"); return true }
+        guard center != nil else { print("automation: \(title) - \(body)"); return true }
         let content = UNMutableNotificationContent()
         content.title = title
         content.body = body
@@ -62,7 +62,8 @@ final class AutomationRunner {
         if let category { content.categoryIdentifier = category }
         content.userInfo = info
         do {
-            try await center.add(UNNotificationRequest(identifier: id, content: content, trigger: nil))
+            // Asked for again: Swift 6.1 refuses to send the one held on the main actor.
+            try await UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: id, content: content, trigger: nil))
             return true
         } catch {
             return false

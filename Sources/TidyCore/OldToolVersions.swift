@@ -371,7 +371,7 @@ extension RunningProcesses {
         var path = [CChar](repeating: 0, count: 4 * Int(MAXPATHLEN))
         var programs: [String] = folders
         for pid in pids.prefix(max(Int(found), 0)) where pid > 0 && pid != getpid() {
-            if proc_pidpath(pid, &path, UInt32(path.count)) > 0 { programs.append(RemovalGuard.physicalPath(String(cString: path))) }
+            if proc_pidpath(pid, &path, UInt32(path.count)) > 0 { programs.append(RemovalGuard.physicalPath(String(nulTerminated: path))) }
         }
         return programs
     }
