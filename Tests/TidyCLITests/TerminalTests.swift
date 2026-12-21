@@ -1,6 +1,6 @@
-import TidyCore
 import XCTest
 @testable import TidyCLI
+@testable import TidyCore
 
 /// What happens when someone is at the terminal: the question before a removal, and Ctrl-C.
 ///
@@ -110,6 +110,56 @@ final class TerminalTests: XCTestCase {
         XCTAssertEqual(result.code, 1, result.screen)
         XCTAssertTrue(result.screen.contains("TidyMac is cleaning right now"), result.screen)
         XCTAssertTrue(FileManager.default.fileExists(atPath: app.path))
+    }
+
+    /// A receipt with one file waiting in the test home's Trash.
+    private func makeReceipt() throws -> (id: String, trashed: URL, original: URL) {
+        let trashed = home.appendingPathComponent(".Trash/notes.txt"), original = home.appendingPathComponent("Documents/notes.txt")
+        for folder in [trashed, original].map({ $0.deletingLastPathComponent() }) {
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        }
+        try Data("notes".utf8).write(to: trashed)
+        let id = UUID()
+        let move = TrashMove(receipt: id, itemID: "a", title: "notes.txt", original: original.path, trashed: trashed.path,
+                             identity: try XCTUnwrap(FileIdentity.read(trashed)),
+                             folder: try XCTUnwrap(TrashMove.folderKey(original.deletingLastPathComponent().path)), bytes: 5, category: nil)
+        Receipts.save(Receipt(id: id, date: Date(), moves: [move], deleted: []), home: home)
+        return (id.uuidString, trashed, original)
+    }
+
+    func testOnlyAYesPutsBack() async throws {
+        let receipt = try makeReceipt()
+        for answer in ["n", "", "yep", nil] {
+            let result = try run(["receipt", "put-back", receipt.id], answer: answer)
+            XCTAssertEqual(result.code, 2, "\(answer ?? "end of input"): \(result.screen)")
+            XCTAssertTrue(result.screen.contains("Put back 1 items?"), result.screen)
+            XCTAssertTrue(result.screen.contains("Nothing was put back."), result.screen)
+        }
+        let acquired = await RunLock.acquire(home: home)
+        let held = try XCTUnwrap(acquired)
+        defer { held.release() }
+        let result = try run(["receipt", "put-back", receipt.id], answer: "y")
+        XCTAssertEqual(result.code, 1, result.screen)
+        XCTAssertTrue(result.screen.contains("TidyMac is cleaning right now"), result.screen)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: receipt.trashed.path))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: receipt.original.path))
+    }
+
+    /// The lock is held from the start: even a wrong reading of an answer stops before macOS asks for the password.
+    func testOnlyAYesRunsAMaintenanceTask() async throws {
+        let task = try XCTUnwrap(PerformanceEngine.availableTasks().first).id
+        let acquired = await RunLock.acquire(home: home)
+        let held = try XCTUnwrap(acquired)
+        defer { held.release() }
+        for answer in ["n", "", "yep", nil] {
+            let result = try run(["maintenance", "run", task], answer: answer)
+            XCTAssertEqual(result.code, 2, "\(answer ?? "end of input"): \(result.screen)")
+            XCTAssertTrue(result.screen.contains("Run it as administrator?"), result.screen)
+            XCTAssertTrue(result.screen.contains("Nothing was run."), result.screen)
+        }
+        let result = try run(["maintenance", "run", task], answer: "y")
+        XCTAssertEqual(result.code, 1, result.screen)
+        XCTAssertTrue(result.screen.contains("TidyMac is cleaning right now"), result.screen)
     }
 
     // MARK: Ctrl-C
