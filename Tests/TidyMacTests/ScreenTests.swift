@@ -95,4 +95,77 @@ final class ScreenTests: XCTestCase {
             XCTAssertGreaterThan(panel.colors, 50)
         }
     }
+
+    /// Each drawing has something in it, and no two are the same: a view that ignores what it is given would repeat one.
+    private func expectDistinct(_ views: [(String, AnyView)], width: CGFloat, height: CGFloat) throws {
+        var seen: [String: [UInt32]] = [:]
+        for (name, view) in views {
+            let drawing = try draw(view, .light, width: width, height: height)
+            XCTAssertGreaterThan(drawing.colors, 10, "\(name) is empty")
+            let same = seen.first { $0.value == drawing.pixels }?.key
+            XCTAssertNil(same, "\(name) looks like another view")
+            seen[name] = drawing.pixels
+        }
+    }
+
+    func testEveryDetailOfTheMenuBarIsDrawn() throws {
+        let app = state(.smartCare), monitor = MonitorModel(background: false)
+        let cards: [TrayView.Card] = [.storage, .memory, .battery, .cpu, .network, .drives, .devices]
+        try expectDistinct(cards.map { ("\($0)", AnyView(TrayDetail(card: $0, app: app, monitor: monitor, open: { _ in }))) },
+                           width: 420, height: 640)
+    }
+
+    func testTheSheetsAreDrawn() throws {
+        let home = URL(fileURLWithPath: "/nonexistent/home")
+        let items: [(URL, Int64)] = [(home.appendingPathComponent("Movies/film.mov"), 4_000_000_000)]
+        let rule = Automations.Rule(name: "Weekly tidy", trigger: .trashOver(5_000_000_000), categories: ["user-cache"])
+        try expectDistinct([
+            ("quit apps", AnyView(QuitAppsSheet(apps: [NSRunningApplication.current], onContinue: {}, onCancel: {}))),
+            ("review", AnyView(SpaceLensReviewSheet(items: items, home: home, remove: { _ in }))),
+            ("removal log", AnyView(RemovalLogSheet())),
+            ("rule", AnyView(RuleEditor(rule: rule, isNew: false, save: { _ in }, delete: {}))),
+            ("uninstaller", AnyView(UninstallerSheet(module: .applications))),
+        ], width: 700, height: 600)
+    }
+
+    func testScreenCleaningIsDrawn() throws {
+        let session = ScreenCleaningSession()
+        try expectDistinct([("overlay", AnyView(ScreenCleaningOverlay(session: session, main: true))),
+                            ("success", AnyView(ScreenCleaningSuccess(session: session)))], width: 900, height: 600)
+    }
+
+    /// `ImageRenderer` leaves a form blank, so these go through AppKit. Two of them ask whether
+    /// notifications are allowed once shown, which answers "not asked" outside the app.
+    private func host(_ view: some View, width: CGFloat, height: CGFloat) throws -> Drawing {
+        let host = NSHostingView(rootView: view.frame(width: width, height: height).environment(\.colorScheme, .light))
+        host.appearance = NSAppearance(named: .aqua)
+        host.frame = NSRect(x: 0, y: 0, width: width, height: height)
+        host.layoutSubtreeIfNeeded()
+        let bitmap = try XCTUnwrap(host.bitmapImageRepForCachingDisplay(in: host.bounds))
+        host.cacheDisplay(in: host.bounds, to: bitmap)
+        let image = try XCTUnwrap(bitmap.cgImage)
+        var pixels = [UInt32](repeating: 0, count: image.width * image.height)
+        let context = try XCTUnwrap(CGContext(data: &pixels, width: image.width, height: image.height, bitsPerComponent: 8, bytesPerRow: image.width * 4,
+                                              space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+        context.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
+        return Drawing(width: image.width, height: image.height, pixels: pixels)
+    }
+
+    func testEveryPageOfSettingsIsDrawn() throws {
+        let app = state(.smartCare)
+        let pages: [(String, AnyView)] = [
+            ("general", AnyView(GeneralSettingsView(app: app))), ("scan", AnyView(ScanSettingsView())),
+            ("notifications", AnyView(NotificationSettingsView())), ("applications", AnyView(ApplicationSettingsView())),
+            ("updates", AnyView(UpdateSettingsView())), ("ignore list", AnyView(IgnoreListSettingsView())),
+            ("automations", AnyView(AutomationSettingsView())),
+        ]
+        var seen: [String: [UInt32]] = [:]
+        for (name, page) in pages {
+            let drawing = try host(page, width: 700, height: 700)
+            XCTAssertGreaterThan(drawing.colors, 10, "\(name) is empty")
+            let same = seen.first { $0.value == drawing.pixels }?.key
+            XCTAssertNil(same, "\(name) looks like another page")
+            seen[name] = drawing.pixels
+        }
+    }
 }
