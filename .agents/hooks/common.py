@@ -11,6 +11,15 @@ PROTECTED = [
     # They run outside any sandbox: the build of the app, and the tests of a real launch agent.
     "bundle.sh", "Tests/TidyCoreTests/LaunchItemRemovalTests.swift",
 ]
+# Attribution to an AI tool. Naming one is fine, for the caches TidyMac cleans, and so is a person as co-author.
+TOOLS = r"(claude|anthropic|codex|openai|chatgpt|copilot|cursor|gemini|\bAI\b)"
+ATTRIBUTION = [
+    rf"co-authored-by:.*{TOOLS}",
+    rf"(generated|written|created|made|authored|assisted) (with|by|using) (an? )?\W*{TOOLS}",
+    r"noreply@(anthropic|openai)\.com",
+    r"claude\.(com/claude-code|ai/code)",
+    r"(^|[\s:])(claude|codex|copilot|cursor)/",
+]
 
 
 def git(*args, cwd=ROOT):
@@ -32,8 +41,8 @@ def protected_files():
 
 
 def forbidden_word(text):
-    """The first word of `forbidden-words`, one regular expression per line, that `text` contains."""
-    for word in local_list("forbidden-words"):
+    """The first thing in `text` that is an attribution, or that `.git/info/forbidden-words` lists, one expression a line."""
+    for word in ATTRIBUTION + local_list("forbidden-words"):
         found = re.search(word, text, re.I)
         if found:
             return found.group(0)
