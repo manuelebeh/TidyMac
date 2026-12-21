@@ -5,3 +5,18 @@ updates:
     directory: /
     schedule:
       interval: monthly
+  # Swift packages (Package.resolved). A few days' delay lets a bad release be pulled before it arrives here.
+  - package-ecosystem: swift
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 3
+    commit-message:
+      prefix: build(deps)
+    labels: [dependencies, swift]
+    open-pull-requests-limit: 3
+    ignore:
+      # 1.8 needs Swift 6; the package builds with the Swift of macos-15.
+      - dependency-name: swift-argument-parser
+        update-types: ['version-update:semver-minor', 'version-update:semver-major']

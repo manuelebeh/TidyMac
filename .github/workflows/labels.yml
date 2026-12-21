@@ -1,0 +1,36 @@
+name: Labels
+
+# Creates and updates the labels listed in .github/labels.json. Labels that are not listed are left alone.
+on:
+  push:
+    branches: [main]
+    paths: [.github/labels.json]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/labels.json
+      - uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        with:
+          script: |
+            const wanted = JSON.parse(require('fs').readFileSync('.github/labels.json', 'utf8'));
+            const existing = await github.paginate(github.rest.issues.listLabelsForRepo, { ...context.repo, per_page: 100 });
+            const byName = new Map(existing.map((label) => [label.name.toLowerCase(), label]));
+            for (const { name, color, description } of wanted) {
+              const found = byName.get(name.toLowerCase());
+              if (!found) {
+                await github.rest.issues.createLabel({ ...context.repo, name, color, description });
+              } else if (found.color !== color || (found.description ?? '') !== description) {
+                await github.rest.issues.updateLabel({ ...context.repo, name: found.name, color, description });
+              }
+            }

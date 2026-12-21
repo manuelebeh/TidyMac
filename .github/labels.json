@@ -1,0 +1,97 @@
+[
+  {
+    "name": "safety",
+    "color": "b60205",
+    "description": "TidyMac removed or offered something it should not have"
+  },
+  {
+    "name": "severity:S0",
+    "color": "b60205",
+    "description": "Removed or exposed something it should not have, or a security flaw"
+  },
+  {
+    "name": "severity:S1",
+    "color": "d93f0b",
+    "description": "Core flow broken, no workaround"
+  },
+  {
+    "name": "severity:S2",
+    "color": "fbca04",
+    "description": "Moderate: a workaround exists"
+  },
+  {
+    "name": "severity:S3",
+    "color": "0e8a16",
+    "description": "Minor: visual, wording, edge case"
+  },
+  {
+    "name": "area:cleanup",
+    "color": "1d76db",
+    "description": "Cleanup: caches, logs, Xcode, AI junk, Trash"
+  },
+  {
+    "name": "area:declutter",
+    "color": "1d76db",
+    "description": "Declutter: large files, duplicates, Downloads"
+  },
+  {
+    "name": "area:storage-map",
+    "color": "1d76db",
+    "description": "Storage Map"
+  },
+  {
+    "name": "area:applications",
+    "color": "1d76db",
+    "description": "Applications: Uninstaller, leftovers, updates"
+  },
+  {
+    "name": "area:protection",
+    "color": "1d76db",
+    "description": "Protection"
+  },
+  {
+    "name": "area:performance",
+    "color": "1d76db",
+    "description": "Performance: maintenance, login and background items"
+  },
+  {
+    "name": "area:menu-bar",
+    "color": "1d76db",
+    "description": "Menu bar panel and alerts"
+  },
+  {
+    "name": "area:cli",
+    "color": "1d76db",
+    "description": "The tidymac command line"
+  },
+  {
+    "name": "area:updates",
+    "color": "1d76db",
+    "description": "Updating TidyMac itself"
+  },
+  {
+    "name": "area:ui",
+    "color": "1d76db",
+    "description": "Overview, History, Settings, other screens"
+  },
+  {
+    "name": "area:packaging",
+    "color": "1d76db",
+    "description": "Build, signing, release, Homebrew"
+  },
+  {
+    "name": "area:docs",
+    "color": "1d76db",
+    "description": "Documentation"
+  },
+  {
+    "name": "dependencies",
+    "color": "0366d6",
+    "description": "Dependency updates"
+  },
+  {
+    "name": "swift",
+    "color": "f05138",
+    "description": "Pull requests that update Swift packages"
+  }
+]
