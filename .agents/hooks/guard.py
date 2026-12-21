@@ -8,17 +8,15 @@ import json
 import os
 import re
 import shlex
-import subprocess
 import sys
 
-ROOT = os.path.realpath(os.path.join(os.path.dirname(os.path.realpath(__file__)), "..", ".."))
-PROTECTED = [
-    "test.sh", ".agents/hooks",
-    "Packaging/check-translations.sh", "Packaging/check-translations.swift",
-    "Tests/TidyCoreTests/SourceBansTests.swift", "Tests/TidyCoreTests/TestIsolationTests.swift",
-    # They run outside any sandbox: the build of the app, and the tests of a real launch agent.
-    "bundle.sh", "Tests/TidyCoreTests/LaunchItemRemovalTests.swift",
-]
+sys.dont_write_bytecode = True
+sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
+from common import ROOT, forbidden_word, git, protected_files  # noqa: E402
+
+TEMPORARY = ["/private/tmp", "/private/var/folders"]
+INTERPRETERS = re.compile(r"(python|ruby|node|perl|osascript)[\d.]*$")
+WRITING = re.compile(r"write|open\([^)]*['\"][wax]|unlink|remove|rename|replace|rmtree|copy|move|truncate|chmod", re.I)
 SHELLS = {"sh", "bash", "zsh", "dash"}
 WRAPPERS = {"env", "command", "exec", "nohup", "time", "builtin", "nice", "caffeinate", "xargs", "then", "do", "else", "if", "!", "{"}
 HEREDOC = re.compile(r"(?<!<)<<(?!<)-?[ \t]*(['\"]?)(\w+)\1([^\n]*)\n((?:.*?\n)?)[ \t]*\2(?=[ \t]*(?:\n|\)|$))", re.S)
@@ -96,19 +94,64 @@ def unwrapped(args, writes, bodies, depth):
         yield from commands(expand(" ".join(args[1:]), bodies), depth + 1)
 
 
-def check_git(args):
+def check_git(args, bodies, cwd):
     i = 1
     while i < len(args) and args[i].startswith("-"):
+        if args[i] == "-C" and i + 1 < len(args):
+            cwd = os.path.join(cwd, os.path.expanduser(args[i + 1]))
         i += 2 if args[i] in ("-C", "-c", "--git-dir", "--work-tree") else 1
-    if i >= len(args) or args[i] != "push":
+    if i >= len(args):
         return
-    rest = args[i + 1:]
+    verb, rest = args[i], args[i + 1:]
     names = [a for a in rest if not a.startswith("-")]
-    if any(a.startswith("--force") or a == "--mirror" or re.fullmatch(r"-[a-zA-Z]*f[a-zA-Z]*", a) or a.startswith("+") for a in rest):
-        refuse("No force push here. Add a commit, or ask the person to do it.")
-    if any(a in ("--tags", "--follow-tags") for a in rest) or "tag" in names \
-            or any(re.match(r"(.*:)?(refs/tags/|v\d)", a) for a in names[1:]):
-        refuse("A pushed v* tag starts a release. Releases are for the person: give them the command.")
+
+    def short(letter):
+        return any(re.fullmatch(rf"-[a-zA-Z]*{letter}[a-zA-Z]*", a) for a in rest)
+
+    def changed():
+        return [line for line in git("status", "--porcelain", cwd=cwd).splitlines() if not line.startswith("??")]
+
+    if verb == "push":
+        if any(a.startswith("--force") or a == "--mirror" or a.startswith("+") for a in rest) or short("f"):
+            refuse("No force push here. Add a commit, or ask the person to do it.")
+        if any(a in ("--tags", "--follow-tags") for a in rest) or "tag" in names \
+                or any(re.match(r"(.*:)?(refs/tags/|v\d)", a) for a in names[1:]):
+            refuse("A pushed v* tag starts a release. Releases are for the person: give them the command.")
+        check_message(" ".join(names[1:] + [git("branch", "--show-current", cwd=cwd)]), "the name of a pushed branch")
+    elif verb == "commit":
+        if "--no-verify" in rest or any(re.fullmatch(r"-[aqsve]*n[aqsve]*m?", a) for a in rest):
+            refuse("Commits go through the check of their message: leave --no-verify out.")
+        check_message(message_of(rest, bodies, cwd))
+    elif verb in ("checkout", "switch", "branch") and names:
+        if verb == "branch" or short("b") or short("B") or short("c") or short("C"):
+            check_message(names[0], "the name of a branch")
+        if verb == "checkout" and "." in names and changed():
+            refuse("This would lose uncommitted changes. Commit or stash them first, or name the files.")
+    elif verb == "restore" and "." in names and "--staged" not in rest and changed():
+        refuse("This would lose uncommitted changes. Commit or stash them first, or name the files.")
+    elif verb == "reset" and "--hard" in rest and changed():
+        refuse("This would lose uncommitted changes. Commit or stash them first.")
+    elif verb == "clean" and not short("n") and "--dry-run" not in rest:
+        if short("x") or short("X"):
+            refuse("This deletes files git ignores, local settings among them. Remove .build by name instead.")
+        if "??" in git("status", "--porcelain", cwd=cwd):
+            refuse("These files are in no commit, so nothing can bring them back. Remove the ones you made, by name.")
+    elif verb == "stash" and names[:1] and names[0] in ("drop", "clear"):
+        refuse("A dropped stash is hard to get back. Leave it, and tell the person.")
+
+
+def check_recursive(targets, cwd):
+    """A recursive removal stays inside the project or a temporary folder."""
+    if not targets:
+        refuse("Name what to remove: a recursive removal of whatever comes through a pipe is not checked.")
+    for target in targets:
+        if re.search(r"[$`]", target):
+            refuse(f"Write the path in full: {target} cannot be checked, and an empty variable would remove far more.")
+        fixed = re.split(r"[*?\[]", target)[0]
+        path = os.path.realpath(os.path.join(cwd, os.path.expanduser(fixed)))
+        inside = [r for r in [ROOT] + TEMPORARY if path.startswith(r + os.sep)]
+        if not inside or path == os.path.join(ROOT, ".git") or path.startswith(os.path.join(ROOT, ".git") + os.sep):
+            refuse(f"{target} is outside the project and the temporary folders. Ask the person to remove it.")
 
 
 def message_of(args, bodies, cwd):
@@ -124,28 +167,17 @@ def message_of(args, bodies, cwd):
     return "\n".join(text)
 
 
-def local_list(name):
-    """The lines of `.git/info/<name>`: what the person adds on this Mac, without putting it in the repository."""
-    git = subprocess.run(["/usr/bin/git", "-C", ROOT, "rev-parse", "--path-format=absolute", "--git-common-dir"],
-                         capture_output=True, text=True).stdout.strip()
-    try:
-        with open(os.path.join(git, "info", name), encoding="utf-8") as file:
-            return [line.strip() for line in file if line.strip() and not line.startswith("#")]
-    except OSError:
-        return []
-
-
-def check_message(text):
-    """`forbidden-words` holds one regular expression per line."""
-    for word in local_list("forbidden-words"):
-        found = re.search(word, text, re.I)
-        if found:
-            refuse(f"\"{found.group(0)}\" may not appear in a commit or a pull request. Describe the change on its own terms.")
+def check_message(text, where="a commit or a pull request"):
+    word = forbidden_word(text)
+    if word:
+        refuse(f"\"{word}\" may not appear in {where}. Describe the change on its own terms; for something TidyMac cleans, "
+               "say \"AI tool\".")
 
 
 def protected(path, cwd):
     path = os.path.realpath(os.path.join(cwd, os.path.expanduser(path)))
-    return next((p for p in PROTECTED + local_list("protected-files") if path == os.path.join(ROOT, p) or path.startswith(os.path.join(ROOT, p) + os.sep)), None)
+    return next((p for p in protected_files()
+                 if path == os.path.join(ROOT, p) or path.startswith(os.path.join(ROOT, p) + os.sep)), None)
 
 
 def check_write(paths, cwd):
@@ -155,24 +187,48 @@ def check_write(paths, cwd):
             refuse(f"{name} holds the checks, so an agent does not change it. Say what should change and why, and let the person do it.")
 
 
+def check_script(args, bodies, cwd):
+    """An interpreter given a program that names a protected file and writes something."""
+    program = [expand(a, bodies) for a in args[1:]] + bodies
+    for name in args[1:]:
+        path = os.path.join(cwd, os.path.expanduser(name))
+        if os.path.isfile(path) and os.path.getsize(path) < 200_000:
+            with open(path, encoding="utf-8", errors="replace") as file:
+                program.append(file.read())
+            break
+    text = "\n".join(program)
+    if WRITING.search(text):
+        for name in protected_files():
+            if re.search(rf"(?<![\w-]){re.escape(name)}(?![\w-])", text):
+                refuse(f"This program names {name}, which holds the checks, and writes files. An agent does not change it.")
+
+
 def check_command(text, cwd):
     for args, writes, bodies in commands(text):
         check_write(writes, cwd)
         if not args:
             continue
         name, rest = os.path.basename(args[0]), args[1:]
+        if name == "cd" and rest:
+            cwd = os.path.join(cwd, os.path.expanduser(rest[0]))
+        if INTERPRETERS.match(name):
+            check_script(args, bodies, cwd)
+        if name == "rm" and any(a == "--recursive" or re.fullmatch(r"-[a-zA-Z]*[rR][a-zA-Z]*", a) for a in rest):
+            check_recursive([a for a in rest if not a.startswith("-")], cwd)
+        if name == "find" and ("-delete" in rest or "rm" in rest):
+            check_recursive(rest[:next(i for i, a in enumerate(rest) if a.startswith("-"))] or ["."], cwd)
         if name == "sudo":
             refuse("Nothing here needs root. Give the command to the person.")
         if name == "take-screenshots.sh":
             refuse("This quits the installed app, changes its settings and captures real data. Ask the person to run it.")
         if name == "git":
-            check_git(args)
-            if "commit" in rest:
-                check_message(message_of(rest, bodies, cwd))
+            check_git(args, bodies, cwd)
         if name == "gh":
             if rest[:1] == ["release"] and rest[1:2] and rest[1] in ("create", "edit", "upload", "delete"):
                 refuse("Releases are published by the person.")
-            if rest[:1] == ["pr"] and rest[1:2] and rest[1] in ("create", "edit", "comment", "merge", "review"):
+            sends = {"pr": ("create", "edit", "comment", "merge", "review"), "issue": ("create", "edit", "comment", "close")}
+            if rest[1:2] and rest[1] in sends.get(rest[0], ()) \
+                    or rest[:1] == ["api"] and any(re.match(r"-f|-F|--field|--raw-field|--input", a) for a in rest):
                 check_message(message_of(rest, bodies, cwd))
         tool = next((i for i, a in enumerate(args) if os.path.basename(a) in ("tidymac", "tidymac-cli")), None)
         if tool is not None and (tool == 0 or name == "swift"):
