@@ -13,7 +13,7 @@ let package = Package(
     ],
     dependencies: [
         // 1.8 needs Swift 6, and TidyMac still builds with Swift 5.9.
-        .package(url: "https://github.com/apple/swift-argument-parser", .upToNextMinor(from: "1.7.2")),
+        .package(url: "https://github.com/apple/swift-argument-parser", .upToNextMinor(from: "1.8.2")),
     ],
     targets: [
         .target(name: "TidyCore"),
