@@ -58,17 +58,65 @@ public struct ApplicationsEngine: ScanEngine {
         return ["https", "macappstore", "itms-apps"].contains(scheme)
     }
 
+    /// What an address answers. A test gives its own.
+    typealias Fetch = @Sendable (URL) async throws -> Data
+    static let download: Fetch = {
+        let (data, response) = try await URLSession.shared.data(from: $0)
+        if let status = (response as? HTTPURLResponse)?.statusCode, !isAnAnswer(status: status) { throw URLError(.badServerResponse) }
+        return data
+    }
+
+    /// A server in trouble, or that has had enough of us, says nothing about updates. A feed that is gone does: it has none.
+    static func isAnAnswer(status: Int) -> Bool { status < 500 && status != 429 }
+
+    /// What an app says of itself now. `Bundle` keeps its first answer for as long as TidyMac runs, and would not see that
+    /// the app was updated. It is asked only when the disk names no version, as for an iPhone app in its wrapper.
+    static func info(of app: InstalledApp) -> [String: Any]? {
+        let info = CFBundleCopyInfoDictionaryInDirectory(app.url as CFURL) as? [String: Any]
+        return info.flatMap { version(in: $0) } == nil ? Bundle(url: app.url)?.infoDictionary : info
+    }
+
+    /// The version of an app as an update shows it.
+    static func version(in info: [String: Any]) -> String? {
+        info["CFBundleShortVersionString"] as? String ?? info["CFBundleVersion"] as? String
+    }
+
+    /// What one source of updates said. One that was asked and stayed silent did not say that there is nothing.
+    enum Answer<Found: Sendable>: Sendable {
+        case notAsked, silent, found([Found])
+
+        var found: [Found] {
+            switch self {
+            case .notAsked, .silent: return []
+            case .found(let found): return found
+            }
+        }
+    }
+
     static func updates(for apps: [InstalledApp], check: UpdateCheck = .full, refreshHomebrew: Bool = true, defaults: UserDefaults = .standard,
-                        runBrew: @escaping @Sendable ([String], TimeInterval) -> Shell.Result = { Shell.run("/usr/bin/env", $0, timeout: $1) }) async -> ResultGroup {
-        async let sparkle = sparkleUpdates(for: apps)
-        async let store = appStoreUpdates(for: apps)
+                        runBrew: @escaping @Sendable ([String], TimeInterval) -> Shell.Result = { Shell.run("/usr/bin/env", $0, timeout: $1) },
+                        fetch: @escaping Fetch = download) async -> ResultGroup {
+        // Preferences can be used from any thread, which their type does not say.
+        let preferences = Cancellation.Unchecked(defaults)
+        async let sparkle = sparkleUpdates(for: apps, fetch: fetch)
+        async let store = appStoreUpdates(for: apps, fetch: fetch)
         // `brew update` can take a while, or hang without a network.
-        async let brew = withDeadline(120) { homebrewUpdates(refresh: refreshesHomebrew(check: check, allowed: refreshHomebrew, due: { homebrewRefreshIsDue() }), run: runBrew) }
-        let casks = await brew ?? []
+        async let brew = withDeadline(120) { () -> Answer<HomebrewUpdate> in
+            var silent = false
+            let casks = homebrewUpdates(refresh: refreshesHomebrew(check: check, allowed: refreshHomebrew, due: { homebrewRefreshIsDue(preferences.value) }), run: runBrew, onFailure: {
+                switch $0 {
+                case .refresh: forgetHomebrewRefresh(preferences.value)
+                case .list: silent = true
+                }
+            })
+            return silent ? .silent : .found(casks)
+        }
+        let homebrew = await brew ?? .silent, feeds = await sparkle, appStore = await store
+        let casks = homebrew.found
         // An app Homebrew can upgrade is listed once, with the entry that does the work.
-        let found = await (sparkle + store).filter { u in !casks.contains { $0.isSameApp(as: u.app) } }
+        let found = (feeds.found + appStore.found).filter { u in !casks.contains { $0.isSameApp(as: u.app) } }
         // A check that was stopped found nothing, or only a part: recorded, it would pass for today's.
-        if check == .full, !Task.isCancelled { AppFacts.record(apps: apps, updates: found, others: casks.map(\.token), defaults: defaults) }
+        if check == .full, !Task.isCancelled { AppFacts.record(apps: apps, feeds: feeds, appStore: appStore, homebrew: homebrew, defaults: defaults) }
         var items = found.sorted { $0.app.name < $1.app.name }.map { u in
             // Sparkle apps install their own updates when opened; App Store updates open the app's store page.
             let target = u.source == .appStore ? u.download.flatMap { opensAsStorePage($0) ? $0 : nil } ?? u.app.url : u.app.url
@@ -108,23 +156,37 @@ public struct ApplicationsEngine: ScanEngine {
 
     /// `brew update` changes Homebrew's own state and takes a while: once a day is enough. Notes the time when it says yes.
     static func homebrewRefreshIsDue(now: Date = Date(), _ d: UserDefaults = .standard) -> Bool {
-        let key = "TidyMac.homebrewRefreshed"
-        if let last = d.object(forKey: key) as? Date, now.timeIntervalSince(last) < 86_400, last <= now { return false }
-        d.set(now, forKey: key)
+        if let last = d.object(forKey: homebrewRefreshedKey) as? Date, now.timeIntervalSince(last) < 86_400, last <= now { return false }
+        d.set(now, forKey: homebrewRefreshedKey)
         return true
     }
+
+    static let homebrewRefreshedKey = "TidyMac.homebrewRefreshed"
+
+    /// For a `brew update` that was stopped or failed: the list is still the old one.
+    static func forgetHomebrewRefresh(_ d: UserDefaults = .standard) { d.removeObject(forKey: homebrewRefreshedKey) }
+
+    /// What can go wrong with a Homebrew that is installed.
+    enum HomebrewFailure { case refresh, list }
 
     /// Reads what is out of date, after refreshing Homebrew's package list when `refresh` is set.
     /// Nothing is installed. Without Homebrew there is simply nothing to report.
     static func homebrewUpdates(refresh: Bool = true,
-                                run: ([String], TimeInterval) -> Shell.Result = { Shell.run("/usr/bin/env", $0, timeout: $1) }) -> [HomebrewUpdate] {
+                                run: ([String], TimeInterval) -> Shell.Result = { Shell.run("/usr/bin/env", $0, timeout: $1) },
+                                onFailure: (HomebrewFailure) -> Void = { _ in }) -> [HomebrewUpdate] {
         var brew = ["HOMEBREW_NO_ANALYTICS=1", "HOMEBREW_NO_ENV_HINTS=1"]
         // `brew outdated` refreshes the list on its own once it is a day old.
         if !refresh { brew.append("HOMEBREW_NO_AUTO_UPDATE=1") }
         brew.append("brew")
-        if refresh, run(brew + ["update", "--quiet"], 120).status == 127 { return [] }
+        if refresh {
+            let status = run(brew + ["update", "--quiet"], 120).status
+            if status == 127 { return [] }
+            if status != 0 { onFailure(.refresh) }
+        }
         let r = run(brew + ["outdated", "--cask", "--json=v2"], 120)
-        return r.status == 0 ? parseHomebrewOutdated(r.jsonObject) : []
+        if r.status == 0 { return parseHomebrewOutdated(r.jsonObject) }
+        if r.status != 127 { onFailure(.list) }
+        return []
     }
 
     /// The JSON of `brew outdated --cask --json=v2`. Pinned casks stay as they are.
@@ -143,40 +205,41 @@ public struct ApplicationsEngine: ScanEngine {
     }
 
     /// Apps embedding Sparkle publish an appcast feed URL in Info.plist (`SUFeedURL`).
-    static func sparkleUpdates(for apps: [InstalledApp]) async -> [Update] {
+    static func sparkleUpdates(for apps: [InstalledApp], fetch: @escaping Fetch = download) async -> Answer<Update> {
         let candidates = apps.compactMap { app -> (InstalledApp, URL, String, String?)? in
-            guard let info = Bundle(url: app.url)?.infoDictionary,
+            guard let info = info(of: app),
                   let feed = (info["SUFeedURL"] as? String).flatMap(URL.init(string:)), feed.scheme == "https" else { return nil }
-            let v = info["CFBundleShortVersionString"] as? String ?? info["CFBundleVersion"] as? String ?? "0"
-            return (app, feed, v, info["CFBundleVersion"] as? String)
+            return (app, feed, version(in: info) ?? "0", info["CFBundleVersion"] as? String)
         }
+        guard !candidates.isEmpty else { return .notAsked }
         let now = Date()
-        return await withTaskGroup(of: Update?.self) { tg in
+        // nil for a feed that did not answer. One dead feed says nothing of the others: they are silent only together.
+        return await withTaskGroup(of: [Update]?.self) { tg in
             for (app, feed, current, build) in candidates {
                 // Read here, off the network task: it asks the preferences of the other app.
                 let group = AppcastParser.updateGroup(of: app)
                 tg.addTask {
-                    guard let (data, _) = try? await URLSession.shared.data(from: feed),
-                          let latest = AppcastParser.latest(in: data, rollout: .init(group: group, now: now, hostVersion: build ?? current))
-                    else { return nil }
+                    guard let data = try? await fetch(feed) else { return nil }
+                    guard let latest = AppcastParser.latest(in: data, rollout: .init(group: group, now: now, hostVersion: build ?? current))
+                    else { return [] }
                     // Sparkle itself compares build numbers (sparkle:version vs CFBundleVersion).
                     let newer = if let lb = latest.build, let build { Version(lb) > Version(build) }
                                 else { Version(latest.version) > Version(current) }
-                    guard newer else { return nil }
-                    return Update(app: app, current: current, latest: latest.version, download: latest.url)
+                    guard newer else { return [] }
+                    return [Update(app: app, current: current, latest: latest.version, download: latest.url)]
                 }
             }
-            var out: [Update] = []
-            for await u in tg { if let u { out.append(u) } }
-            return out
+            var out: [Update] = [], answered = false
+            for await found in tg { if let found { answered = true; out += found } }
+            return answered ? .found(out) : .silent
         }
     }
 
     /// App Store apps are looked up by their store ID (Spotlight's `kMDItemAppStoreAdamID`), or by bundle ID when
     /// Spotlight has none, in Apple's public lookup API for the user's region.
-    static func appStoreUpdates(for apps: [InstalledApp]) async -> [Update] {
+    static func appStoreUpdates(for apps: [InstalledApp], fetch: Fetch = download) async -> Answer<Update> {
         let mas = apps.filter { $0.store == .appStore && $0.kind == .app }
-        guard !mas.isEmpty else { return [] }
+        guard !mas.isEmpty else { return .notAsked }
         let ids = mas.map { ($0, AppStoreLookup.adamID($0.url)) }
         var queries = stride(from: 0, to: ids.count, by: 100).compactMap { i -> [URLQueryItem]? in
             let chunk = ids[i..<min(i + 100, ids.count)].compactMap(\.1)
@@ -187,18 +250,20 @@ public struct ApplicationsEngine: ScanEngine {
             queries.append([URLQueryItem(name: "bundleId", value: byBundle.joined(separator: ",")),
                             URLQueryItem(name: "entity", value: "desktopSoftware")])
         }
-        var entries: [AppStoreLookup.Entry] = []
+        guard !queries.isEmpty else { return .notAsked }
+        var entries: [AppStoreLookup.Entry] = [], answered = false
         for q in queries {
             var c = URLComponents(string: "https://itunes.apple.com/lookup")!
             c.queryItems = q + [URLQueryItem(name: "country", value: AppStoreLookup.country)]
-            if let url = c.url, let (data, _) = try? await URLSession.shared.data(from: url) { entries += AppStoreLookup.parse(data) }
+            if let url = c.url, let data = try? await fetch(url) { answered = true; entries += AppStoreLookup.parse(data) }
         }
-        return ids.compactMap { app, adam in
+        guard answered else { return .silent }
+        return .found(ids.compactMap { app, adam in
             guard let e = entries.first(where: { adam != nil ? $0.id == adam : $0.bundleID == app.bundleID }),
-                  let current = Bundle(url: app.url)?.infoDictionary?["CFBundleShortVersionString"] as? String,
+                  let current = info(of: app)?["CFBundleShortVersionString"] as? String,
                   Version(e.version) > Version(current) else { return nil }
             return Update(app: app, current: current, latest: e.version, download: e.storePage, source: .appStore, size: e.size)
-        }
+        })
     }
 
     // MARK: Leftovers
