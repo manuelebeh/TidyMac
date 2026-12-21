@@ -8,9 +8,8 @@ TidyMac deletes files on other people's Macs. Before touching `Executor`, `Remov
 | To | Run |
 | --- | --- |
 | build | `swift build` |
-| run every test, about 1 min | `swift test` |
-| run one test | `swift test --filter TidyCoreTests.SourceBansTests/testNoSwitchOnAnItemActionHasADefault` |
-| check the translations | `Packaging/check-translations.sh` |
+| check everything, about 1 min | `./test.sh` |
+| run one test | `./test.sh TidyCoreTests.SourceBansTests/testNoSwitchOnAnItemActionHasADefault` |
 | build the app | `./bundle.sh` |
 | draw a screen to a file, without opening the app | `build/TidyMac.app/Contents/MacOS/TidyMac --snapshot-main out.png activity still --demo` |
 
@@ -18,14 +17,13 @@ No environment variable is needed to build or test.
 
 ## Traps
 
-- A `--filter` that matches nothing exits 0. Look for `Executed 1 test`, and not on the last line: that one is the other
-  test bundle and says 0.
+- `swift test --filter` exits 0 when nothing matches, and its last line counts the other test bundle. `./test.sh <filter>`
+  fails when no test ran.
 - Do not use `swift test --parallel`: some tests share a preferences domain and fail at random.
 - In a sandbox, `swift build` needs
   `CLANG_MODULE_CACHE_PATH="$PWD/.build/module-cache" swift build --disable-sandbox`, and four tests fail because
-  `osascript`, `launchctl`, the network list and Vision are blocked. Ask to run `swift test` outside it. Do not change
+  `osascript`, `launchctl`, the network list and Vision are blocked. Ask to run `./test.sh` outside it. Do not change
   the tests.
-- `swift test` does not see a missing translation. Only `check-translations.sh` does.
 - Leave `swift-tools-version` at 5.9. Building needs Swift 6.0 because of swift-argument-parser, but raising it turns on
   the Swift 6 language mode, and the build breaks.
 - `docs/agents/SKILL.md` and `llms.txt` are for agents that use the `tidymac` tool, not for work on this code.
@@ -41,8 +39,7 @@ No environment variable is needed to build or test.
 
 ## Done means
 
-- `swift test` passes, and the output is shown, not summed up.
-- `check-translations.sh` passes if a text on screen changed, and `./bundle.sh` builds.
+- `./test.sh` passes and its output is shown, not summed up. `./bundle.sh` builds.
 - An existing test was not changed to make it pass. If one looks wrong, say so.
 - A fix for something removed by mistake has its entry in `docs/safety-notes.md`. It needs the pull request's number, so
   complete it once that is open.
