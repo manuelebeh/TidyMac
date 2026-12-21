@@ -28,7 +28,7 @@ final class AutomationRunner {
         case .ask(let ids):
             let size = items.reduce(0) { $0 + ($1.size ?? 0) }
             let found = size > 0 ? FileSize.format(size) : String(localized: "\(items.count) items")
-            if let center, await center.notificationSettings().authorizationStatus == .denied {
+            if center != nil, await notificationAuthorization() == .denied {
                 return String(localized: "Found \(found), but notifications are off, so TidyMac cannot ask you. Nothing was cleaned.")
             }
             // macOS can also refuse a notification without anyone having turned them off.

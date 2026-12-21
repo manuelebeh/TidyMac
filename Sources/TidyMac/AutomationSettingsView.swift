@@ -65,7 +65,7 @@ struct AutomationSettingsView: View {
         }
         .task {
             guard Bundle.main.bundleIdentifier != nil else { return }
-            authorization = await UNUserNotificationCenter.current().notificationSettings().authorizationStatus
+            authorization = await notificationAuthorization()
         }
     }
 

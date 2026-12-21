@@ -137,7 +137,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 var notifications: String?
                 if Bundle.main.bundleIdentifier != nil {
                     let names: [UNAuthorizationStatus: String] = [.notDetermined: "not asked yet", .denied: "denied", .authorized: "allowed", .provisional: "provisional"]
-                    let status = await UNUserNotificationCenter.current().notificationSettings().authorizationStatus
+                    let status = await notificationAuthorization()
                     notifications = names[status] ?? "unknown"
                 }
                 print(DiagnosticInfo.current(notifications: notifications, opensAtLogin: SMAppService.mainApp.status == .enabled).text)
@@ -169,9 +169,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 var state = HealthAlerts.State()
                 for a in HealthAlerts.conditions(r, settings: .load(), state: &state) { print("  [\(a.kind.rawValue)] \(a.title) - \(a.body)") }
                 if Bundle.main.bundleIdentifier != nil {
-                    let s = await UNUserNotificationCenter.current().notificationSettings()
+                    let status = await notificationAuthorization()
                     let names: [UNAuthorizationStatus: String] = [.notDetermined: "not asked yet", .denied: "denied", .authorized: "allowed", .provisional: "provisional"]
-                    print("notifications: \(names[s.authorizationStatus] ?? "\(s.authorizationStatus.rawValue)")")
+                    print("notifications: \(names[status] ?? "\(status.rawValue)")")
                 }
                 exit(0)
             }
