@@ -30,7 +30,7 @@ final class ModuleController: ObservableObject {
     var progressTitle: String { tool?.scanTitle ?? module.progressTitle }
 
     var selectedItems: [ResultItem] { ResultItem.distinct(groups.flatMap(\.items).filter { selected.contains($0.id) }) }
-    var selectedSize: Int64 { selectedItems.reduce(0) { $0 + ($1.size ?? 0) } }
+    var selectedSize: Int64 { ResultItem.jointSize(selectedItems) }
     var totalSize: Int64 { groups.reduce(0) { $0 + $1.totalSize } }
 
     /// Scans the whole module.
@@ -160,7 +160,7 @@ final class ModuleController: ObservableObject {
         selected = ResultItem.clickingBox(group.items, selected: selected)
     }
 
-    func selectedSize(of g: ResultGroup) -> Int64 { g.items.filter { selected.contains($0.id) }.reduce(0) { $0 + ($1.size ?? 0) } }
+    func selectedSize(of g: ResultGroup) -> Int64 { ResultItem.jointSize(g.items.filter { selected.contains($0.id) }) }
     func selectedCount(of g: ResultGroup) -> Int { g.items.filter { selected.contains($0.id) }.count }
 }
 

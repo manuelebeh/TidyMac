@@ -109,6 +109,29 @@ public struct ResultItem: Identifiable, Hashable, Sendable {
     public internal(set) var isInformation = false
     /// The result group the item was found in (set by `ResultGroup`); History counts by it.
     public var category: String?
+    /// Space that only goes when every item named in `users` is removed: a layer two Ollama models have in common.
+    /// `size` leaves it out, since removing one of them frees none of it.
+    public internal(set) var shares: [Share] = []
+
+    public struct Share: Hashable, Sendable {
+        public let key: String
+        public let bytes: Int64
+        public let users: Set<String>
+    }
+
+    /// What removing `items` together gives back: their sizes, and each shared part once when all of its users are among
+    /// them.
+    /// `among` is everything removed in the same run, when `items` is only part of it.
+    public static func jointSize(_ items: [ResultItem], among all: [ResultItem]? = nil) -> Int64 {
+        let ids = Set((all ?? items).map(\.id))
+        var counted = Set<String>()
+        var total: Int64 = 0
+        for item in items {
+            total += item.size ?? 0
+            for share in item.shares where share.users.isSubset(of: ids) && counted.insert(share.key).inserted { total += share.bytes }
+        }
+        return total
+    }
     /// What was at each of the action's paths when the item was made, by path.
     let identities: [String: FileIdentity]
 
@@ -233,7 +256,9 @@ public struct ActionReport: Sendable {
     public var removed: Int64 { trashed + deleted + evicted }
 
     private func bytes(_ removal: Removal) -> Int64 {
-        succeeded.reduce(0) { $0 + ($1.removal == removal ? $1.size ?? 0 : 0) }
+        // A model with nothing of its own has no removal of its own, but the layer it shares goes with the deleted ones.
+        let these = succeeded.filter { $0.removal == removal || ($0.removal == .none && removal == .delete && !$0.shares.isEmpty) }
+        return ResultItem.jointSize(these, among: succeeded)
     }
 
     /// Takes out what was put back: an item counts again as removed while any of its files is still in the Trash.

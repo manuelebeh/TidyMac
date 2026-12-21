@@ -11,6 +11,8 @@ enum OllamaModels {
         let own: Int64
         /// The blobs other models list too, which stay.
         let shared: Int64
+        /// Each of those blobs, with the models (by name) that list it, this one included.
+        let sharedBlobs: [(blob: String, bytes: Int64, users: Set<String>)]
     }
 
     /// Where Ollama keeps its models: `OLLAMA_MODELS` when it names a folder, else `~/.ollama/models`. An app opened from
@@ -91,12 +93,19 @@ enum OllamaModels {
             sizes[blob] = read
             return read
         }
+        // The models that list each blob, by name.
+        var namesOf: [String: Set<String>] = [:]
+        for (key, blobs) in used { for blob in blobs { namesOf[blob, default: []].insert(entries[key]?.name ?? key) } }
         return order.compactMap { entries[$0] }.map { entry in
             var own: Int64 = 0, shared: Int64 = 0
+            var sharedBlobs: [(blob: String, bytes: Int64, users: Set<String>)] = []
             for blob in entry.blobs {
-                if users[blob] == 1 { own += size(blob) } else { shared += size(blob) }
+                if users[blob] == 1 { own += size(blob) } else {
+                    shared += size(blob)
+                    sharedBlobs.append((blob, size(blob), namesOf[blob] ?? []))
+                }
             }
-            return Model(name: entry.name, manifest: entry.manifest, own: own, shared: shared)
+            return Model(name: entry.name, manifest: entry.manifest, own: own, shared: shared, sharedBlobs: sharedBlobs)
         }
     }
 
