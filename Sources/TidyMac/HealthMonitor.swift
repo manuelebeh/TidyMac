@@ -157,8 +157,9 @@ final class HealthMonitor: NSObject, ObservableObject, UNUserNotificationCenterD
             content.body = String(localized: "Click to open the download page.")
             content.userInfo = ["open": release.page.absoluteString]
         }
-        guard let center else { print("alert: \(content.title) - \(content.body)"); return }
-        try? await center.add(UNNotificationRequest(identifier: "update:\(release.version)", content: content, trigger: nil))
+        guard center != nil else { print("alert: \(content.title) - \(content.body)"); return }
+        // Asked for again: Swift 6.1 refuses to send the one held on the main actor.
+        try? await UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: "update:\(release.version)", content: content, trigger: nil))
     }
 
     func announceMount(_ url: URL) {
