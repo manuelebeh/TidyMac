@@ -47,6 +47,16 @@ Follow [Conventional Commits](https://www.conventionalcommits.org/):
 
 Types: `feat`, `fix`, `refactor`, `perf`, `test`, `docs`, `build`, `chore`. Scopes in use: `core`, `ui`, `tray`, `cli`. Keep commits small and each one buildable.
 
+## Labels
+
+The labels are listed in `.github/labels.json`; the `Labels` workflow creates and updates them when that file changes on `main`. The bug and feature forms ask for an Area and, for a bug, a kind and a severity, and the `Issue labels` workflow turns the answers into labels:
+
+- `area:*` says which part of TidyMac it concerns.
+- `severity:S0` to `S3` says how bad it is. S0 is something removed or exposed that should not have been, or a security flaw.
+- `safety` marks a bug where TidyMac removed or offered something it should not have. It is looked at first, and its fix adds an entry to `docs/safety-notes.md` (see the safety rules above).
+
+To add a label, add it to `labels.json`; if a form dropdown should set it, add the option with the same name before the colon.
+
 ## Code guidelines
 
 - Match the style of the surrounding code: naming, comment density and idioms.

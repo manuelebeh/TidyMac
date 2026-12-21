@@ -1,0 +1,44 @@
+name: Issue labels
+
+# Turns the Area and Severity answers of the issue forms into labels: "storage-map: Storage Map" becomes
+# "area:storage-map" and "S0: removed..." becomes "severity:S0". A bug that says TidyMac removed or offered something
+# it should not have also gets "safety". Labels that do not exist are skipped (see labels.json and "Labels").
+on:
+  issues:
+    types: [opened, edited]
+
+permissions:
+  issues: write
+
+jobs:
+  label:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        with:
+          script: |
+            const prefixes = { Area: 'area', Severity: 'severity' };
+            const body = context.payload.issue.body ?? '';
+            const issue_number = context.payload.issue.number;
+            const wanted = new Set();
+            for (const section of body.split(/^### /m).slice(1)) {
+              const [heading, ...lines] = section.split('\n');
+              const answer = lines.join('\n').trim();
+              if (heading.trim() === 'What kind of problem is it?' && answer.startsWith('wrong:')) wanted.add('safety');
+              const prefix = prefixes[heading.trim()];
+              if (!prefix) continue;
+              for (const [, token] of answer.matchAll(/(?:^|, )([A-Za-z0-9-]+):/g)) {
+                wanted.add(`${prefix}:${token}`);
+              }
+            }
+            if (wanted.size === 0) return;
+            const existing = await github.paginate(github.rest.issues.listLabelsForRepo, {
+              ...context.repo,
+              per_page: 100,
+            });
+            const names = new Set(existing.map((label) => label.name));
+            const labels = [...wanted].filter((name) => names.has(name));
+            if (labels.length > 0) {
+              await github.rest.issues.addLabels({ ...context.repo, issue_number, labels });
+            }
