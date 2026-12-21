@@ -1,10 +1,8 @@
 import XCTest
 @testable import TidyCore
 
-/// What an update is refused for, before anything replaces the app. These describe the code as it is.
-///
-/// The last step, an update that is accepted, is not covered: it takes an app notarized for the same developer as the
-/// running copy, which no test can make.
+/// What an update is refused for, before anything replaces the app, and what happens to one that is accepted. No test can
+/// make an app notarized for a developer, so in the second part two scripts answer for `codesign` and Gatekeeper.
 final class UpdateCheckTests: XCTestCase {
     private let fm = FileManager.default
     private let suite = "UpdateCheckTests.\(UUID().uuidString)"
@@ -158,6 +156,116 @@ final class UpdateCheckTests: XCTestCase {
         let identifier = try XCTUnwrap(UpdateInstaller.identifier(of: bundle))
         try serve(try adHocApp(tmp.appendingPathComponent("new/TidyMac.app"), identifier: identifier))
         await assertRefused(release(), bundle: bundle, .wrongDeveloper)
+    }
+
+    // MARK: An update that is accepted
+
+    /// Stand-ins that write down how they were called: every app is signed by one developer, and Gatekeeper gives `verdict`.
+    private func tools(gatekeeper verdict: Int = 0) throws -> UpdateInstaller.Tools {
+        func script(_ name: String, _ body: String) throws -> String {
+            let url = tmp.appendingPathComponent(name)
+            try Data("#!/bin/sh\necho \"\(name) $*\" >> '\(calls.path)'\n\(body)\n".utf8).write(to: url)
+            try fm.setAttributes([.posixPermissions: 0o755], ofItemAtPath: url.path)
+            return url.path
+        }
+        return UpdateInstaller.Tools(codesign: try script("codesign", "[ \"$1\" = -dvv ] && echo TeamIdentifier=ABCDE12345; exit 0"),
+                                     gatekeeper: try script("gatekeeper", "exit \(verdict)"))
+    }
+
+    private var calls: URL { tmp.appendingPathComponent("calls") }
+    private let requirement = "identifier \"test.app\" and anchor apple generic and certificate leaf[subject.OU] = \"ABCDE12345\""
+
+    private func installedApp() throws -> URL {
+        try adHocApp(tmp.appendingPathComponent("Applications/TidyMac.app"), identifier: "test.app", version: "1.0.0")
+    }
+
+    /// Stages version 9999.0.0 over `bundle`.
+    private func stageUpdate(over bundle: URL, _ tools: UpdateInstaller.Tools) async throws -> URL {
+        try serve(try adHocApp(tmp.appendingPathComponent("new/TidyMac.app"), identifier: "test.app"))
+        return try await UpdateInstaller.stage(release(), bundle: bundle, fm: fm, defaults: defaults, tools: tools)
+    }
+
+    func testAnAcceptedUpdateIsKeptForTheNextQuit() async throws {
+        let bundle = try installedApp()
+        let staged = try await stageUpdate(over: bundle, try tools())
+
+        XCTAssertEqual(staged.path, UpdateInstaller.stagedApp("9999.0.0", in: UpdateInstaller.stagingRoot).path)
+        XCTAssertTrue(fm.isExecutableFile(atPath: staged.appendingPathComponent("Contents/MacOS/TidyMac").path))
+        XCTAssertEqual(UpdateInstaller.pending(current: "1.0.0", defaults: defaults)?.version, "9999.0.0")
+        let log = try String(contentsOf: calls, encoding: .utf8)
+        XCTAssertTrue(log.contains("codesign --verify --deep --strict -R =\(requirement) \(staged.path)\n"), log)
+        XCTAssertTrue(log.contains("gatekeeper --assess --type execute \(staged.path)\n"), log)
+        XCTAssertEqual(NSDictionary(contentsOf: bundle.appendingPathComponent("Contents/Info.plist"))?["CFBundleShortVersionString"] as? String,
+                       "1.0.0", "nothing of the running app is touched yet")
+
+        let again = try await UpdateInstaller.stage(release(), bundle: bundle, fm: fm, defaults: defaults, tools: try tools())
+        XCTAssertEqual(again, staged)
+        XCTAssertEqual(CannedDownload.requests, 1, "an update that is ready is not downloaded again")
+    }
+
+    func testAnUpdateGatekeeperRejectsIsNotKept() async throws {
+        do {
+            _ = try await stageUpdate(over: try installedApp(), try tools(gatekeeper: 3))
+            XCTFail("the update was accepted")
+        } catch {
+            XCTAssertEqual(error as? UpdateInstaller.Failure, .damaged)
+        }
+        XCTAssertFalse(fm.fileExists(atPath: UpdateInstaller.stagingRoot.path))
+        XCTAssertNil(UpdateInstaller.pending(current: "1.0.0", defaults: defaults))
+    }
+
+    // MARK: Starting the swap
+
+    func testApplyingStartsTheSwapWithWhatWasChecked() async throws {
+        let bundle = try installedApp(), tools = try tools()
+        let staged = try await stageUpdate(over: bundle, tools)
+        var started: [String] = []
+        XCTAssertTrue(UpdateInstaller.apply(bundle: bundle, relaunch: true, defaults: defaults, tools: tools) { process in
+            XCTAssertEqual(process.executableURL?.path, "/bin/sh")
+            started = process.arguments ?? []
+        })
+        XCTAssertEqual(started, ["-c", UpdateInstaller.swapScript, "sh", String(ProcessInfo.processInfo.processIdentifier), staged.path, bundle.path, "1",
+                                 UpdateInstaller.stagingRoot.path, requirement, Paths.home(".Trash").path, tools.gatekeeper])
+        XCTAssertNil(defaults.string(forKey: UpdateInstaller.stagedKey), "it is not applied twice")
+        XCTAssertTrue(fm.fileExists(atPath: staged.path), "the swap still needs it")
+    }
+
+    /// The swap asks the real `codesign`, whatever was accepted before: an app no developer signed never lands.
+    func testTheStartedSwapChecksAgain() async throws {
+        let bundle = try installedApp(), tools = try tools()
+        _ = try await stageUpdate(over: bundle, tools)
+        let finished = Process()
+        finished.executableURL = URL(fileURLWithPath: "/usr/bin/true")
+        try finished.run()
+        finished.waitUntilExit()
+        var status: Int32 = -1
+        XCTAssertTrue(UpdateInstaller.apply(bundle: bundle, relaunch: false, defaults: defaults, tools: tools) { process in
+            process.arguments?[3] = String(finished.processIdentifier)
+            try process.run()
+            process.waitUntilExit()
+            status = process.terminationStatus
+        })
+        XCTAssertEqual(status, 1)
+        XCTAssertEqual(NSDictionary(contentsOf: bundle.appendingPathComponent("Contents/Info.plist"))?["CFBundleShortVersionString"] as? String, "1.0.0")
+        XCTAssertFalse(fm.fileExists(atPath: UpdateInstaller.stagingRoot.path), "what was refused is deleted")
+    }
+
+    func testNothingStartsWithoutAnUpdateOrADeveloper() async throws {
+        let bundle = try installedApp()
+        func applies(_ tools: UpdateInstaller.Tools) -> Bool {
+            UpdateInstaller.apply(bundle: bundle, relaunch: false, defaults: defaults, tools: tools) { _ in XCTFail("the swap was started") }
+        }
+        XCTAssertFalse(applies(try tools()), "nothing was staged")
+        _ = try await stageUpdate(over: bundle, try tools())
+        XCTAssertFalse(applies(UpdateInstaller.Tools()), "an ad hoc copy has no developer to compare with")
+        XCTAssertNil(UpdateInstaller.pending(current: "1.0.0", defaults: defaults))
+    }
+
+    func testAnUpdateThatCouldNotStartIsTriedAgain() async throws {
+        let bundle = try installedApp(), tools = try tools()
+        _ = try await stageUpdate(over: bundle, tools)
+        XCTAssertFalse(UpdateInstaller.apply(bundle: bundle, relaunch: false, defaults: defaults, tools: tools) { _ in throw CocoaError(.executableLoad) })
+        XCTAssertEqual(UpdateInstaller.pending(current: "1.0.0", defaults: defaults)?.version, "9999.0.0")
     }
 }
 

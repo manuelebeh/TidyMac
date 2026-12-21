@@ -14,25 +14,32 @@ final class StoppingWorkTests: XCTestCase {
 
     private func processIsRunning(_ pid: Int32) -> Bool { kill(pid, 0) == 0 }
 
-    private func pid(in file: URL) -> Int32? {
-        for _ in 0..<50 {
+    // These wait with `Task.sleep`: blocking here would hold a thread of the task pool, which the work under test needs. A
+    // Mac with few processors, or one whose other threads are busy, would then never start it.
+
+    private func pid(in file: URL) async -> Int32? {
+        for _ in 0..<200 {
             if let text = try? String(contentsOf: file, encoding: .utf8), let pid = Int32(text.trimmingCharacters(in: .whitespacesAndNewlines)) { return pid }
-            usleep(100_000)
+            try? await Task.sleep(nanoseconds: 100_000_000)
         }
         return nil
+    }
+
+    private func waitUntilGone(_ pid: Int32) async {
+        for _ in 0..<100 where processIsRunning(pid) { try? await Task.sleep(nanoseconds: 100_000_000) }
     }
 
     // MARK: Waiting without holding a thread
 
     func testWaitingForProgramsDoesNotHoldTheThreadsOfTheTaskPool() async {
-        // With a blocking wait, a pool of N threads runs N programs at a time: 3N one-second programs take 3 s or more.
+        // With a blocking wait, a pool of N threads runs N programs at a time: 3N three-second programs take 9 s or more.
         let count = ProcessInfo.processInfo.activeProcessorCount * 3
         let start = Date()
         await withTaskGroup(of: Int32.self) { group in
-            for _ in 0..<count { group.addTask { await Shell.run("/bin/sleep", ["1"]).status } }
+            for _ in 0..<count { group.addTask { await Shell.run("/bin/sleep", ["3"]).status } }
             for await status in group { XCTAssertEqual(status, 0) }
         }
-        XCTAssertLessThan(Date().timeIntervalSince(start), 2.5)
+        XCTAssertLessThan(Date().timeIntervalSince(start), 8)
     }
 
     func testCancellingTheTaskStopsAProgramTheUserAskedFor() async {
@@ -50,11 +57,12 @@ final class StoppingWorkTests: XCTestCase {
     func testAProgramIsEndedWhenItsDeadlinePasses() async throws {
         let file = tmp.appendingPathComponent("pid")
         let missed = Deadlines.missedCount
-        let result = await withDeadline(0.6) { Shell.run("/bin/sh", ["-c", "echo $$ > '\(file.path)'; exec sleep 30"]) }
+        let result = await withDeadline(2) { Shell.run("/bin/sh", ["-c", "echo $$ > '\(file.path)'; exec sleep 30"]) }
         XCTAssertNil(result)
         XCTAssertEqual(Deadlines.missedCount, missed + 1)
-        let pid = try XCTUnwrap(self.pid(in: file))
-        for _ in 0..<40 where processIsRunning(pid) { usleep(100_000) }
+        let found = await self.pid(in: file)
+        let pid = try XCTUnwrap(found)
+        await waitUntilGone(pid)
         XCTAssertFalse(processIsRunning(pid), "the program was still there after its scan gave up")
     }
 
@@ -62,12 +70,13 @@ final class StoppingWorkTests: XCTestCase {
         let file = tmp.appendingPathComponent("pid")
         let missed = Deadlines.missedCount
         let work = Task { await withDeadline(60) { Shell.run("/bin/sh", ["-c", "echo $$ > '\(file.path)'; exec sleep 30"]) } }
-        let pid = try XCTUnwrap(self.pid(in: file))
+        let found = await self.pid(in: file)
+        let pid = try XCTUnwrap(found)
         work.cancel()
         let result = await work.value
         XCTAssertNil(result)
         XCTAssertEqual(Deadlines.missedCount, missed, "stopped, not late")
-        for _ in 0..<40 where processIsRunning(pid) { usleep(100_000) }
+        await waitUntilGone(pid)
         XCTAssertFalse(processIsRunning(pid))
     }
 
@@ -87,12 +96,15 @@ final class StoppingWorkTests: XCTestCase {
         XCTAssertTrue(sizes.allSatisfy { $0 < whole })
     }
 
-    func testTheProgramsAProgramStartedAreEndedWithIt() throws {
+    func testTheProgramsAProgramStartedAreEndedWithIt() async throws {
         let file = tmp.appendingPathComponent("child")
-        let r = Shell.run("/bin/sh", ["-c", "sleep 30 & echo $! > '\(file.path)'; wait"], timeout: 0.8)
+        // In a closure that is not async, this is the blocking `run`.
+        let run = { () -> Shell.Result in Shell.run("/bin/sh", ["-c", "sleep 30 & echo $! > '\(file.path)'; wait"], timeout: 2) }
+        let r = run()
         XCTAssertTrue(r.timedOut)
-        let child = try XCTUnwrap(pid(in: file))
-        for _ in 0..<30 where processIsRunning(child) { usleep(100_000) }
+        let found = await pid(in: file)
+        let child = try XCTUnwrap(found)
+        await waitUntilGone(child)
         XCTAssertFalse(processIsRunning(child), "the child was left running")
     }
 

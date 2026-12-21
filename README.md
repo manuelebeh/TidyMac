@@ -98,7 +98,7 @@ Run it as an app bundle rather than with `swift run`: notifications and Open at 
 Sources/TidyCore   scan engines, actions, history, system readings, alert rules
 Sources/TidyMac    SwiftUI app: screens, menu bar tray, background monitor, settings
 Sources/TidyCLI    the `tidymac` command line tool
-Tests/             unit tests for the core library and the command line tool
+Tests/             tests of the core library, the command line tool and the app's screens
 Packaging/         release packaging, translation check, Homebrew templates, app icon
 ```
 

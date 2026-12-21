@@ -1,6 +1,6 @@
+import TidyCore
 import XCTest
 @testable import TidyCLI
-import TidyCore
 
 final class StyleTests: XCTestCase {
     func testColorsOnlyReachATerminalThatWantsThem() {

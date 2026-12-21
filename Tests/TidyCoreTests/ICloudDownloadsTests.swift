@@ -99,7 +99,7 @@ extension TidyCoreTests {
                                  ({ $0.modified = Date() }, "Changed in the last few minutes")] {
             var state = droppable()
             change(&state)
-            let r = await run(CloudFiles(state: { _ in state }))
+            let r = await run(CloudFiles(state: { [state] _ in state }))
             XCTAssertEqual(r.failed.map(\.1), [reason])
         }
         XCTAssertTrue(fm.evicted.isEmpty)

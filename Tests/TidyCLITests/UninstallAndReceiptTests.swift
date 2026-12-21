@@ -1,6 +1,6 @@
 import ArgumentParser
-import XCTest
 import TidyCore
+import XCTest
 @testable import TidyCLI
 
 final class UninstallAndReceiptTests: XCTestCase {

@@ -9,6 +9,12 @@ public enum UpdateInstaller {
         case noArchive, notSigned, wrongApp, wrongDeveloper, notNewer, damaged, folderNotWritable
     }
 
+    /// The programs that say who signed an app. Only a test names others: no app it can make has a developer.
+    struct Tools: Sendable {
+        var codesign = "/usr/bin/codesign"
+        var gatekeeper = "/usr/sbin/spctl"
+    }
+
     static let stagedKey = "TidyMac.update.staged"
     static let stagedVersionKey = "TidyMac.update.stagedVersion"
 
@@ -23,8 +29,8 @@ public enum UpdateInstaller {
         return nil
     }
 
-    static func team(of app: URL) -> String? {
-        teamIdentifier(in: Shell.run("/usr/bin/codesign", ["-dvv", app.path]).output)
+    static func team(of app: URL, _ tools: Tools = Tools()) -> String? {
+        teamIdentifier(in: Shell.run(tools.codesign, ["-dvv", app.path]).output)
     }
 
     static func identifier(of app: URL) -> String? {
@@ -41,19 +47,19 @@ public enum UpdateInstaller {
         return "identifier \"\(identifier)\" and anchor apple generic and certificate leaf[subject.OU] = \"\(team)\""
     }
 
-    static func requirement(of app: URL) -> String? {
-        guard let team = team(of: app), let identifier = identifier(of: app) else { return nil }
+    static func requirement(of app: URL, _ tools: Tools = Tools()) -> String? {
+        guard let team = team(of: app, tools), let identifier = identifier(of: app) else { return nil }
         return requirement(team: team, identifier: identifier)
     }
 
     /// The running copy's identifier and developer, a valid signature on every file, and accepted by Gatekeeper (notarized).
-    static func verify(_ app: URL, against current: URL) throws {
-        guard let mine = team(of: current), let id = identifier(of: current),
+    static func verify(_ app: URL, against current: URL, _ tools: Tools = Tools()) throws {
+        guard let mine = team(of: current, tools), let id = identifier(of: current),
               let requirement = requirement(team: mine, identifier: id) else { throw Failure.notSigned }
         guard identifier(of: app) == id else { throw Failure.wrongApp }
-        guard team(of: app) == mine else { throw Failure.wrongDeveloper }
-        guard Shell.run("/usr/bin/codesign", ["--verify", "--deep", "--strict", "-R", "=" + requirement, app.path]).status == 0,
-              Shell.run("/usr/sbin/spctl", ["--assess", "--type", "execute", app.path]).status == 0 else { throw Failure.damaged }
+        guard team(of: app, tools) == mine else { throw Failure.wrongDeveloper }
+        guard Shell.run(tools.codesign, ["--verify", "--deep", "--strict", "-R", "=" + requirement, app.path]).status == 0,
+              Shell.run(tools.gatekeeper, ["--assess", "--type", "execute", app.path]).status == 0 else { throw Failure.damaged }
     }
 
     /// Whether this copy can replace itself: it needs a developer to compare with and a folder it can write to.
@@ -93,11 +99,15 @@ public enum UpdateInstaller {
     @discardableResult
     public static func stage(_ release: SelfUpdate.Release, bundle: URL = Bundle.main.bundleURL, fm: FileManager = .default,
                              defaults: UserDefaults = .standard) async throws -> URL {
+        try await stage(release, bundle: bundle, fm: fm, defaults: defaults, tools: Tools())
+    }
+
+    static func stage(_ release: SelfUpdate.Release, bundle: URL, fm: FileManager, defaults: UserDefaults, tools: Tools) async throws -> URL {
         guard isPlainVersion(release.version) else { throw Failure.damaged }
         guard let archive = release.archive else { throw Failure.noArchive }
         guard fm.isWritableFile(atPath: bundle.deletingLastPathComponent().path) else { throw Failure.folderNotWritable }
         // An ad hoc signed copy has no developer to compare with: the download would always end in `notSigned`.
-        guard requirement(of: bundle) != nil else { throw Failure.notSigned }
+        guard requirement(of: bundle, tools) != nil else { throw Failure.notSigned }
         if let ready = pending(defaults: defaults, fm: fm), ready.version == release.version { return ready.app }
 
         let (file, response) = try await URLSession.shared.download(for: URLRequest(url: archive, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 120))
@@ -115,7 +125,7 @@ public enum UpdateInstaller {
             let info = NSDictionary(contentsOf: app.appendingPathComponent("Contents/Info.plist"))
             guard let version = info?["CFBundleShortVersionString"] as? String, version == release.version,
                   SelfUpdate.isNewer(version, than: SelfUpdate.currentVersion ?? "0") else { throw Failure.notNewer }
-            try verify(app, against: bundle)
+            try verify(app, against: bundle, tools)
         } catch {
             try? fm.removeItem(at: stagingRoot)
             throw error
@@ -179,18 +189,22 @@ public enum UpdateInstaller {
     /// swap started, in which case the caller quits right after.
     @discardableResult
     public static func apply(bundle: URL = Bundle.main.bundleURL, relaunch: Bool, defaults: UserDefaults = .standard) -> Bool {
+        apply(bundle: bundle, relaunch: relaunch, defaults: defaults, tools: Tools()) { try $0.run() }
+    }
+
+    static func apply(bundle: URL, relaunch: Bool, defaults: UserDefaults, tools: Tools, start: (Process) throws -> Void) -> Bool {
         guard let ready = pending(defaults: defaults) else { return false }
-        guard let requirement = requirement(of: bundle) else {
+        guard let requirement = requirement(of: bundle, tools) else {
             clear(defaults: defaults)
             return false
         }
         let p = Process()
         p.executableURL = URL(fileURLWithPath: "/bin/sh")
         p.arguments = ["-c", swapScript, "sh", String(ProcessInfo.processInfo.processIdentifier), ready.app.path, bundle.path,
-                       relaunch ? "1" : "0", stagingRoot.path, requirement, Paths.home(".Trash").path, "/usr/sbin/spctl"]
+                       relaunch ? "1" : "0", stagingRoot.path, requirement, Paths.home(".Trash").path, tools.gatekeeper]
         p.standardOutput = FileHandle.nullDevice; p.standardError = FileHandle.nullDevice; p.standardInput = FileHandle.nullDevice
         do {
-            try p.run()
+            try start(p)
             defaults.removeObject(forKey: stagedKey)
             defaults.removeObject(forKey: stagedVersionKey)
             return true

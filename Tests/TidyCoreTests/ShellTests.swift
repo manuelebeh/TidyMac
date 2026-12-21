@@ -11,7 +11,7 @@ final class ShellTests: XCTestCase {
     }
 
     func testWhatAStoppedProgramHadWrittenIsKept() {
-        let r = Shell.run("/bin/sh", ["-c", "echo started; exec sleep 30"], timeout: 1)
+        let r = Shell.run("/bin/sh", ["-c", "echo started; exec sleep 30"], timeout: 2)
         XCTAssertTrue(r.timedOut)
         XCTAssertEqual(r.output, "started")
     }

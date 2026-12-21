@@ -122,7 +122,7 @@ enum Interrupt {
         func next() -> Int { lock.lock(); defer { lock.unlock() }; value += 1; return value }
     }
 
-    static func watch<Result: Sendable>(_ work: Task<Result, Never>) -> DispatchSourceSignal {
+    static func watch<Result: Sendable>(_ work: Task<Result, Never>, quit: @escaping @Sendable () -> Void = { _exit(130) }) -> DispatchSourceSignal {
         signal(SIGINT, SIG_IGN)
         let source = DispatchSource.makeSignalSource(signal: SIGINT, queue: .global())
         let count = Count()
@@ -131,7 +131,7 @@ enum Interrupt {
                 Output.error("Stopping after the item at work. Ctrl-C again quits at once, without a receipt.")
                 work.cancel()
             } else {
-                _exit(130)
+                quit()
             }
         }
         source.resume()

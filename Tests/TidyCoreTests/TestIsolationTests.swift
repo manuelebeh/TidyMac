@@ -44,9 +44,9 @@ final class TestIsolationTests: XCTestCase {
     }
 }
 
-private extension String {
+extension String {
     /// The first group of the first match.
-    func firstMatch(_ pattern: String) -> String? {
+    fileprivate func firstMatch(_ pattern: String) -> String? {
         guard let found = try? NSRegularExpression(pattern: pattern).firstMatch(in: self, range: NSRange(startIndex..., in: self)),
               let group = Range(found.range(at: 1), in: self) else { return nil }
         return String(self[group])
