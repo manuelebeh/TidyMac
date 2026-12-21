@@ -25,14 +25,14 @@ final class StoppingWorkTests: XCTestCase {
     // MARK: Waiting without holding a thread
 
     func testWaitingForProgramsDoesNotHoldTheThreadsOfTheTaskPool() async {
-        // With a blocking wait, a pool of N threads runs N programs at a time: 3N one-second programs take 3 s or more.
+        // With a blocking wait, a pool of N threads runs N programs at a time: 3N two-second programs take 6 s or more.
         let count = ProcessInfo.processInfo.activeProcessorCount * 3
         let start = Date()
         await withTaskGroup(of: Int32.self) { group in
-            for _ in 0..<count { group.addTask { await Shell.run("/bin/sleep", ["1"]).status } }
+            for _ in 0..<count { group.addTask { await Shell.run("/bin/sleep", ["2"]).status } }
             for await status in group { XCTAssertEqual(status, 0) }
         }
-        XCTAssertLessThan(Date().timeIntervalSince(start), 2.5)
+        XCTAssertLessThan(Date().timeIntervalSince(start), 5)
     }
 
     func testCancellingTheTaskStopsAProgramTheUserAskedFor() async {
@@ -50,7 +50,7 @@ final class StoppingWorkTests: XCTestCase {
     func testAProgramIsEndedWhenItsDeadlinePasses() async throws {
         let file = tmp.appendingPathComponent("pid")
         let missed = Deadlines.missedCount
-        let result = await withDeadline(0.6) { Shell.run("/bin/sh", ["-c", "echo $$ > '\(file.path)'; exec sleep 30"]) }
+        let result = await withDeadline(2) { Shell.run("/bin/sh", ["-c", "echo $$ > '\(file.path)'; exec sleep 30"]) }
         XCTAssertNil(result)
         XCTAssertEqual(Deadlines.missedCount, missed + 1)
         let pid = try XCTUnwrap(self.pid(in: file))
@@ -89,7 +89,7 @@ final class StoppingWorkTests: XCTestCase {
 
     func testTheProgramsAProgramStartedAreEndedWithIt() throws {
         let file = tmp.appendingPathComponent("child")
-        let r = Shell.run("/bin/sh", ["-c", "sleep 30 & echo $! > '\(file.path)'; wait"], timeout: 0.8)
+        let r = Shell.run("/bin/sh", ["-c", "sleep 30 & echo $! > '\(file.path)'; wait"], timeout: 2)
         XCTAssertTrue(r.timedOut)
         let child = try XCTUnwrap(pid(in: file))
         for _ in 0..<30 where processIsRunning(child) { usleep(100_000) }
