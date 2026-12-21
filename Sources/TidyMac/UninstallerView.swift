@@ -163,9 +163,11 @@ struct UninstallerSheet: View {
             Button("Cancel", role: .cancel) {}
         } message: { c in
             let count = 1 + leftovers.filter { !kept.contains($0.url) }.count
-            Text(c.cask == nil
-                 ? String(localized: "Items to remove: \(count) (\(formatSize(chosenSize(c.app)))).")
-                 : String(localized: "Items to remove: \(count) (\(formatSize(chosenSize(c.app)))). Homebrew deletes the app for good."))
+            // Where it is, so that a link from elsewhere cannot pass a folder off as another app.
+            Text(verbatim: (c.app.url.path as NSString).abbreviatingWithTildeInPath + "\n")
+                + Text(c.cask == nil
+                       ? String(localized: "Items to remove: \(count) (\(formatSize(chosenSize(c.app)))).")
+                       : String(localized: "Items to remove: \(count) (\(formatSize(chosenSize(c.app)))). Homebrew deletes the app for good."))
         }
         .task {
             apps = await Task.detached { Uninstaller.installedApps() }.value

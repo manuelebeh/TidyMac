@@ -29,6 +29,11 @@ struct OverviewScreen: View {
     @AppStorage(GeneralSettings.assistantKey) private var showsRecommendations = true
     private let refresh = Timer.publish(every: 3, tolerance: 0.6, on: .main, in: .common).autoconnect()
 
+    /// Whether a titled window of the app is on screen, not minimized, hidden or fully covered.
+    private static var windowIsSeen: Bool {
+        NSApp.windows.contains { $0.styleMask.contains(.titled) && $0.isVisible && $0.occlusionState.contains(.visible) }
+    }
+
     var body: some View {
         if controller.phase == .intro {
             overview
@@ -61,6 +66,8 @@ struct OverviewScreen: View {
         }
         .onAppear { storage = SystemMonitor.storage() }
         .onReceive(refresh) { _ in
+            // Nobody sees the figures while the window is minimized, hidden or covered: no readings then.
+            guard Self.windowIsSeen else { return }
             memory = SystemMonitor.memory(); cpu = SystemMonitor.cpu(); battery = SystemMonitor.battery()
             Task { await readTrash() }
             Task { consumers = await Task.detached { SystemMonitor.consumers() }.value }

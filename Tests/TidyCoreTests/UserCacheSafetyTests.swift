@@ -121,6 +121,13 @@ extension TidyCoreTests {
         XCTAssertNil(CacheSafety.folderName(of: tmp.appendingPathComponent("Library/Application Support/Claude/config.json"), home: tmp))
     }
 
+    func testGeminiConversationsAreListedButNotPreselected() throws {
+        _ = try write(".gemini/tmp/abc123/chats/session.json", 5_000)
+        let item = try XCTUnwrap(CleanupEngine.aiClutter(home: tmp, running: []).items.first { $0.title == "tmp" })
+        XCTAssertFalse(item.selectedByDefault)
+        XCTAssertNotEqual(item.level, .safe)
+    }
+
     func testDeveloperCachesThatBuildsReadAreNotPreselected() throws {
         for p in [".yarn/berry/cache/a", ".cargo/git/db/a", ".cargo/git/checkouts/a", ".npm/_cacache/a",
                   "Library/Application Support/Code/Cache/a"] { _ = try write(p, 5_000) }

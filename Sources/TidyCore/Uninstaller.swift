@@ -163,9 +163,17 @@ public enum Uninstaller {
     /// Safari and the others macOS ships on its sealed volume, linked from /Applications: nothing can remove them.
     static func isPartOfMacOS(_ url: URL) -> Bool { url.resolvingSymlinksInPath().path.hasPrefix("/System/") }
 
+    /// A folder that holds an app's `Info.plist`, as macOS apps do (`Contents/`) and iOS apps run on a Mac do. A link can
+    /// name any path ending in `.app`: a plain folder is not an app to uninstall.
+    static func isBundle(_ url: URL, fm: FileManager = .default) -> Bool {
+        var isFolder: ObjCBool = false
+        guard fm.fileExists(atPath: url.path, isDirectory: &isFolder), isFolder.boolValue else { return false }
+        return ["Contents/Info.plist", "Info.plist", "Wrapper/Info.plist"].contains { fm.fileExists(atPath: url.appendingPathComponent($0).path) }
+    }
+
     /// Any app bundle, wherever it is: Finder's "Uninstall with TidyMac" can point at an app outside the usual folders.
     public static func app(at url: URL, home: URL = Paths.home, fm: FileManager = .default) -> InstalledApp? {
-        guard url.pathExtension == "app", fm.fileExists(atPath: url.path), !isPartOfMacOS(url) else { return nil }
+        guard url.pathExtension == "app", isBundle(url, fm: fm), !isPartOfMacOS(url) else { return nil }
         var a = InstalledApp(url: url, name: url.deletingPathExtension().lastPathComponent, bundleID: Bundle(url: url)?.bundleIdentifier, size: 0)
         a.store = store(of: url, fm: fm)
         a.lastUsed = lastUsed(url)
