@@ -15,7 +15,7 @@ extension TidyCoreTests {
     }
 
     func testRootScriptRemovesOnlyWhatWasScanned() throws {
-        for name in TidyCoreTests.awkwardNames.map { $0 } {
+        for name in TidyCoreTests.awkwardNames.map({ $0 }) {
             let file = try write("plain/\(name)", 10)
             XCTAssertEqual(asRoot(file) {}, ["OK:0"], name)
             XCTAssertFalse(FileManager.default.fileExists(atPath: file.path), name)

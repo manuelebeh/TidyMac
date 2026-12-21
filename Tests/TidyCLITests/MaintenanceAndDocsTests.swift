@@ -1,5 +1,5 @@
-import XCTest
 import TidyCore
+import XCTest
 @testable import TidyCLI
 
 final class MaintenanceAndDocsTests: XCTestCase {
@@ -33,7 +33,7 @@ final class MaintenanceAndDocsTests: XCTestCase {
             XCTAssertTrue(text.contains("--yes"))
             XCTAssertTrue(text.contains("sudo"))
         }
-        let options = Set(Self.captures(#"(--[a-z-]+)"#, in: CleanCommand.configuration.discussion ?? ""))
+        let options = Set(Self.captures(#"(--[a-z-]+)"#, in: CleanCommand.configuration.discussion))
         for flag in ["--include-review", "--permanent", "--item", "--dry-run", "--yes"] { XCTAssertTrue(options.contains(flag), flag) }
         XCTAssertFalse(docs.contains { $0.localizedCaseInsensitiveContains("claude") }, "docs name no assistant")
     }

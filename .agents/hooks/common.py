@@ -5,7 +5,7 @@ import subprocess
 
 ROOT = os.path.realpath(os.path.join(os.path.dirname(os.path.realpath(__file__)), "..", ".."))
 PROTECTED = [
-    "test.sh", ".agents/hooks", ".claude/settings.json", ".claude/settings.local.json", ".codex",
+    "test.sh", ".swift-format", ".agents/hooks", ".claude/settings.json", ".claude/settings.local.json", ".codex",
     "Packaging/check-translations.sh", "Packaging/check-translations.swift",
     "Tests/TidyCoreTests/SourceBansTests.swift", "Tests/TidyCoreTests/TestIsolationTests.swift",
     # They run outside any sandbox: the build of the app, and the tests of a real launch agent.

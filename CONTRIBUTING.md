@@ -34,7 +34,7 @@ Use the app bundle rather than `swift run`: notifications and Open at Login need
 1. Fork the repository and create a branch from `main`.
 2. Keep the change focused. One fix or feature per pull request.
 3. Add or update tests in `Tests/TidyCoreTests` when you change logic in `Sources/TidyCore`. Rules that decide what is shown, selected or reported should be pure functions that can be tested without touching the real system.
-4. Run `./test.sh` (build, tests, translations, compiler warnings) and make sure the app still builds with `./bundle.sh`.
+4. Run `./test.sh` (build, tests, translations, compiler warnings, lint) and make sure the app still builds with `./bundle.sh`.
 5. Open a pull request that explains what changed and why. Screenshots help for UI changes. GitHub Actions runs the build and tests on it.
 
 ## Commit messages

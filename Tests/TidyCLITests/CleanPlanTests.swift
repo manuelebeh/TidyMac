@@ -1,6 +1,6 @@
 import ArgumentParser
-import XCTest
 import TidyCore
+import XCTest
 @testable import TidyCLI
 
 /// What `clean` takes, and why it leaves the rest: the rules that keep a script from removing too much.

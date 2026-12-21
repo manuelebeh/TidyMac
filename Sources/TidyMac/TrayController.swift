@@ -1,5 +1,5 @@
-import SwiftUI
 import Combine
+import SwiftUI
 import TidyCore
 
 /// The menu bar item and its panel. SwiftUI's MenuBarExtra window grows with its content but never shrinks back,

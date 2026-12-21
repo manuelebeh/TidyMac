@@ -1,5 +1,5 @@
 #!/bin/zsh
-# Everything to check before a change is done: build, tests, translations, and no compiler warning in the app's sources.
+# Everything to check before a change is done: build, tests, translations, no compiler warning and the lint.
 # Says one line when all is well, and only what failed otherwise. Exits 0 only if every part passed.
 #
 #   ./test.sh            everything
@@ -60,9 +60,26 @@ if (( $# )); then
     exit $failed
 fi
 
-# It compiles all of TidyCore and TidyMac again, so it also repeats their warnings, which `swift build` only says once.
+# The rules of .swift-format, but for the layout: `swift format` has its own idea of it, and no way to leave it alone.
+swift format lint -p -r Sources Tests Packaging Package.swift 2>&1 \
+    | grep -vE '\[(AddLines|EndOfLineComment|Indentation|LineLength|RemoveLine|Spacing|SpacingError|TrailingComma|TrailingWhitespace)\]' > "$work/lint"
+if [[ -s "$work/lint" ]]; then report lint "$work/lint" 'warning:|error:'; fi
+
+# `swift build` says a warning once, when it compiles the file. These read everything again, so they always say it: this
+# one for TidyCore and TidyMac, and `typecheck` for the rest.
 Packaging/check-translations.sh > "$work/translations" 2>&1 &
 translations=$!
+
+typecheck() {
+    local platform=$(xcrun --show-sdk-platform-path)/Developer
+    for folder in Sources/TidyCLI Tests/*(/); do
+        xcrun swiftc -typecheck -parse-as-library -target "$(uname -m)-apple-macos14.0" -module-name ${folder:t} -I .build/debug \
+            -F "$platform/Library/Frameworks" -I "$platform/usr/lib" $folder/*.swift > "$work/types-${folder:t}" 2>&1 &
+    done
+    wait
+}
+typecheck &
+types=$!
 
 contained --parallel --skip $outside > "$work/tests" 2>&1 || report tests "$work/tests" "$error"
 swift test --skip-build --filter $outside > "$work/outside" 2>&1 || report tests "$work/outside" "$error"
@@ -71,9 +88,10 @@ count=$(( $(plain "$work/tests" | grep -cE '^\[[0-9]+/[0-9]+\] Testing ') + $(ra
 if (( ! failed && count == 0 )); then echo "FAILED: no test ran"; failed=1; fi
 
 wait $translations || report translations "$work/translations" "$error|^[A-Za-z-]+\.lproj:"
-if plain "$work/translations" | grep -qE '^[^ ]+\.swift:[0-9]+:[0-9]+: warning:'; then
-    report "compiler warnings" "$work/translations" '^[^ ]+\.swift:[0-9]+:[0-9]+: warning:'
-fi
+wait $types
+cat "$work"/types-* "$work/translations" > "$work/compiled"
+problem='^[^ ]+\.swift:[0-9]+:[0-9]+: (warning|error):'
+if plain "$work/compiled" | grep -qE "$problem"; then report "compiler warnings" "$work/compiled" "$problem"; fi
 
 (( failed )) || echo "ok: $count tests, $(plain "$work/translations" | tail -1)"
 exit $failed

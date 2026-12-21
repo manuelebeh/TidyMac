@@ -9,6 +9,7 @@ final class TidyCoreTests: XCTestCase {
     }
     override func tearDown() { try? FileManager.default.removeItem(at: tmp) }
 
+    @discardableResult
     func write(_ name: String, _ bytes: Int, byte: UInt8 = 0) throws -> URL {
         let u = tmp.appendingPathComponent(name)
         try FileManager.default.createDirectory(at: u.deletingLastPathComponent(), withIntermediateDirectories: true)

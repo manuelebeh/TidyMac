@@ -24,6 +24,7 @@ extension TidyCoreTests {
         return url
     }
 
+    @discardableResult
     private func finderFile(_ path: String) throws -> URL {
         try side(path, magic: [0, 0, 0, 1] + Array("Bud1".utf8))
     }
