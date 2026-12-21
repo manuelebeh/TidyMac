@@ -184,7 +184,7 @@ extension UpdateInstallerTests {
     }
 
     func testACheckRemembersOrForgetsTheNewVersion() {
-        let suite = "UpdateCardTests"
+        let suite = "UpdateCardTests.\(UUID().uuidString)"
         defer { UserDefaults().removePersistentDomain(forName: suite) }
         let d = UserDefaults(suiteName: suite)!
         SelfUpdate.remember(.available(.init(version: "1.2.0", page: SelfUpdate.page(of: "1.2.0"))), d)

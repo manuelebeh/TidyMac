@@ -519,8 +519,9 @@ extension TidyCoreTests {
     }
 
     func testSkippedRecommendationsComeBackTomorrow() throws {
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: "TidyMacTests.skips"))
-        defer { defaults.removePersistentDomain(forName: "TidyMacTests.skips") }
+        let suite = "TidyMacTests.skips.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
         let recs = MacHealth.assistant(uptime: 9 * 86_400, driveHealth: .failing, apps: nil)
         let now = Date()
         var skipped = SkippedRecommendations()
@@ -584,8 +585,9 @@ extension TidyCoreTests {
     }
 
     func testGeneralSettingsDefaultsAndReduceMotion() throws {
-        let d = try XCTUnwrap(UserDefaults(suiteName: "TidyMacTests.general"))
-        defer { d.removePersistentDomain(forName: "TidyMacTests.general") }
+        let suite = "TidyMacTests.general.\(UUID().uuidString)"
+        let d = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { d.removePersistentDomain(forName: suite) }
         XCTAssertTrue(GeneralSettings.playsSounds(d))
         XCTAssertTrue(GeneralSettings.keepsDockIcon(d))
         XCTAssertTrue(GeneralSettings.showsAssistant(d))
@@ -637,8 +639,9 @@ extension TidyCoreTests {
     }
 
     func testRemovalLogKeepsNewestFirst() throws {
-        let d = try XCTUnwrap(UserDefaults(suiteName: "TidyMacTests.removalLog"))
-        defer { d.removePersistentDomain(forName: "TidyMacTests.removalLog") }
+        let suite = "TidyMacTests.removalLog.\(UUID().uuidString)"
+        let d = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { d.removePersistentDomain(forName: suite) }
         let a = URL(fileURLWithPath: "/tmp/a"), b = URL(fileURLWithPath: "/tmp/b")
         var first = ActionReport()
         first.succeeded = [ResultItem(title: "a", size: 10, url: a, action: .trash(a))]
@@ -690,8 +693,9 @@ extension TidyCoreTests {
         XCTAssertEqual(Uninstaller.app(at: bundle)?.bundleID, "dev.test.tidy")
         XCTAssertNil(Uninstaller.app(at: downloads))
 
-        let d = try XCTUnwrap(UserDefaults(suiteName: "TidyMacTests.move"))
-        defer { d.removePersistentDomain(forName: "TidyMacTests.move") }
+        let suite = "TidyMacTests.move.\(UUID().uuidString)"
+        let d = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { d.removePersistentDomain(forName: suite) }
         XCTAssertTrue(MoveToApplications.shouldOffer(bundle: bundle, home: root, defaults: d))
         XCTAssertFalse(MoveToApplications.shouldOffer(bundle: URL(fileURLWithPath: "/Applications/TidyMac.app"), home: root, defaults: d))
         XCTAssertFalse(MoveToApplications.shouldOffer(bundle: apps.appendingPathComponent("TidyMac.app"), home: root, defaults: d))
@@ -789,8 +793,9 @@ extension TidyCoreTests {
     }
 
     func testAlertsSavedWithTheReminderStillLoad() throws {
-        let d = try XCTUnwrap(UserDefaults(suiteName: "TidyMacTests.oldAlerts"))
-        defer { d.removePersistentDomain(forName: "TidyMacTests.oldAlerts") }
+        let suite = "TidyMacTests.oldAlerts.\(UUID().uuidString)"
+        let d = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { d.removePersistentDomain(forName: suite) }
         d.set(true, forKey: "TidyMac.alerts.smartCareReminder"); d.set(14, forKey: "TidyMac.alerts.smartCareInterval")
         d.set(false, forKey: "TidyMac.alerts.lowDisk")
         var saved = HealthAlerts.State()
