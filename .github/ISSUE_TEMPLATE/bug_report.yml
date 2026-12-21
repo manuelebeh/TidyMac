@@ -80,11 +80,11 @@ body:
     id: permissions
     attributes:
       label: Permissions given to TidyMac
+      description: Leave empty if you gave none.
       multiple: true
       options:
         - Full Disk Access
         - Notifications
-        - None
   - type: textarea
     id: scan
     attributes:
