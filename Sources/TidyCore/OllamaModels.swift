@@ -16,7 +16,7 @@ enum OllamaModels {
     /// Where Ollama keeps its models: `OLLAMA_MODELS` when it names a folder, else `~/.ollama/models`. An app opened from
     /// the Finder does not see the shell's variables, so the one the login session holds is read too.
     static func root(home: URL, environment: [String: String] = ProcessInfo.processInfo.environment,
-                     session: () -> String? = { sessionValue("OLLAMA_MODELS") }) -> URL {
+                     session: () -> String? = { loginSessionModels }) -> URL {
         let standard = home.appendingPathComponent(".ollama/models")
         guard var custom = (environment["OLLAMA_MODELS"] ?? session())?.trimmingCharacters(in: .whitespacesAndNewlines),
               !custom.isEmpty else { return standard }
@@ -25,6 +25,16 @@ enum OllamaModels {
         guard custom.hasPrefix("/"), FileManager.default.fileExists(atPath: custom, isDirectory: &isFolder), isFolder.boolValue
         else { return standard }
         return URL(fileURLWithPath: custom).standardizedFileURL
+    }
+
+    /// Read once: asking `launchctl` for each folder of a scan would be slow.
+    private static let loginSessionModels = sessionValue("OLLAMA_MODELS")
+
+    /// The models folder when `OLLAMA_MODELS` moves it away from the standard one.
+    static func customRoot(home: URL, environment: [String: String] = ProcessInfo.processInfo.environment,
+                           session: () -> String? = { loginSessionModels }) -> URL? {
+        let found = root(home: home, environment: environment, session: session)
+        return found == home.appendingPathComponent(".ollama/models").standardizedFileURL ? nil : found
     }
 
     private static func sessionValue(_ name: String) -> String? {
