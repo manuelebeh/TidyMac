@@ -13,10 +13,10 @@ final class StoppedUpdateCheckTests: XCTestCase {
     /// Starts a full check, and cancels it once Homebrew was asked and has not answered.
     private func stopACheck() async {
         let asked = expectation(description: "Homebrew was asked")
-        // `UserDefaults` is thread-safe, which not every SDK says.
-        nonisolated(unsafe) let domain = defaults!
+        // `UserDefaults` is thread-safe, which not every SDK says. Swift 6.1 wants it in a box.
+        let domain = Cancellation.Unchecked(defaults!)
         let check = Task {
-            await ApplicationsEngine.updates(for: [], refreshHomebrew: false, defaults: domain) { _, _ in
+            await ApplicationsEngine.updates(for: [], refreshHomebrew: false, defaults: domain.value) { _, _ in
                 asked.fulfill()
                 while !Cancellation.isRequested { usleep(10_000) }
                 return Shell.Result(status: Shell.cancelledStatus, output: "")

@@ -94,9 +94,9 @@ extension TidyCoreTests {
         fm.trash = tmp.appendingPathComponent(".Trash")
         let home = tmp!
         // The run has the removals to itself; the test only hands it the task to cancel, behind a lock.
-        nonisolated(unsafe) let files = fm
+        let files = Cancellation.Unchecked(fm)
         let work = Task {
-            await Executor.run([ResultItem.file(first), ResultItem.file(second)], fm: files, home: home, processes: { [] }, space: nil)
+            await Executor.run([ResultItem.file(first), ResultItem.file(second)], fm: files.value, home: home, processes: { [] }, space: nil)
         }
         fm.cancelling(work)
         let report = await work.value
