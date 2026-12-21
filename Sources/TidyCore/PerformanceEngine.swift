@@ -224,6 +224,10 @@ public struct PerformanceEngine: ScanEngine {
     }
 
     public func scan(progress: @escaping @Sendable (String) -> Void) async -> [ResultGroup] {
+        await readInBackground { read(progress: progress) } ?? []
+    }
+
+    private func read(progress: (String) -> Void) -> [ResultGroup] {
         var groups: [ResultGroup] = []
 
         if parts.contains(.tasks) {

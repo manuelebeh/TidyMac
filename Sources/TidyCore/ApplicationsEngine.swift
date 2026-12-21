@@ -18,16 +18,16 @@ public struct ApplicationsEngine: ScanEngine {
     public init(updates: UpdateCheck = .full) { updateCheck = updates }
 
     public func scan(progress: @escaping @Sendable (String) -> Void) async -> [ResultGroup] {
-        let apps = Uninstaller.installedApps()
+        guard let apps = await readInBackground({ Uninstaller.installedApps() }) else { return [] }
         var updates: [ResultGroup] = []
         if updateCheck != .off {
             progress(String(localized: "Checking for updates"))
             updates = [await Self.updates(for: apps, check: updateCheck)]
         }
         progress(String(localized: "Looking for leftovers"))
-        let leftovers = Self.leftovers(installed: apps)
+        guard let leftovers = await readInBackground({ Self.leftovers(installed: apps) }) else { return [] }
         progress(String(localized: "Looking for installers"))
-        let installers = Self.unusedInstallers()
+        guard let installers = await readInBackground({ Self.unusedInstallers() }) else { return [] }
         return (updates + [leftovers, installers]).filter { !$0.isEmpty }
     }
 
@@ -50,6 +50,12 @@ public struct ApplicationsEngine: ScanEngine {
         public var size: Int64?
     }
 
+    /// `updates(for:)` for every installed app. Nil when it is stopped before the apps are known.
+    static func updatesForInstalledApps(check: UpdateCheck = .full, refreshHomebrew: Bool = true) async -> ResultGroup? {
+        guard let apps = await readInBackground({ Uninstaller.installedApps() }) else { return nil }
+        return await updates(for: apps, check: check, refreshHomebrew: refreshHomebrew)
+    }
+
     /// Sparkle feeds, the App Store and Homebrew, checked side by side.
     /// `refreshHomebrew: false` reads Homebrew's list as it is: the Full Scan does that, so it never runs `brew update`.
     /// Where an App Store update may send the user: a web page or a store link, whatever Apple's answer holds.
@@ -66,7 +72,8 @@ public struct ApplicationsEngine: ScanEngine {
         async let brew = withDeadline(120) { homebrewUpdates(refresh: refreshesHomebrew(check: check, allowed: refreshHomebrew, due: { homebrewRefreshIsDue() }), run: runBrew) }
         let casks = await brew ?? []
         // An app Homebrew can upgrade is listed once, with the entry that does the work.
-        let found = await (sparkle + store).filter { u in !casks.contains { $0.isSameApp(as: u.app) } }
+        let all = await sparkle + store
+        let found = await readInBackground { all.filter { u in !casks.contains { $0.isSameApp(as: u.app) } } } ?? []
         // A check that was stopped found nothing, or only a part: recorded, it would pass for today's.
         if check == .full, !Task.isCancelled { AppFacts.record(apps: apps, updates: found, others: casks.map(\.token), defaults: defaults) }
         var items = found.sorted { $0.app.name < $1.app.name }.map { u in
@@ -144,17 +151,18 @@ public struct ApplicationsEngine: ScanEngine {
 
     /// Apps embedding Sparkle publish an appcast feed URL in Info.plist (`SUFeedURL`).
     static func sparkleUpdates(for apps: [InstalledApp]) async -> [Update] {
-        let candidates = apps.compactMap { app -> (InstalledApp, URL, String, String?)? in
-            guard let info = Bundle(url: app.url)?.infoDictionary,
-                  let feed = (info["SUFeedURL"] as? String).flatMap(URL.init(string:)), feed.scheme == "https" else { return nil }
-            let v = info["CFBundleShortVersionString"] as? String ?? info["CFBundleVersion"] as? String ?? "0"
-            return (app, feed, v, info["CFBundleVersion"] as? String)
-        }
+        let candidates = await readInBackground {
+            apps.compactMap { app -> (InstalledApp, URL, String, String?, Int)? in
+                guard let info = Bundle(url: app.url)?.infoDictionary,
+                      let feed = (info["SUFeedURL"] as? String).flatMap(URL.init(string:)), feed.scheme == "https" else { return nil }
+                let v = info["CFBundleShortVersionString"] as? String ?? info["CFBundleVersion"] as? String ?? "0"
+                // Read here, off the network task: it asks the preferences of the other app.
+                return (app, feed, v, info["CFBundleVersion"] as? String, AppcastParser.updateGroup(of: app))
+            }
+        } ?? []
         let now = Date()
         return await withTaskGroup(of: Update?.self) { tg in
-            for (app, feed, current, build) in candidates {
-                // Read here, off the network task: it asks the preferences of the other app.
-                let group = AppcastParser.updateGroup(of: app)
+            for (app, feed, current, build, group) in candidates {
                 tg.addTask {
                     guard let (data, _) = try? await URLSession.shared.data(from: feed),
                           let latest = AppcastParser.latest(in: data, rollout: .init(group: group, now: now, hostVersion: build ?? current))
@@ -176,8 +184,7 @@ public struct ApplicationsEngine: ScanEngine {
     /// Spotlight has none, in Apple's public lookup API for the user's region.
     static func appStoreUpdates(for apps: [InstalledApp]) async -> [Update] {
         let mas = apps.filter { $0.store == .appStore && $0.kind == .app }
-        guard !mas.isEmpty else { return [] }
-        let ids = mas.map { ($0, AppStoreLookup.adamID($0.url)) }
+        guard !mas.isEmpty, let ids = await readInBackground({ mas.map { ($0, AppStoreLookup.adamID($0.url)) } }) else { return [] }
         var queries = stride(from: 0, to: ids.count, by: 100).compactMap { i -> [URLQueryItem]? in
             let chunk = ids[i..<min(i + 100, ids.count)].compactMap(\.1)
             return chunk.isEmpty ? nil : [URLQueryItem(name: "id", value: chunk.map(String.init).joined(separator: ","))]
@@ -193,12 +200,14 @@ public struct ApplicationsEngine: ScanEngine {
             c.queryItems = q + [URLQueryItem(name: "country", value: AppStoreLookup.country)]
             if let url = c.url, let (data, _) = try? await URLSession.shared.data(from: url) { entries += AppStoreLookup.parse(data) }
         }
-        return ids.compactMap { app, adam in
-            guard let e = entries.first(where: { adam != nil ? $0.id == adam : $0.bundleID == app.bundleID }),
-                  let current = Bundle(url: app.url)?.infoDictionary?["CFBundleShortVersionString"] as? String,
-                  Version(e.version) > Version(current) else { return nil }
-            return Update(app: app, current: current, latest: e.version, download: e.storePage, source: .appStore, size: e.size)
-        }
+        return await readInBackground { [entries] in
+            ids.compactMap { app, adam in
+                guard let e = entries.first(where: { adam != nil ? $0.id == adam : $0.bundleID == app.bundleID }),
+                      let current = Bundle(url: app.url)?.infoDictionary?["CFBundleShortVersionString"] as? String,
+                      Version(e.version) > Version(current) else { return nil }
+                return Update(app: app, current: current, latest: e.version, download: e.storePage, source: .appStore, size: e.size)
+            }
+        } ?? []
     }
 
     // MARK: Leftovers

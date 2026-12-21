@@ -35,7 +35,7 @@ final class SourceBansTests: XCTestCase {
 
     /// What `Task.detached` may hold: work that waits without a thread, and what puts back or ejects and must not be cut
     /// short. It runs on the task pool, so anything else that blocks delays every other task of the app. This only reads
-    /// `Task.detached`: a blocking call straight in an `async` function is on the pool too, and is not seen here.
+    /// `Task.detached`: a blocking call straight in an `async` function is on the pool too, and is looked for below.
     static let mayBeDetached = ["Executor.run(", "Uninstaller.uninstall(", "PutBack.run(", "engine.scan", "Automations.items(", "unmountAndEjectDevice("]
 
     func testNoDetachedTaskOnlyReads() throws {
@@ -59,6 +59,102 @@ final class SourceBansTests: XCTestCase {
         """
         XCTAssertEqual(Self.detachedBodies(in: code), ["{ SystemMonitor.machineName() }", "{ Permissions.hasFullDiskAccess }", "{ if c { d() }; e() }"])
         XCTAssertEqual(Self.detachedBodies(in: "Task.detached { Task.detached { a() } }").first, "unreadable")
+    }
+
+    /// What blocks: it reads folders, asks Spotlight or runs a program. In an `async` function of TidyCore it goes in the
+    /// closure of one of `leavesThePool`. A name is enough here: `TaskPoolTests` sees what the scans really do.
+    static let blocks = #"\b(installedApps|suspiciousLaunchItems|privacyItems|firefoxHistory|permissions|securitySettings|leftovers|unusedInstallers|isSameApp|adamID|updateGroup|Bundle|contentsOfDirectory|enumerator|index|icloudDownloads|largeAndOld|duplicates|similarImages|downloads|projectArtifacts|finishedWorktrees|claimOnce|osascript|requirement|verify|matches|homebrewUpdates|spotlightIsBroken|clutter)\(|LaunchItems\.all\(|ExternalDrives\.groups\(|LocalSnapshotReader\.read\("#
+    static let leavesThePool = #"\b(readInBackground|withDeadline|offload|reading)\b"#
+
+    private func blockingCall(in body: String) -> Substring? {
+        let onThePool = Self.withoutHops(body)
+        return onThePool.range(of: Self.blocks, options: .regularExpression).map { onThePool[$0] }
+    }
+
+    func testNoAsyncFunctionOfTheCoreBlocksTheTaskPool() throws {
+        var found = 0
+        for file in try SourceFiles.all() where file.isCore {
+            for body in Self.asyncBodies(in: file.code) {
+                found += 1
+                if let call = blockingCall(in: body) {
+                    XCTFail("\(file.name) blocks the task pool with \(call)…). Go through readInBackground, withDeadline or Cancellation.offload.")
+                }
+            }
+        }
+        XCTAssertGreaterThan(found, 20, "the async functions were not found")
+    }
+
+    /// The tools are closures, not functions. `groups` and `clutter` take what they run off the pool.
+    func testNoToolBlocksTheTaskPool() throws {
+        let toolbox = try XCTUnwrap(SourceFiles.all().first { $0.name == "Toolbox.swift" }).code
+        let tools = try XCTUnwrap(toolbox.range(of: "static let tools"))
+        let code = toolbox[tools.lowerBound...].replacingOccurrences(of: #"\((groups|clutter)\b"#, with: "(reading", options: .regularExpression)
+            .replacingOccurrences(of: #"await groups\b"#, with: "await reading", options: .regularExpression)
+        XCTAssertTrue(code.contains("ExternalDrives.groups()"))
+        XCTAssertNil(blockingCall(in: code))
+    }
+
+    /// It runs `diskutil`. `App.swift` prints it for a flag, and quits.
+    func testNoScreenReadsTheDiagnosticsOnTheMainThread() throws {
+        var found = 0
+        for file in try SourceFiles.all() where file.name != "App.swift" && file.code.contains("DiagnosticInfo.current(") {
+            found += 1
+            XCTAssertFalse(Self.withoutHops(file.code).contains("DiagnosticInfo.current("), file.name)
+        }
+        XCTAssertGreaterThan(found, 0)
+    }
+
+    func testTheAsyncScanFindsWhatItShould() {
+        let code = """
+        func a() async -> Int { let x = index(root); return x }
+        func b() async throws -> Int { try await readInBackground({ index(root) }) ?? withDeadline(45) { downloads() } }
+        func c() -> Int { index(root) }
+        func d() async { if let g = await withDeadline(45, build), g > 0 { index(root) } }
+        func e() async { if let g = await withDeadline(45, build) { index(root) } }
+        func f() { let t = Task { index(root) } }
+        """
+        let bodies = Self.asyncBodies(in: code)
+        XCTAssertEqual(bodies.map { blockingCall(in: $0) != nil }, [true, false, true, true, true])
+    }
+
+    /// The body of each `async` function and of each `Task`, braces included.
+    static func asyncBodies(in code: String) -> [String] {
+        var bodies: [String] = [], rest = code[...]
+        while let head = rest.range(of: #"\) async (throws )?(-> [^{\n]+)?\{|\bTask \{"#, options: .regularExpression) {
+            let open = rest.index(before: head.upperBound)
+            guard let body = enclosed(rest[open...], "{", "}") else { break }
+            bodies.append(String(body))
+            rest = rest[body.endIndex...]
+        }
+        return bodies
+    }
+
+    /// `body` without what is given to a function that runs it off the pool: its arguments, and the closure after them unless
+    /// the work was one of the arguments, as in `if let g = await withDeadline(45, build) {`.
+    static func withoutHops(_ body: String) -> String {
+        var kept = "", rest = body[...]
+        while let hop = rest.range(of: leavesThePool, options: .regularExpression) {
+            kept += rest[..<hop.lowerBound]
+            rest = rest[hop.upperBound...]
+            var hasWork = false
+            if rest.first == "(", let arguments = enclosed(rest, "(", ")") {
+                hasWork = arguments.contains { $0 == "," || $0 == "{" }
+                rest = rest[arguments.endIndex...]
+            }
+            let next = rest.drop { $0 == " " }
+            if !hasWork, next.first == "{", let closure = enclosed(next, "{", "}") { rest = rest[closure.endIndex...] }
+        }
+        return kept + rest
+    }
+
+    /// From an opening brace, or parenthesis, to the one that closes it.
+    private static func enclosed(_ text: Substring, _ open: Character, _ close: Character) -> Substring? {
+        var depth = 0
+        for i in text.indices {
+            if text[i] == open { depth += 1 } else if text[i] == close { depth -= 1 }
+            if depth == 0 { return text[...i] }
+        }
+        return nil
     }
 
     /// The closure of each `Task.detached`, braces included. One that cannot be read whole is "unreadable", which the ban refuses.
@@ -168,6 +264,7 @@ final class SourceBansTests: XCTestCase {
 /// The text of every Swift file of `Sources/`, comments removed.
 struct SourceFiles {
     let name: String
+    let isCore: Bool
     let code: String
 
     static func all(file: StaticString = #filePath) throws -> [SourceFiles] {
@@ -176,7 +273,7 @@ struct SourceFiles {
             .compactMap { $0 as? URL }.filter { $0.pathExtension == "swift" }
         XCTAssertGreaterThan(urls.count, 20, "the sources were not found")
         return try urls.sorted { $0.path < $1.path }.map {
-            SourceFiles(name: $0.lastPathComponent, code: SwitchScan.withoutComments(try String(contentsOf: $0, encoding: .utf8)))
+            SourceFiles(name: $0.lastPathComponent, isCore: $0.path.contains("/TidyCore/"), code: SwitchScan.withoutComments(try String(contentsOf: $0, encoding: .utf8)))
         }
     }
 }

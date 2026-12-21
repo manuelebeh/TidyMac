@@ -7,14 +7,14 @@ public struct ProtectionEngine: ScanEngine {
 
     public func scan(progress: @escaping @Sendable (String) -> Void) async -> [ResultGroup] {
         progress(String(localized: "Launch agents and daemons"))
-        let threats = Self.suspiciousLaunchItems()
+        guard let threats = await readInBackground({ Self.suspiciousLaunchItems() }) else { return [] }
         progress(String(localized: "Browsers"))
-        let privacy = Self.privacyItems()
-        let firefox = Self.firefoxHistory()
+        guard let privacy = await readInBackground({ Self.privacyItems() }),
+              let firefox = await readInBackground({ Self.firefoxHistory() }) else { return [] }
         progress(String(localized: "Application permissions"))
-        let perms = Self.permissions()
+        guard let perms = await readInBackground({ Self.permissions() }) else { return [] }
         progress(String(localized: "Security settings"))
-        let security = Self.securitySettings()
+        guard let security = await readInBackground({ Self.securitySettings() }) else { return [] }
         return [threats, security, privacy, firefox, perms].filter { !$0.isEmpty }
     }
 
