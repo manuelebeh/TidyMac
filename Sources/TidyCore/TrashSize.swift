@@ -75,28 +75,23 @@ public final class TrashSize: @unchecked Sendable {
             return nil
         }
         let date = now()
-        if date.timeIntervalSince(measuredAll) >= maxAge {
-            items = [:]
-            measuredAll = date
-        }
+        let expired = date.timeIntervalSince(measuredAll) >= maxAge
+        let trusted = expired ? [:] : items
         var fresh: [String: (stamp: Stamp, size: Int64)] = [:]
         for name in names {
             let url = root.appendingPathComponent(name)
             // Taken before measuring: an item that changes while it is walked is measured again next time.
             guard let stamp = Stamp(url.path) else { continue }
-            if let known = items[name], known.stamp == stamp {
+            if let known = trusted[name], known.stamp == stamp {
                 fresh[name] = known
             } else {
                 fresh[name] = (stamp, measure(url))
             }
         }
-        // Stopped part way: what was measured is not the size of the Trash, and none of it is kept.
-        if Cancellation.isRequested {
-            items = [:]
-            measuredAll = .distantPast
-            return nil
-        }
+        // Stopped part way: what was measured is not the size of the Trash, and none of it is kept. What was known before is.
+        if Cancellation.isRequested { return nil }
         items = fresh
+        if expired { measuredAll = date }
         return Reading(size: fresh.values.reduce(0) { $0 + $1.size },
                        apps: fresh.keys.filter { ($0 as NSString).pathExtension == "app" }.count)
     }

@@ -49,7 +49,7 @@ struct UpdateCard: View {
                     .shadow(color: .black.opacity(0.18), radius: 14, y: 6)
             }
             .padding(20)
-            .task { canInstall = await Task.detached { UpdateInstaller.canInstall() }.value }
+            .task { if let can = await readInBackground({ UpdateInstaller.canInstall() }) { canInstall = can } }
         }
     }
 

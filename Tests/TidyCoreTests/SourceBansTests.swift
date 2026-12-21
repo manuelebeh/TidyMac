@@ -31,6 +31,49 @@ final class SourceBansTests: XCTestCase {
         }
     }
 
+    // MARK: Blocking the task pool
+
+    /// What `Task.detached` may hold: work that waits without a thread, and what puts back or ejects and must not be cut
+    /// short. It runs on the task pool, so anything else that blocks delays every other task of the app. This only reads
+    /// `Task.detached`: a blocking call straight in an `async` function is on the pool too, and is not seen here.
+    static let mayBeDetached = ["Executor.run(", "Uninstaller.uninstall(", "PutBack.run(", "engine.scan", "Automations.items(", "unmountAndEjectDevice("]
+
+    func testNoDetachedTaskOnlyReads() throws {
+        var found = 0
+        // The flags of `App.swift` print one thing and quit.
+        for file in try SourceFiles.all() where file.name != "App.swift" {
+            for body in Self.detachedBodies(in: file.code) {
+                found += 1
+                XCTAssertTrue(Self.mayBeDetached.contains { body.contains($0) },
+                              "\(file.name) reads on the task pool. Go through readInBackground or withDeadline: \(body.prefix(120))")
+            }
+        }
+        XCTAssertGreaterThan(found, 5, "the detached tasks were not found")
+    }
+
+    func testTheDetachedScanFindsWhatItShould() {
+        let code = """
+        a = await Task.detached { SystemMonitor.machineName() }.value
+        if await Task.detached(operation: { Permissions.hasFullDiskAccess }).value { b() }
+        Task.detached(priority: .low) { if c { d() }; e() }
+        """
+        XCTAssertEqual(Self.detachedBodies(in: code), ["{ SystemMonitor.machineName() }", "{ Permissions.hasFullDiskAccess }", "{ if c { d() }; e() }"])
+        XCTAssertEqual(Self.detachedBodies(in: "Task.detached { Task.detached { a() } }").first, "unreadable")
+    }
+
+    /// The closure of each `Task.detached`, braces included. One that cannot be read whole is "unreadable", which the ban refuses.
+    static func detachedBodies(in code: String) -> [String] {
+        code.components(separatedBy: "Task.detached").dropFirst().map { rest in
+            guard let open = rest.firstIndex(of: "{") else { return "unreadable" }
+            var depth = 0
+            for i in rest[open...].indices {
+                if rest[i] == "{" { depth += 1 } else if rest[i] == "}" { depth -= 1 }
+                if depth == 0 { return String(rest[open...i]) }
+            }
+            return "unreadable"
+        }
+    }
+
     // MARK: Programs that open the installer
 
     /// `git` and `xcrun` open the installer of the developer tools on the person's screen when they are missing.

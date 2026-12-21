@@ -13,7 +13,7 @@ final class FullDiskAccessWatcher: ObservableObject {
         Task {
             while true {
                 try? await Task.sleep(nanoseconds: 2_000_000_000)
-                if await Task.detached(operation: { Permissions.hasFullDiskAccess }).value { break }
+                if await readInBackground({ Permissions.hasFullDiskAccess }) == true { break }
             }
             granted = true
         }
