@@ -16,7 +16,7 @@ enum DeveloperTools {
     }
 
     /// A way to run `git` that was checked once. Its answer is nil without the tools, so it is never mistaken for "no".
-    static func git() -> (_ arguments: [String], _ directory: URL?, _ timeout: TimeInterval?) -> Shell.Result? {
+    static func git() -> @Sendable (_ arguments: [String], _ directory: URL?, _ timeout: TimeInterval?) -> Shell.Result? {
         let available = installed
         return { arguments, directory, timeout in
             available ? Shell.run("/usr/bin/git", arguments, in: directory, timeout: timeout) : nil

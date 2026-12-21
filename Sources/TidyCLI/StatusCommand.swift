@@ -93,8 +93,8 @@ struct StatusReport: TextReport {
                             + paint.separator + paint.dim("swap ") + size(memory.swapUsedBytes)))
         if let battery {
             let state = battery.charging ? "charging" : battery.pluggedIn ? "plugged in" : "on battery"
-            let charge: (String) -> String = battery.charging ? paint.accent
-                : battery.percent <= 20 ? paint.red : battery.percent <= 40 ? paint.amber : paint.green
+            let charge: (String) -> String = if battery.charging { paint.accent } else if battery.percent <= 20 { paint.red }
+                else if battery.percent <= 40 { paint.amber } else { paint.green }
             lines.append(meter("Battery   ", Double(battery.percent) / 100, color: charge,
                                state + (battery.healthPercent.map { paint.separator + paint.dim("health ") + "\($0)%" } ?? "")
                                 + (battery.cycleCount.map { paint.separator + "\($0)" + paint.dim(" cycles") } ?? "")))

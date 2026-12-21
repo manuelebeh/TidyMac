@@ -92,7 +92,7 @@ extension TidyCoreTests {
         func run(_ cloud: CloudFiles, holders: FileHolders? = nil) async -> ActionReport {
             await Executor.run([item], fm: fm, home: tmp, processes: { [] }, holders: { holders ?? nobody }, cloud: cloud, space: nil)
         }
-        let live = CloudFiles(state: { _ in self.droppable() })
+        let live = CloudFiles(state: { [state = droppable()] _ in state })
         // Each check is read again right before: a copy that stopped being droppable since the scan stays.
         for (change, reason) in [({ (s: inout ICloudFileState) in s.isUploaded = false }, "Not fully uploaded to iCloud yet"),
                                  ({ $0.hasConflicts = true }, "Has a sync conflict"), ({ $0.isPurgeable = false }, "macOS keeps it on this Mac"),
@@ -135,7 +135,7 @@ extension TidyCoreTests {
         item.category = "icloud-downloads"
         let fm = EvictingFiles()
         let report = await Executor.run([item], fm: fm, home: tmp, processes: { [] }, holders: { FileHolders(openFiles: [:], process: { _ in nil }) },
-                                        cloud: CloudFiles(state: { _ in self.droppable() }), space: nil)
+                                        cloud: CloudFiles(state: { [state = droppable()] _ in state }), space: nil)
         XCTAssertEqual(report.failed.map(\.1), ["A folder on the way is a link"])
         XCTAssertTrue(fm.evicted.isEmpty)
         XCTAssertTrue(Paths.exists(real))

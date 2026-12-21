@@ -162,7 +162,7 @@ public enum RunningProcesses {
         var apps: Set<AppTerminator.App> = []
         for pid in pids.prefix(Int(found)) where pid > 0 && pid != getpid() {
             guard proc_pidpath(pid, &path, UInt32(path.count)) > 0 else { continue }
-            let executable = URL(fileURLWithPath: String(cString: path))
+            let executable = URL(fileURLWithPath: String(nulTerminated: path))
             let bundles = bundles(containing: executable)
             if bundles.isEmpty {
                 apps.insert(.init(pid: pid, name: executable.lastPathComponent, bundleID: nil, bundleURL: nil))
@@ -227,7 +227,7 @@ public enum RunningProcesses {
     @Sendable static func name(_ pid: pid_t) -> String? {
         guard kill(pid, 0) == 0 || errno == EPERM else { return nil }
         var buffer = [CChar](repeating: 0, count: 2 * Int(MAXCOMLEN) + 1)
-        return proc_name(pid, &buffer, UInt32(buffer.count)) > 0 ? String(cString: buffer) : String(pid)
+        return proc_name(pid, &buffer, UInt32(buffer.count)) > 0 ? String(nulTerminated: buffer) : String(pid)
     }
 
     static func bundles(containing executable: URL) -> [URL] {

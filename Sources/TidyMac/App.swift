@@ -194,7 +194,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         DispatchQueue.main.async { MainActor.assumeIsolated { MoveOffer.offerIfNeeded() } }
         let center = NotificationCenter.default
         center.addObserver(forName: NSWindow.willCloseNotification, object: nil, queue: .main) { note in
-            MainActor.assumeIsolated { Self.updateDockIcon(closing: note.object as? NSWindow) }
+            let closing = note.object as? NSWindow
+            MainActor.assumeIsolated { Self.updateDockIcon(closing: closing) }
         }
     }
 

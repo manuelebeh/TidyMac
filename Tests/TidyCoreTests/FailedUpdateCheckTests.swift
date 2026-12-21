@@ -178,8 +178,10 @@ final class FailedUpdateCheckTests: XCTestCase {
 
     func testAStoppedRefreshOfHomebrewIsNotTheOneOfTheDay() async {
         let asked = expectation(description: "Homebrew was asked to refresh")
-        let check = Task { [defaults] in
-            await ApplicationsEngine.updates(for: [], defaults: defaults!) { arguments, _ in
+        // `UserDefaults` is thread-safe, which not every SDK says.
+        nonisolated(unsafe) let domain = defaults!
+        let check = Task {
+            await ApplicationsEngine.updates(for: [], defaults: domain) { arguments, _ in
                 if arguments.contains("update") { asked.fulfill() }
                 while !Cancellation.isRequested { usleep(10_000) }
                 return Shell.Result(status: Shell.cancelledStatus, output: "")

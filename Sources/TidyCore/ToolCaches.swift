@@ -90,7 +90,7 @@ extension RunningProcesses {
         for pid in pids.prefix(max(Int(found), 0)) where pid > 0 && pid != getpid() {
             guard proc_pidpath(pid, &path, UInt32(path.count)) > 0 else { continue }
             read = true
-            if matches(names, executable: String(cString: path), arguments: arguments(of: pid)) { return true }
+            if matches(names, executable: String(nulTerminated: path), arguments: arguments(of: pid)) { return true }
         }
         return read ? false : nil
     }

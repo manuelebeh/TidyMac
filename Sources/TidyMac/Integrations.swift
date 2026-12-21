@@ -3,6 +3,7 @@ import TidyCore
 
 /// The "Uninstall with TidyMac" service declared in Info.plist (`NSServices`). A service rather than a Finder Sync
 /// extension, since a SwiftPM build cannot produce an extension.
+@MainActor
 final class FinderService: NSObject {
     static let shared = FinderService()
 
@@ -45,7 +46,7 @@ enum MoveOffer {
     private static func relaunch(from app: URL) {
         let config = NSWorkspace.OpenConfiguration()
         config.createsNewApplicationInstance = true
-        NSWorkspace.shared.openApplication(at: app, configuration: config) { _, _ in
+        NSWorkspace.shared.openApplication(at: app, configuration: config) { @Sendable _, _ in
             DispatchQueue.main.async { NSApp.terminate(nil) }
         }
     }

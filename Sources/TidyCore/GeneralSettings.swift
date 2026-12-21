@@ -39,10 +39,12 @@ public enum GeneralSettings {
 
     /// Defaults keep TidyMac as it was before these settings existed; cleaning on ejection deletes files and the update
     /// check goes over the network, so both are opt-in.
-    public static let defaults: [String: Any] = [
-        soundsKey: true, reduceMotionKey: ReduceMotion.system.rawValue, keepInDockKey: true, assistantKey: true, cleanOnEjectKey: false,
-        checkUpdatesKey: false, installUpdatesKey: false, appearanceKey: Appearance.system.rawValue, showInMenuBarKey: true,
-    ]
+    public static var defaults: [String: Any] {
+        [
+            soundsKey: true, reduceMotionKey: ReduceMotion.system.rawValue, keepInDockKey: true, assistantKey: true, cleanOnEjectKey: false,
+            checkUpdatesKey: false, installUpdatesKey: false, appearanceKey: Appearance.system.rawValue, showInMenuBarKey: true,
+        ]
+    }
 
     static func bool(_ key: String, _ d: UserDefaults) -> Bool { d.object(forKey: key) as? Bool ?? defaults[key] as? Bool ?? false }
 

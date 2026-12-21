@@ -195,7 +195,7 @@ struct RuleEditor: View {
 
     private var deletesForGood: Bool { !CleanupEngine.permanent.isDisjoint(with: rule.categories) }
 
-    static func hour(_ h: Int) -> String { String(format: "%02d:00", h) }
+    nonisolated static func hour(_ h: Int) -> String { String(format: "%02d:00", h) }
 
     private var kind: Binding<Kind> {
         Binding(get: {

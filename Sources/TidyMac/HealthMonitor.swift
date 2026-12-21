@@ -33,7 +33,7 @@ final class HealthMonitor: NSObject, ObservableObject, UNUserNotificationCenterD
                 UNNotificationCategory(identifier: "automation", actions: [UNNotificationAction(identifier: "clean", title: String(localized: "Clean")),
                                                                            UNNotificationAction(identifier: "later", title: String(localized: "Later"))], intentIdentifiers: []),
             ])
-            center.requestAuthorization(options: [.alert, .sound]) { _, _ in }
+            center.requestAuthorization(options: [.alert, .sound]) { @Sendable _, _ in }
         }
         // "Notify when a drive is connected to the Mac".
         NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didMountNotification, object: nil, queue: .main) { note in

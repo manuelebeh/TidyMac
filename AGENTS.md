@@ -25,8 +25,8 @@ No environment variable is needed to build or test.
   `CLANG_MODULE_CACHE_PATH="$PWD/.build/module-cache" swift build --disable-sandbox`, and four tests fail because
   `osascript`, `launchctl`, the network list and Vision are blocked. Ask to run `./test.sh` outside it. Do not change
   the tests.
-- Leave `swift-tools-version` at 5.9. Building needs Swift 6.0 because of swift-argument-parser, but raising it turns on
-  the Swift 6 language mode, and the build breaks.
+- The package builds in the Swift 6 language mode. CI also builds it with older compilers than the newest, which can
+  refuse what a newer one accepts: a change is not done until both CI images pass.
 - `docs/agents/SKILL.md` and `llms.txt` are for agents that use the `tidymac` tool, not for work on this code.
 - Never try a removal on the real Mac. `tidymac` has `--dry-run`, and tests take a temporary home folder.
 - An ad hoc build loses Full Disk Access each time it replaces an installed app. Pass a stable `SIGN_ID` to `bundle.sh`

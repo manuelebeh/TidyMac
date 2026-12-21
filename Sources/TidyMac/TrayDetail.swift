@@ -119,7 +119,7 @@ struct TrayDetail: View {
         guard sysctlbyname("machdep.cpu.brand_string", nil, &size, nil, 0) == 0, size > 0 else { return "CPU" }
         var buffer = [CChar](repeating: 0, count: size)
         guard sysctlbyname("machdep.cpu.brand_string", &buffer, &size, nil, 0) == 0 else { return "CPU" }
-        return String(cString: buffer)
+        return String(nulTerminated: buffer)
     }()
 
     // MARK: Storage
