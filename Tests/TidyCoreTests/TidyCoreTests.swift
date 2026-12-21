@@ -667,6 +667,16 @@ extension TidyCoreTests {
         XCTAssertNil(Uninstaller.appURL(fromUninstallURL: URL(string: "other://uninstall?path=/Applications/A.app")!))
     }
 
+    func testAFolderNamedLikeAnAppIsNotOne() throws {
+        let plain = tmp.appendingPathComponent("home/Documents/Taxes.app")
+        try FileManager.default.createDirectory(at: plain, withIntermediateDirectories: true)
+        XCTAssertNil(Uninstaller.app(at: plain, home: tmp.appendingPathComponent("home")))
+        let file = try write("home/Documents/Fake.app", 10)
+        XCTAssertNil(Uninstaller.app(at: file, home: tmp.appendingPathComponent("home")))
+        let real = try bundle("home/Applications/Real.app", id: "com.acme.real")
+        XCTAssertNotNil(Uninstaller.app(at: real, home: tmp.appendingPathComponent("home")))
+    }
+
     func testAppAtAnyLocationAndMoveToApplications() throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: root) }

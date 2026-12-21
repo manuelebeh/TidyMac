@@ -597,7 +597,8 @@ public struct CleanupEngine: ScanEngine {
 
     // MARK: AI Clutter
 
-    /// Only caches, logs and temp folders - never config, history or project memory.
+    /// Caches, logs and temp folders - never config, history or project memory. `.gemini/tmp` is listed but never ticked: it
+    /// keeps the conversations of each project.
     static let aiPaths: [(String, String)] = [
         ("Library/Caches/com.anthropic.claudefordesktop", "Claude"),
         ("Library/Caches/com.anthropic.claudefordesktop.ShipIt", "Claude"),
@@ -624,8 +625,9 @@ public struct CleanupEngine: ScanEngine {
                 let subtitle = "\(entry.tool) · \(Paths.abbreviate(entry.url.deletingLastPathComponent()))"
                 // Caches wait for their app to be closed.
                 guard let owner = CacheSafety.ownerName(below: entry.path) else {
-                    // Model tools keep Hugging Face's folder out of bulk removals: it is for the user to decide.
-                    let rebuilt = !entry.path.hasPrefix(".cache/huggingface/")
+                    // Model tools keep Hugging Face's folder out of bulk removals: it is for the user to decide. Gemini's
+                    // temporary folder holds each project's saved conversations: they are not rebuilt.
+                    let rebuilt = !entry.path.hasPrefix(".cache/huggingface/") && !entry.path.hasPrefix(".gemini/")
                     let item = ResultItem.file(entry.url, subtitle: subtitle, selected: rebuilt, costsNothing: rebuilt)
                     return heldItem(item, home: home, holders: holders)
                 }
