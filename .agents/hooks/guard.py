@@ -170,8 +170,7 @@ def message_of(args, bodies, cwd):
 def check_message(text, where="a commit or a pull request"):
     word = forbidden_word(text)
     if word:
-        refuse(f"\"{word}\" may not appear in {where}. Describe the change on its own terms; for something TidyMac cleans, "
-               "say \"AI tool\".")
+        refuse(f"\"{word}\" may not appear in {where}: no attribution to a tool.")
 
 
 def protected(path, cwd):
