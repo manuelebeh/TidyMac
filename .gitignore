@@ -3,6 +3,9 @@ build/
 .DS_Store
 .swiftpm/
 dist/
+# What each person sets for themselves
+.claude/settings.local.json
+.claude/worktrees/
 # Secrets: never in the repository
 .env
 .env.*

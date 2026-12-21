@@ -1,0 +1,98 @@
+{
+  "$schema": "https://json.schemastore.org/claude-code-settings.json",
+  "permissions": {
+    "deny": [
+      "Read(**/.env)",
+      "Read(**/.env.*)",
+      "Read(**/*.p12)",
+      "Read(**/*.p8)",
+      "Read(**/*.mobileprovision)",
+      "Edit(**/.env)",
+      "Edit(**/.env.*)",
+      "Bash(sudo *)",
+      "Bash(git push *--force*)",
+      "Bash(git push -f *)",
+      "Bash(git push * -f*)",
+      "Bash(git push *--tags*)",
+      "Bash(git push * v*)",
+      "Bash(git push *refs/tags/*)",
+      "Bash(gh release create *)",
+      "Bash(gh release edit *)",
+      "Bash(gh release upload *)",
+      "Bash(gh release delete *)",
+      "Bash(*tidymac *--yes*)",
+      "Bash(*tidymac-cli *--yes*)",
+      "Bash(*tidymac maintenance run*)",
+      "Bash(*tidymac-cli maintenance run*)",
+      "Bash(*take-screenshots.sh*)"
+    ],
+    "ask": [
+      "Bash(rm -r*)",
+      "Bash(git reset --hard*)",
+      "Bash(git clean *)",
+      "Bash(git push *)"
+    ]
+  },
+  "sandbox": {
+    "enabled": true,
+    "excludedCommands": [
+      "swift build *",
+      "./test.sh *",
+      "./bundle.sh *",
+      "Packaging/check-translations.sh *",
+      "git push *",
+      "git fetch *",
+      "gh *"
+    ],
+    "filesystem": {
+      "denyRead": [
+        "./**/.env",
+        "./**/.env.*",
+        "./**/*.p12",
+        "./**/*.p8",
+        "./**/*.mobileprovision"
+      ]
+    }
+  },
+  "attribution": {
+    "commit": "",
+    "pr": ""
+  },
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash|Edit|Write|NotebookEdit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"$CLAUDE_PROJECT_DIR\"/.agents/hooks/guard.py",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "Edit|Write",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"$CLAUDE_PROJECT_DIR\"/.agents/hooks/check-file.py",
+            "timeout": 40
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"$CLAUDE_PROJECT_DIR\"/.agents/hooks/stop-check.py",
+            "timeout": 600
+          }
+        ]
+      }
+    ]
+  }
+}

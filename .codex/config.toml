@@ -1,0 +1,14 @@
+# Read once the project is trusted.
+default_permissions = "tidymac"
+developer_instructions = "To have a change reviewed, run .codex/review.sh and wait: it starts a separate session that can only read."
+
+[permissions.tidymac]
+description = "Workspace, without the secrets"
+extends = ":workspace"
+
+[permissions.tidymac.filesystem.":workspace_roots"]
+"**/.env" = "deny"
+"**/.env.*" = "deny"
+"**/*.p12" = "deny"
+"**/*.p8" = "deny"
+"**/*.mobileprovision" = "deny"
