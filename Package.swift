@@ -22,6 +22,7 @@ let package = Package(
         .target(name: "TidyCLI", dependencies: ["TidyCore", .product(name: "ArgumentParser", package: "swift-argument-parser")]),
         .executableTarget(name: "tidymac-cli", dependencies: ["TidyCLI"]),
         .testTarget(name: "TidyCoreTests", dependencies: ["TidyCore"]),
+        .testTarget(name: "TidyMacTests", dependencies: ["TidyMac", "TidyCore"]),
         .testTarget(name: "TidyCLITests", dependencies: ["TidyCLI", "TidyCore", "tidymac-cli"]),
     ]
 )
