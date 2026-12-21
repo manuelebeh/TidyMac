@@ -34,7 +34,7 @@ public struct AppFacts: Codable, Sendable, Equatable {
     /// Runs the update check when the last one is over a day old. It sends App Store IDs to Apple's lookup API.
     public static func refreshIfStale(now: Date = Date()) async {
         if let last = load()?.date, now.timeIntervalSince(last) < 86_400 { return }
-        _ = await ApplicationsEngine.updates(for: Uninstaller.installedApps())
+        _ = await ApplicationsEngine.updatesForInstalledApps()
     }
 }
 

@@ -50,7 +50,8 @@ public struct CleanupEngine: ScanEngine {
             progress(category.title)
             if let group = await withDeadline(category.deadline, category.build), !group.isEmpty { groups.append(group) }
         }
-        return IgnoreList.apply(ResultGroup.claimOnce(groups), defaults: defaults)
+        let once = await readInBackground { [groups] in ResultGroup.claimOnce(groups) } ?? []
+        return IgnoreList.apply(once, defaults: defaults)
     }
 
     /// Categories safe to clean with nobody watching: Full Scan keeps their selection and Settings › Automations offers them.
@@ -70,7 +71,8 @@ public struct CleanupEngine: ScanEngine {
             }
             var out: [(Int, ResultGroup)] = []
             for await (i, g) in tg { if let g { out.append((i, g)) } }
-            return ResultGroup.claimOnce(out.sorted { $0.0 < $1.0 }.map(\.1))
+            let found = out.sorted { $0.0 < $1.0 }.map(\.1)
+            return await readInBackground { ResultGroup.claimOnce(found) } ?? []
         }
     }
 

@@ -107,13 +107,15 @@ public enum UpdateInstaller {
         guard let archive = release.archive else { throw Failure.noArchive }
         guard fm.isWritableFile(atPath: bundle.deletingLastPathComponent().path) else { throw Failure.folderNotWritable }
         // An ad hoc signed copy has no developer to compare with: the download would always end in `notSigned`.
-        guard requirement(of: bundle, tools) != nil else { throw Failure.notSigned }
+        // The checks run `codesign` and read the whole download, so not on the task pool. They are not cut short when the task is
+        // cancelled: half a check would say the update is damaged.
+        guard await Cancellation.offload(stopsReaders: false, { requirement(of: bundle, tools) }) != nil else { throw Failure.notSigned }
         if let ready = pending(defaults: defaults, fm: fm), ready.version == release.version { return ready.app }
 
         let (file, response) = try await URLSession.shared.download(for: URLRequest(url: archive, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 120))
         guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw Failure.damaged }
         defer { try? fm.removeItem(at: file) }
-        guard matches(file, digest: release.digest) else { throw Failure.damaged }
+        guard await Cancellation.offload(stopsReaders: false, { matches(file, digest: release.digest) }) else { throw Failure.damaged }
 
         try? fm.removeItem(at: stagingRoot)
         let folder = stagingRoot.appendingPathComponent(release.version)
@@ -125,7 +127,7 @@ public enum UpdateInstaller {
             let info = NSDictionary(contentsOf: app.appendingPathComponent("Contents/Info.plist"))
             guard let version = info?["CFBundleShortVersionString"] as? String, version == release.version,
                   SelfUpdate.isNewer(version, than: SelfUpdate.currentVersion ?? "0") else { throw Failure.notNewer }
-            try verify(app, against: bundle, tools)
+            try await Cancellation.offload(stopsReaders: false) { Result { try verify(app, against: bundle, tools) } }.get()
         } catch {
             try? fm.removeItem(at: stagingRoot)
             throw error
