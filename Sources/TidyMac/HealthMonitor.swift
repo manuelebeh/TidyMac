@@ -2,6 +2,7 @@ import AppKit
 import ServiceManagement
 import TidyCore
 import UserNotifications
+import os
 
 /// Checks the Mac in the background while TidyMac runs
 /// (the menu bar item keeps it alive after the window closes) and posts macOS notifications.
@@ -157,7 +158,7 @@ final class HealthMonitor: NSObject, ObservableObject, UNUserNotificationCenterD
             content.body = String(localized: "Click to open the download page.")
             content.userInfo = ["open": release.page.absoluteString]
         }
-        guard center != nil else { print("alert: \(content.title) - \(content.body)"); return }
+        guard center != nil else { Log.alerts.notice("alert: \(content.title, privacy: .private) - \(content.body, privacy: .private)"); return }
         // Asked for again: Swift 6.1 refuses to send the one held on the main actor.
         try? await UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: "update:\(release.version)", content: content, trigger: nil))
     }
@@ -172,7 +173,7 @@ final class HealthMonitor: NSObject, ObservableObject, UNUserNotificationCenterD
         content.body = String(localized: "\(FileSize.format(drive.available)) available of \(FileSize.format(drive.total)). Click to show the drive in Finder.")
         content.categoryIdentifier = "drive"
         content.userInfo = ["reveal": drive.url.path]
-        guard let center else { print("alert: \(content.title) - \(content.body)"); return }
+        guard let center else { Log.alerts.notice("alert: \(content.title, privacy: .private) - \(content.body, privacy: .private)"); return }
         center.add(UNNotificationRequest(identifier: "mount:\(drive.url.path)", content: content, trigger: nil))
         // Its free space is checked right away rather than at the next minute, in the pass the menu shares.
         Task { await check() }
@@ -180,7 +181,7 @@ final class HealthMonitor: NSObject, ObservableObject, UNUserNotificationCenterD
 
     /// `hung` are the apps a "not responding" alert names; "Force Quit All" is limited to them.
     func post(_ a: HealthAlerts.Alert, hung: [ForceQuit.Target] = []) {
-        guard let center else { print("alert: \(a.title) - \(a.body)"); return }
+        guard let center else { Log.alerts.notice("alert: \(a.title, privacy: .private) - \(a.body, privacy: .private)"); return }
         let content = UNMutableNotificationContent()
         content.title = a.title
         content.body = a.body
