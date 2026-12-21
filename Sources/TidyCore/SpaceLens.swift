@@ -53,13 +53,13 @@ public enum SpaceLens {
     static func listing(of url: URL, fm: FileManager = .default, waitingGrace: Double, stall: Double,
                         measure: @escaping @Sendable (URL, FileSize.Progress) -> Measured) -> AsyncStream<[SpaceNode]> {
         // `FileManager` is thread-safe but the SDK does not say so, and the listing only reads a folder with it.
-        nonisolated(unsafe) let files = fm
+        let files = Cancellation.Unchecked(fm)
         return AsyncStream { cont in
             let task = Task {
                 let keys: Set<URLResourceKey> = [.isDirectoryKey, .isSymbolicLinkKey, .isPackageKey, .isHiddenKey, .isVolumeKey]
                 let drives = url.standardizedFileURL.path == "/Volumes"
                 // Opening the folder can wait for the answer to a privacy prompt.
-                let kids = await Cancellation.offload(stopsReaders: true) { (try? files.contentsOfDirectory(at: url, includingPropertiesForKeys: Array(keys))) ?? [] }
+                let kids = await Cancellation.offload(stopsReaders: true) { (try? files.value.contentsOfDirectory(at: url, includingPropertiesForKeys: Array(keys))) ?? [] }
                 let board = Board(pending: kids.count)
                 await withTaskGroup(of: Void.self) { group in
                     for k in kids {
