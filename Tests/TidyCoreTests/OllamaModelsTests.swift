@@ -90,4 +90,24 @@ extension TidyCoreTests {
         try FileManager.default.createSymbolicLink(at: link, withDestinationURL: outside)
         XCTAssertTrue(models().isEmpty)
     }
+
+    func testAServerThatIsNotRunningCannotRemoveAModel() throws {
+        try blob("a", 10)
+        try model("manifests/registry.ollama.ai/library/llama3/8b", ["a"])
+        let items = CleanupEngine.localModels(home: tmp.appendingPathComponent("home"), serverRunning: false).items
+        XCTAssertEqual(items.map(\.title), ["llama3:8b"])
+        XCTAssertTrue(items.allSatisfy { $0.isInformation && $0.action == .open($0.url!) })
+    }
+
+    func testACustomModelsFolderIsRead() throws {
+        let home = tmp.appendingPathComponent("home")
+        let elsewhere = try XCTUnwrap(try? write("disk/models/blobs/x", 1)).deletingLastPathComponent().deletingLastPathComponent()
+        XCTAssertEqual(OllamaModels.root(home: home, environment: ["OLLAMA_MODELS": elsewhere.path], session: { nil }), elsewhere)
+        XCTAssertEqual(OllamaModels.root(home: home, environment: [:], session: { elsewhere.path }), elsewhere)
+        // A relative or missing folder is not taken.
+        for bad in ["models", tmp.appendingPathComponent("none").path, ""] {
+            XCTAssertEqual(OllamaModels.root(home: home, environment: ["OLLAMA_MODELS": bad], session: { nil }),
+                           home.appendingPathComponent(".ollama/models"))
+        }
+    }
 }

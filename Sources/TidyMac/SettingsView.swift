@@ -76,6 +76,8 @@ struct UpdateSettingsView: View {
     @State private var installing = false
     @State private var installError: String?
     @State private var copied = false
+    /// Unknown until the check ran; false for a copy signed without a developer, which cannot replace itself.
+    @State private var canInstall: Bool?
 
     private var versionLabel: String {
         guard let version = SelfUpdate.currentVersion else { return String(localized: "Development build") }
@@ -93,7 +95,11 @@ struct UpdateSettingsView: View {
                 }
                 if let installError { Text(installError).font(.caption).foregroundStyle(DS.danger) }
                 Toggle("Check for new versions once a day", isOn: $checksDaily)
-                Toggle("Install new versions automatically", isOn: $installsAutomatically).disabled(!checksDaily)
+                Toggle("Install new versions automatically", isOn: $installsAutomatically).disabled(!checksDaily || canInstall != true)
+                if canInstall == false {
+                    Text("This copy of TidyMac cannot replace itself: it is not signed by a developer account, or its folder is read-only. Download new versions from the project page.")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
             } header: {
                 Text("Updates")
             } footer: {
@@ -112,6 +118,7 @@ struct UpdateSettingsView: View {
                     .font(.caption).foregroundStyle(.secondary)
             }
         }
+        .task { canInstall = await Task.detached { UpdateInstaller.canInstall() }.value }
     }
 
     /// Puts the report on the pasteboard. The user pastes it where they choose: nothing is sent.

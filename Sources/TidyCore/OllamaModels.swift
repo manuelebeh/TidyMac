@@ -13,6 +13,42 @@ enum OllamaModels {
         let shared: Int64
     }
 
+    /// Where Ollama keeps its models: `OLLAMA_MODELS` when it names a folder, else `~/.ollama/models`. An app opened from
+    /// the Finder does not see the shell's variables, so the one the login session holds is read too.
+    static func root(home: URL, environment: [String: String] = ProcessInfo.processInfo.environment,
+                     session: () -> String? = { sessionValue("OLLAMA_MODELS") }) -> URL {
+        let standard = home.appendingPathComponent(".ollama/models")
+        guard var custom = (environment["OLLAMA_MODELS"] ?? session())?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !custom.isEmpty else { return standard }
+        if custom == "~" || custom.hasPrefix("~/") { custom = home.path + custom.dropFirst() }
+        var isFolder: ObjCBool = false
+        guard custom.hasPrefix("/"), FileManager.default.fileExists(atPath: custom, isDirectory: &isFolder), isFolder.boolValue
+        else { return standard }
+        return URL(fileURLWithPath: custom).standardizedFileURL
+    }
+
+    private static func sessionValue(_ name: String) -> String? {
+        let out = Shell.run("/bin/launchctl", ["getenv", name], timeout: 5)
+        return out.status == 0 ? out.output.trimmingCharacters(in: .whitespacesAndNewlines) : nil
+    }
+
+    /// Whether a server answers where `ollama rm` would ask: it only talks to a running one.
+    static func serverIsRunning(environment: [String: String] = ProcessInfo.processInfo.environment,
+                                session: () -> String? = { sessionValue("OLLAMA_HOST") }) -> Bool {
+        var host = "127.0.0.1", port = "11434"
+        if var set = (environment["OLLAMA_HOST"] ?? session())?.trimmingCharacters(in: .whitespaces), !set.isEmpty {
+            if let range = set.range(of: "://") { set = String(set[range.upperBound...]) }
+            set = set.split(separator: "/").first.map(String.init) ?? set
+            let parts = set.split(separator: ":", omittingEmptySubsequences: false).map(String.init)
+            if parts.count == 2 {
+                if !parts[0].isEmpty, parts[0] != "0.0.0.0" { host = parts[0] }
+                if parts[1].allSatisfy(\.isNumber), !parts[1].isEmpty { port = parts[1] }
+            } else if parts.count == 1, !parts[0].isEmpty, parts[0] != "0.0.0.0" { host = parts[0] }
+        }
+        guard host.range(of: #"^[A-Za-z0-9.-]+$"#, options: .regularExpression) != nil else { return false }
+        return Shell.run("/usr/bin/nc", ["-z", "-G", "2", host, port], timeout: 5).status == 0
+    }
+
     private struct Entry {
         let name: String
         let manifest: URL

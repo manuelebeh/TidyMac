@@ -140,7 +140,7 @@ public enum Uninstaller {
         var bundles = Array(Set(dirs.map { $0.resolvingSymlinksInPath().standardizedFileURL })).flatMap { d in
             kids(d).flatMap { k in k.pathExtension == "app" ? [k] : kids(k).filter { $0.pathExtension == "app" } }
         }
-        bundles += kids(home.appendingPathComponent("Library/Application Support/Steam/steamapps/common"))
+        bundles += SteamLibrary.libraries(home: home, fm: fm).flatMap { kids($0.appendingPathComponent("common")) }
             .flatMap { kids($0).filter { $0.pathExtension == "app" } }
         var apps = bundles.filter { !isPartOfMacOS($0) }.map { u -> InstalledApp in
             var a = InstalledApp(url: u, name: u.deletingPathExtension().lastPathComponent, bundleID: Bundle(url: u)?.bundleIdentifier, size: 0)
@@ -465,6 +465,9 @@ public enum Uninstaller {
         let shaders = install.steamapps.appendingPathComponent("shadercache/" + record.id)
         return [leftover(record.manifest, .supportingFiles)]
             + (fm.fileExists(atPath: shaders.path) ? [leftover(shaders, .caches)] : [])
+            + SteamLibrary.workshop(of: record.id, in: install.steamapps, fm: fm).map {
+                leftover($0, .supportingFiles, note: String(localized: "Mods the player subscribed to. Steam downloads them again."))
+            }
     }
 
     /// Those of `folders`, relative to the home folder, that exist, as files to remove only if the user ticks them.

@@ -64,6 +64,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if let i = args.firstIndex(of: "--snapshot-main"), i + 1 < args.count {
             MainActor.assumeIsolated {
                 let state = AppState()
+                state.stillRender = true
                 if i + 2 < args.count, let m = Module(rawValue: args[i + 2]) { state.module = m }
                 state.demoSnapshot = state.demo && i + 3 < args.count && ["map", "still"].contains(args[i + 3])
                 let scheme: ColorScheme = args.contains("--light") ? .light : .dark
@@ -233,6 +234,8 @@ final class AppState: ObservableObject {
     let demo = ProcessInfo.processInfo.arguments.contains("--demo")
     /// `--snapshot-main <png> spaceLens map --demo`: Storage Map starts already listed, for one still picture.
     var demoSnapshot = false
+    /// Set for every `--snapshot-main`: the window is drawn by an ImageRenderer, which has no scroll views or native views.
+    var stillRender = false
     /// Opens (or brings back) the main window; set once it has appeared.
     var openMain: (() -> Void)?
 
@@ -350,20 +353,8 @@ struct Sidebar: View {
             }
             .padding(.leading, 14).padding(.top, 34).padding(.bottom, 16)
 
-            ScrollView {
-                VStack(alignment: .leading, spacing: DS.Space.section) {
-                    ForEach(Array(sections.enumerated()), id: \.offset) { _, section in
-                        VStack(alignment: .leading, spacing: 2) {
-                            if let title = section.title {
-                                Text(title).font(.system(size: 11, weight: .semibold)).foregroundStyle(.secondary)
-                                    .padding(.leading, 10).padding(.bottom, 3)
-                            }
-                            ForEach(section.modules) { SidebarRow(module: $0, app: app) }
-                        }
-                    }
-                }
-                .padding(.horizontal, 10)
-            }
+            // An ImageRenderer (`--snapshot-main`) cannot draw a scroll view: it shows a "prohibited" sign instead.
+            if app.stillRender { moduleList } else { ScrollView { moduleList } }
 
             VStack(spacing: 2) {
                 // Only while something is missing: once access is on there is nothing to do here.
@@ -377,7 +368,22 @@ struct Sidebar: View {
             .padding(.horizontal, 10).padding(.top, 8).padding(.bottom, 12)
         }
         .frame(maxHeight: .infinity, alignment: .top)
-        .background(VisualEffect().ignoresSafeArea())
+        .background { if app.stillRender { DS.window.ignoresSafeArea() } else { VisualEffect().ignoresSafeArea() } }
+    }
+
+    private var moduleList: some View {
+        VStack(alignment: .leading, spacing: DS.Space.section) {
+            ForEach(Array(sections.enumerated()), id: \.offset) { _, section in
+                VStack(alignment: .leading, spacing: 2) {
+                    if let title = section.title {
+                        Text(title).font(.system(size: 11, weight: .semibold)).foregroundStyle(.secondary)
+                            .padding(.leading, 10).padding(.bottom, 3)
+                    }
+                    ForEach(section.modules) { SidebarRow(module: $0, app: app) }
+                }
+            }
+        }
+        .padding(.horizontal, 10)
     }
 
     private var accessCard: some View {

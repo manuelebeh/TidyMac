@@ -3,6 +3,11 @@
 # The terminal running it needs Screen Recording permission (System Settings › Privacy & Security).
 # It switches TidyMac's appearance setting for the shots and puts it back afterwards.
 # These two show the real data of whoever runs this: look at them before committing.
+#
+# Only these two screens are retaken. `TidyMac --snapshot-main <png> <module> [phase]` draws the window without
+# opening it, and now draws the sidebar, but it cannot draw what a module shows through native views (the search field
+# and spinner of Applications) nor anything that loads after the first frame, so only Storage Map (`spaceLens map
+# --demo`) and History (`activity still --demo`) are usable that way. The other screens need this script's real window.
 set -euo pipefail
 cd "${0:a:h}/.."
 

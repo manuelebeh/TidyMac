@@ -90,4 +90,13 @@ final class UpdateChoiceTests: XCTestCase {
         defer { CFPreferencesSetAppValue("SUUpdateGroupIdentifier" as CFString, nil, domain as CFString) }
         XCTAssertEqual(AppcastParser.updateGroup(of: app), Int(UInt32(4_000_000_003) % 7))
     }
+
+    func testOnlyStoreLinksAreOpenedForAnAppStoreUpdate() {
+        for ok in ["https://apps.apple.com/app/id1", "macappstore://apps.apple.com/app/id1", "itms-apps://itunes.apple.com/app/id1"] {
+            XCTAssertTrue(ApplicationsEngine.opensAsStorePage(URL(string: ok)!), ok)
+        }
+        for refused in ["http://example.com", "javascript:alert(1)", "ssh://host", "x-man-page://ls", "file:///Applications/Calculator.app"] {
+            XCTAssertFalse(ApplicationsEngine.opensAsStorePage(URL(string: refused)!), refused)
+        }
+    }
 }

@@ -142,7 +142,9 @@ final class HealthMonitor: NSObject, ObservableObject, UNUserNotificationCenterD
         guard case .available(let release)? = try? await SelfUpdate.check() else { return }
         // With automatic installs the update is downloaded and checked now, and lands when TidyMac is next quit.
         var staged = false
-        if GeneralSettings.installsUpdates(), release.archive != nil { staged = (try? await UpdateInstaller.stage(release)) != nil }
+        if GeneralSettings.installsUpdates(), release.archive != nil, await Task.detached(operation: { UpdateInstaller.canInstall() }).value {
+            staged = (try? await UpdateInstaller.stage(release)) != nil
+        }
         guard SelfUpdate.shouldAnnounce(release) else { return }
         let content = UNMutableNotificationContent()
         content.title = String(localized: "TidyMac \(release.version) is available")

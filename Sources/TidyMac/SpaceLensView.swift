@@ -76,7 +76,8 @@ struct SpaceLensScreen: View {
         }
         .task(id: nodes.map(\.url)) {
             let missing = nodes.filter { reasons[$0.url] == nil }.prefix(300)
-            let found = await Task.detached { missing.compactMap { n in (app.demo ? SpaceLensDemo.reason(for: n) : SpaceLens.reason(for: n)).map { (n.url, $0) } } }.value
+            let demo = app.demo
+            let found = await Task.detached { missing.compactMap { n in (demo ? SpaceLensDemo.reason(for: n) : SpaceLens.reason(for: n)).map { (n.url, $0) } } }.value
             for (url, reason) in found { reasons[url] = reason }
         }
         .sheet(isPresented: $reviewing, onDismiss: { if !reviewed.isEmpty { remove(reviewed); reviewed = [] } }) {

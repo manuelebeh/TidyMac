@@ -96,6 +96,8 @@ public enum UpdateInstaller {
         guard isPlainVersion(release.version) else { throw Failure.damaged }
         guard let archive = release.archive else { throw Failure.noArchive }
         guard fm.isWritableFile(atPath: bundle.deletingLastPathComponent().path) else { throw Failure.folderNotWritable }
+        // An ad hoc signed copy has no developer to compare with: the download would always end in `notSigned`.
+        guard requirement(of: bundle) != nil else { throw Failure.notSigned }
         if let ready = pending(defaults: defaults, fm: fm), ready.version == release.version { return ready.app }
 
         let (file, response) = try await URLSession.shared.download(for: URLRequest(url: archive, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 120))
