@@ -44,7 +44,7 @@ struct CleanPlan {
 
     var taken: [ResultItem] { entries.filter { $0.skipped == nil }.map(\.item) }
     var left: [Entry] { entries.filter { $0.skipped != nil } }
-    var takenBytes: Int64 { taken.reduce(0) { $0 + ($1.size ?? 0) } }
+    var takenBytes: Int64 { ResultItem.jointSize(taken) }
 
     /// `only` is the ids given with --item: an item named there is taken even when the app would not tick it, as
     /// long as everything else allows it. An id that no item has is an error: a typo must not clean nothing quietly.

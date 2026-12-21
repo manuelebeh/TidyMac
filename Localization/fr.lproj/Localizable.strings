@@ -440,7 +440,7 @@
 "Microphone" = "Micro";
 "Missing: %@" = "Introuvable : %@";
 "Mode" = "Mode";
-"Ollama · %@ shared with other models stays" = "Ollama · %@ partagés avec d’autres modèles restent";
+"Ollama · %@ shared with other models, freed only if all of them go" = "Ollama · %@ partagés avec d’autres modèles, libérés seulement si tous partent";
 "Models downloaded with Ollama and LM Studio. Removing one means downloading it again before use." = "Modèles téléchargés avec Ollama et LM Studio. Un modèle supprimé doit être téléchargé de nouveau avant utilisation.";
 "Modules to scan using Full Scan:" = "Modules à analyser avec Analyse complète :";
 "Monthly change" = "Évolution mensuelle";

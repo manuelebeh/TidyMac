@@ -653,12 +653,15 @@ public struct CleanupEngine: ScanEngine {
     private static func localModels(home: URL, root: URL, models: [OllamaModels.Model], serverRunning: Bool) -> ResultGroup {
         var items = models.map { model in
             var subtitle = model.shared > 0
-                ? String(localized: "Ollama · \(FileSize.format(model.shared)) shared with other models stays")
+                ? String(localized: "Ollama · \(FileSize.format(model.shared)) shared with other models, freed only if all of them go")
                 : "Ollama"
             // No size rather than none of its own: a second tag of a model frees nothing and must still be offered.
             var item = ResultItem(id: "ollama:\(model.name)", title: model.name, subtitle: subtitle,
                                   size: model.own > 0 ? model.own : nil, url: model.manifest,
                                   action: .run(.tool("ollama", "rm", model.name), admin: false), selectedByDefault: false)
+            item.shares = model.sharedBlobs.map {
+                ResultItem.Share(key: $0.blob, bytes: $0.bytes, users: Set($0.users.map { "ollama:" + $0 }))
+            }
             // `ollama rm` only talks to a running server: say so rather than offer what would fail.
             if !serverRunning {
                 subtitle = String(localized: "Ollama · open Ollama and scan again to remove this model")

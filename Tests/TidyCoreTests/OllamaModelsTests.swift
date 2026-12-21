@@ -118,4 +118,21 @@ extension TidyCoreTests {
         XCTAssertNil(OllamaModels.customRoot(home: home, environment: [:], session: { nil }))
         XCTAssertNil(OllamaModels.customRoot(home: home, environment: ["OLLAMA_MODELS": "/nowhere"], session: { nil }))
     }
+
+    func testASharedLayerIsFreedOnlyWhenEveryModelUsingItGoes() throws {
+        try blob("ba5e", 100_000)
+        try blob("c", 20_000)
+        try blob("d", 30_000)
+        try model("manifests/registry.ollama.ai/library/one/latest", ["ba5e", "c"])
+        try model("manifests/registry.ollama.ai/library/two/latest", ["ba5e", "d"])
+        try model("manifests/registry.ollama.ai/library/three/latest", ["ba5e"])
+        let items = models()
+        func allocated(_ d: String) -> Int64 { FileSize.allocated(tmp.appendingPathComponent("\(store)/blobs/sha256-\(d)")) }
+        func pick(_ names: String...) -> [ResultItem] { items.filter { names.contains($0.title) } }
+        XCTAssertEqual(ResultItem.jointSize(pick("one:latest")), allocated("c"))
+        // The third still holds it.
+        XCTAssertEqual(ResultItem.jointSize(pick("one:latest", "two:latest")), allocated("c") + allocated("d"))
+        XCTAssertEqual(ResultItem.jointSize(pick("one:latest", "two:latest", "three:latest")),
+                       allocated("c") + allocated("d") + allocated("ba5e"))
+    }
 }
