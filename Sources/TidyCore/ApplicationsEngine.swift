@@ -64,16 +64,18 @@ public struct ApplicationsEngine: ScanEngine {
         return ["https", "macappstore", "itms-apps"].contains(scheme)
     }
 
-    static func updates(for apps: [InstalledApp], check: UpdateCheck = .full, refreshHomebrew: Bool = true) async -> ResultGroup {
+    static func updates(for apps: [InstalledApp], check: UpdateCheck = .full, refreshHomebrew: Bool = true, defaults: UserDefaults = .standard,
+                        runBrew: @escaping @Sendable ([String], TimeInterval) -> Shell.Result = { Shell.run("/usr/bin/env", $0, timeout: $1) }) async -> ResultGroup {
         async let sparkle = sparkleUpdates(for: apps)
         async let store = appStoreUpdates(for: apps)
         // `brew update` can take a while, or hang without a network.
-        async let brew = withDeadline(120) { homebrewUpdates(refresh: refreshesHomebrew(check: check, allowed: refreshHomebrew, due: { homebrewRefreshIsDue() })) }
+        async let brew = withDeadline(120) { homebrewUpdates(refresh: refreshesHomebrew(check: check, allowed: refreshHomebrew, due: { homebrewRefreshIsDue() }), run: runBrew) }
         let casks = await brew ?? []
         // An app Homebrew can upgrade is listed once, with the entry that does the work.
         let all = await sparkle + store
         let found = await readInBackground { all.filter { u in !casks.contains { $0.isSameApp(as: u.app) } } } ?? []
-        if check == .full { AppFacts.record(apps: apps, updates: found, others: casks.map(\.token)) }
+        // A check that was stopped found nothing, or only a part: recorded, it would pass for today's.
+        if check == .full, !Task.isCancelled { AppFacts.record(apps: apps, updates: found, others: casks.map(\.token), defaults: defaults) }
         var items = found.sorted { $0.app.name < $1.app.name }.map { u in
             // Sparkle apps install their own updates when opened; App Store updates open the app's store page.
             let target = u.source == .appStore ? u.download.flatMap { opensAsStorePage($0) ? $0 : nil } ?? u.app.url : u.app.url

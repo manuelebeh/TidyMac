@@ -26,12 +26,12 @@ public struct AppFacts: Codable, Sendable, Equatable {
     }
 
     /// `others` names updates that are not tied to an installed app bundle, such as Homebrew casks.
-    static func record(apps: [InstalledApp], updates: [ApplicationsEngine.Update], others: [String] = []) {
+    static func record(apps: [InstalledApp], updates: [ApplicationsEngine.Update], others: [String] = [], defaults: UserDefaults = .standard) {
         AppFacts(updates: updates.map(\.app.name) + others,
-                 unused: apps.filter { $0.kind == .app && $0.isUnused() }.map(\.url.path)).save()
+                 unused: apps.filter { $0.kind == .app && $0.isUnused() }.map(\.url.path)).save(defaults: defaults)
     }
 
-    /// Runs the update check when the last one is over a day old. It sends App Store IDs to Apple's lookup API.
+    /// Runs the update check when the last one that finished is over a day old. It sends App Store IDs to Apple's lookup API.
     public static func refreshIfStale(now: Date = Date()) async {
         if let last = load()?.date, now.timeIntervalSince(last) < 86_400 { return }
         _ = await ApplicationsEngine.updatesForInstalledApps()
