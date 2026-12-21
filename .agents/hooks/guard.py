@@ -16,6 +16,8 @@ PROTECTED = [
     "test.sh", ".agents/hooks",
     "Packaging/check-translations.sh", "Packaging/check-translations.swift",
     "Tests/TidyCoreTests/SourceBansTests.swift", "Tests/TidyCoreTests/TestIsolationTests.swift",
+    # They run outside any sandbox: the build of the app, and the tests of a real launch agent.
+    "bundle.sh", "Tests/TidyCoreTests/LaunchItemRemovalTests.swift",
 ]
 SHELLS = {"sh", "bash", "zsh", "dash"}
 WRAPPERS = {"env", "command", "exec", "nohup", "time", "builtin", "nice", "caffeinate", "xargs", "then", "do", "else", "if", "!", "{"}

@@ -26,13 +26,34 @@ ran() { plain "$1" | grep -cE "^Test Case .* (passed|failed) \("; }
 
 error='(^|[^a-z])error:'
 
+# The tests run with the home folder, /Applications and /Library read-only, and no network but this Mac: this program
+# removes files, so a test that forgets its temporary folder must not reach a real one. SwiftPM's own sandbox cannot
+# start inside this one, hence --disable-sandbox.
+profile='(version 1)
+(allow default)
+(deny file-write* (subpath (param "HOME")) (subpath "/Applications") (subpath "/Library"))
+(allow file-write* (subpath (param "BUILD")) (subpath (param "SWIFTPM")) (subpath (param "CLANG")))
+(deny network-outbound (remote ip "*:*"))
+(allow network-outbound (remote ip "localhost:*"))'
+# macOS starts no launch agent from a sandbox, so the one test that needs a real one runs on its own, outside.
+outside=testRealAgentIsStoppedBeforeItsPlistGoes
+
+contained() {
+    sandbox-exec -p "$profile" -D HOME="$HOME" -D BUILD="$PWD/.build" -D SWIFTPM="$HOME/Library/Caches/org.swift.swiftpm" \
+        -D CLANG="$HOME/.cache/clang" swift test --disable-sandbox --skip-build "$@"
+}
+
 if ! swift build --build-tests > "$work/build" 2>&1; then
     report build "$work/build" "$error"
     exit 1
 fi
 
 if (( $# )); then
-    swift test --skip-build --filter "$1" > "$work/tests" 2>&1 || report tests "$work/tests" "$error"
+    contained --filter "$1" --skip $outside > "$work/tests" 2>&1 || report tests "$work/tests" "$error"
+    if swift test list --skip-build 2> /dev/null | grep -E -- "$1" | grep -q $outside; then
+        swift test --skip-build --filter $outside > "$work/outside" 2>&1 || report tests "$work/outside" "$error"
+        cat "$work/outside" >> "$work/tests"
+    fi
     count=$(ran "$work/tests")
     if (( ! failed && count == 0 )); then echo "FAILED: no test matches '$1'"; failed=1; fi
     (( failed )) || echo "ok: $count tests"
@@ -43,9 +64,10 @@ fi
 Packaging/check-translations.sh > "$work/translations" 2>&1 &
 translations=$!
 
-swift test --skip-build --parallel > "$work/tests" 2>&1 || report tests "$work/tests" "$error"
+contained --parallel --skip $outside > "$work/tests" 2>&1 || report tests "$work/tests" "$error"
+swift test --skip-build --filter $outside > "$work/outside" 2>&1 || report tests "$work/outside" "$error"
 # With --parallel each test is announced as "[12/619] Testing …".
-count=$(plain "$work/tests" | grep -cE '^\[[0-9]+/[0-9]+\] Testing ')
+count=$(( $(plain "$work/tests" | grep -cE '^\[[0-9]+/[0-9]+\] Testing ') + $(ran "$work/outside") ))
 if (( ! failed && count == 0 )); then echo "FAILED: no test ran"; failed=1; fi
 
 wait $translations || report translations "$work/translations" "$error|^[A-Za-z-]+\.lproj:"

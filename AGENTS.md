@@ -19,6 +19,8 @@ No environment variable is needed to build or test.
 
 - `swift test --filter` exits 0 when nothing matches, and its last line counts the other test bundle. `./test.sh <filter>`
   fails when no test ran.
+- `./test.sh` runs the tests with the home folder read-only. A test that fails with "Operation not permitted" writes where
+  it should not: give it a temporary folder.
 - In a sandbox, `swift build` needs
   `CLANG_MODULE_CACHE_PATH="$PWD/.build/module-cache" swift build --disable-sandbox`, and four tests fail because
   `osascript`, `launchctl`, the network list and Vision are blocked. Ask to run `./test.sh` outside it. Do not change
