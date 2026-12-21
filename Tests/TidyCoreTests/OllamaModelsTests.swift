@@ -110,4 +110,12 @@ extension TidyCoreTests {
                            home.appendingPathComponent(".ollama/models"))
         }
     }
+
+    func testACustomFolderIsKnownOnlyWhenItMovesTheStore() throws {
+        let home = tmp.appendingPathComponent("home")
+        let elsewhere = try XCTUnwrap(try? write("disk/models/blobs/x", 1)).deletingLastPathComponent().deletingLastPathComponent()
+        XCTAssertEqual(OllamaModels.customRoot(home: home, environment: ["OLLAMA_MODELS": elsewhere.path], session: { nil }), elsewhere)
+        XCTAssertNil(OllamaModels.customRoot(home: home, environment: [:], session: { nil }))
+        XCTAssertNil(OllamaModels.customRoot(home: home, environment: ["OLLAMA_MODELS": "/nowhere"], session: { nil }))
+    }
 }

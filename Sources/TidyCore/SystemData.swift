@@ -34,6 +34,7 @@ public enum SystemData {
 
     static func modelFolders(home: URL) -> [URL] {
         [".ollama/models", ".lmstudio/models", ".cache/lm-studio/models", ".cache/huggingface"].map { home.appendingPathComponent($0) }
+            + (OllamaModels.customRoot(home: home).map { [$0] } ?? [])
     }
 
     static func backupFolder(home: URL) -> URL { home.appendingPathComponent("Library/Application Support/MobileSync/Backup") }

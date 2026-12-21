@@ -51,6 +51,10 @@ extension SpaceLens {
         if inCloud(url) {
             return SpaceReason(text: String(localized: "Kept in iCloud: removing it removes it from all your devices"), kind: .cloud)
         }
+        // `OLLAMA_MODELS` can put the models anywhere, outside the home folder included.
+        if let custom = OllamaModels.customRoot(home: home), path == custom.path || path.hasPrefix(custom.path + "/") {
+            return SpaceReason(text: String(localized: "Local AI models"), kind: .managed, command: "ollama rm <model>", tool: "aiClutter")
+        }
         if let known = known(path: path, rel: rel, name: name) { return known }
         if let generated = generated(name: name, node: node) { return generated }
         if let file = file(url: url, node: node) { return file }
