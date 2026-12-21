@@ -944,7 +944,7 @@ Cliquez pour ouvrir l’Analyse complète.";
 "Put Back" = "Remettre";
 "Moves what went to the Trash back to where it was. What was deleted cannot come back." = "Replace là où c’était ce qui est parti à la Corbeille. Ce qui a été supprimé ne peut pas revenir.";
 "Receipts" = "Reçus";
-"What your latest runs removed. What is still in the Trash can be put back; what was deleted cannot." = "Ce que vos dernières exécutions ont retiré. Ce qui est encore à la Corbeille peut être remis ; ce qui a été supprimé, non.";
+"What your last 50 runs removed. What is still in the Trash can be put back; what was deleted cannot. Older runs stay in the history, without Put Back." = "Ce que vos 50 dernières exécutions ont retiré. Ce qui est encore à la Corbeille peut être remis ; ce qui a été supprimé, non. Les exécutions plus anciennes restent dans l’historique, sans « Remettre ».";
 "Export..." = "Exporter...";
 "No longer in the Trash" = "N’est plus dans la Corbeille";
 "Changed since it was moved to the Trash" = "Modifié depuis la mise à la Corbeille";
@@ -1068,3 +1068,7 @@ Cliquez pour ouvrir l’Analyse complète.";
 "Grid" = "Grille";
 "List" = "Liste";
 "Search apps" = "Rechercher une app";
+
+"This copy of TidyMac cannot replace itself: it is not signed by a developer account, or its folder is read-only. Download new versions from the project page." = "Cette copie de TidyMac ne peut pas se remplacer elle-même : elle n’est pas signée par un compte développeur, ou son dossier est en lecture seule. Téléchargez les nouvelles versions depuis la page du projet.";
+"Mods the player subscribed to. Steam downloads them again." = "Mods auxquels le joueur est abonné. Steam les télécharge de nouveau.";
+"Ollama · open Ollama and scan again to remove this model" = "Ollama · ouvrez Ollama puis relancez l’analyse pour retirer ce modèle";

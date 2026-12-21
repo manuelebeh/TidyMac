@@ -103,4 +103,32 @@ extension TidyCoreTests {
         XCTAssertTrue(FileManager.default.fileExists(atPath: app.url.path))
         XCTAssertEqual(steamLeftovers(app).count, files.count)
     }
+
+    func testAGameOnAnotherDiskIsFoundWithItsWorkshop() throws {
+        let disk = "disk/SteamLibrary/steamapps"
+        let vdf = try write("\(steamapps)/libraryfolders.vdf", 0)
+        let library = tmp.appendingPathComponent("disk/SteamLibrary").path
+        try "\"libraryfolders\"\n{\n\t\"0\"\n\t{\n\t\t\"path\"\t\t\"\(library)\"\n\t}\n\t\"1\"\n\t{\n\t\t\"path\"\t\t\"/Volumes/Unplugged/Steam\"\n\t}\n}\n"
+            .write(to: vdf, atomically: true, encoding: .utf8)
+        _ = try bundle("\(disk)/common/Far/Far.app", id: "com.acme.far")
+        let manifest = try write("\(disk)/appmanifest_77.acf", 0)
+        try "\"AppState\"\n{\n\t\"appid\"\t\t\"77\"\n\t\"installdir\"\t\t\"Far\"\n}\n".write(to: manifest, atomically: true, encoding: .utf8)
+        _ = try write("\(disk)/workshop/content/77/mod/data", 200)
+        _ = try write("\(disk)/workshop/appworkshop_77.acf", 10)
+
+        XCTAssertEqual(SteamLibrary.libraries(home: steamHome).count, 2)
+        let apps = Uninstaller.installedApps(home: steamHome, system: tmp.appendingPathComponent("sys"), extraFolders: [], drives: [])
+        let app = try XCTUnwrap(apps.first { $0.url.lastPathComponent == "Far.app" })
+        XCTAssertEqual(app.removalURL.lastPathComponent, "Far")
+        XCTAssertEqual(Set(steamLeftovers(app).map(\.url.lastPathComponent)), ["appmanifest_77.acf", "77", "appworkshop_77.acf"])
+    }
+
+    func testAWorkshopFolderWaitsForSteamToClose() async throws {
+        let content = try write("\(steamapps)/workshop/content/10/mod/data", 50)
+        var item = ResultItem.file(content.deletingLastPathComponent().deletingLastPathComponent())
+        item.category = "leftovers"
+        let steam = AppTerminator.App(pid: 1, name: "Steam", bundleID: "com.valvesoftware.steam", bundleURL: nil)
+        let report = await Executor.run([item], home: steamHome, processes: { [steam] }, space: nil)
+        XCTAssertEqual(report.failed.count, 1)
+    }
 }

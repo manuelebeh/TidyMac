@@ -54,7 +54,7 @@ struct ActivityScreen: View {
 
     private var receiptsCard: some View {
         HistoryCard(title: String(localized: "Receipts"), symbol: "doc.text",
-                    info: String(localized: "What your latest runs removed. What is still in the Trash can be put back; what was deleted cannot.")) {
+                    info: String(localized: "What your last 50 runs removed. What is still in the Trash can be put back; what was deleted cannot. Older runs stay in the history, without Put Back.")) {
             VStack(spacing: 0) {
                 ForEach(Array(receipts.enumerated()), id: \.element.id) { i, receipt in
                     receiptRow(receipt)

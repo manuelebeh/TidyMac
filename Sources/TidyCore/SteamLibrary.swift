@@ -16,14 +16,40 @@ enum SteamLibrary {
         let records: [Record]
     }
 
-    /// The install `app` sits directly in, when it is in the home folder's library.
+    /// The `steamapps` folders Steam installs into: the one in the home folder, and the libraries it lists in
+    /// `libraryfolders.vdf` (other disks), when they are there now.
+    static func libraries(home: URL, fm: FileManager = .default) -> [URL] {
+        let main = home.appendingPathComponent("Library/Application Support/Steam/steamapps")
+        var found = [main]
+        if let text = try? String(contentsOf: main.appendingPathComponent("libraryfolders.vdf"), encoding: .utf8),
+           let pattern = try? NSRegularExpression(pattern: "\"path\"[ \t]+\"((?:\\\\.|[^\"\\\\])*)\"") {
+            for match in pattern.matches(in: text, range: NSRange(text.startIndex..., in: text)) {
+                guard let range = Range(match.range(at: 1), in: text) else { continue }
+                let path = text[range].replacingOccurrences(of: "\\\\", with: "\\")
+                var isFolder: ObjCBool = false
+                let steamapps = URL(fileURLWithPath: path).appendingPathComponent("steamapps")
+                guard path.hasPrefix("/"), fm.fileExists(atPath: steamapps.path, isDirectory: &isFolder), isFolder.boolValue else { continue }
+                found.append(steamapps)
+            }
+        }
+        var seen = Set<String>()
+        return found.filter { seen.insert(RemovalGuard.resolved($0.path).lowercased()).inserted }
+    }
+
+    /// The install `app` sits directly in, when it is in one of Steam's libraries.
     static func install(of app: URL, home: URL, fm: FileManager = .default) -> Install? {
         let folder = app.standardizedFileURL.deletingLastPathComponent()
         let steamapps = folder.deletingLastPathComponent().deletingLastPathComponent()
-        let library = home.appendingPathComponent("Library/Application Support/Steam/steamapps")
-        guard isGameFolder(folder), RemovalGuard.resolved(steamapps.path).lowercased() == RemovalGuard.resolved(library.path).lowercased()
+        let there = RemovalGuard.resolved(steamapps.path).lowercased()
+        guard isGameFolder(folder), libraries(home: home, fm: fm).contains(where: { RemovalGuard.resolved($0.path).lowercased() == there })
         else { return nil }
         return Install(folder: folder, steamapps: steamapps, records: records(of: folder.lastPathComponent, in: steamapps, fm: fm))
+    }
+
+    /// What the Workshop holds for a game: the mods its player subscribed to, which Steam downloads again.
+    static func workshop(of id: String, in steamapps: URL, fm: FileManager = .default) -> [URL] {
+        [steamapps.appendingPathComponent("workshop/content/\(id)"), steamapps.appendingPathComponent("workshop/appworkshop_\(id).acf")]
+            .filter { fm.fileExists(atPath: $0.path) }
     }
 
     private static func isGameFolder(_ url: URL) -> Bool {
@@ -55,7 +81,9 @@ enum SteamLibrary {
         let parent = url.standardizedFileURL.deletingLastPathComponent().lastPathComponent.lowercased()
         let record = parent == "steamapps" && url.pathExtension == "acf"
         let shaders = parent == "shadercache"
-        guard isGameFolder(url) || record || shaders else { return nil }
+        let path = url.standardizedFileURL.pathComponents.map { $0.lowercased() }
+        let workshop = path.contains("steamapps") && path.contains("workshop")
+        guard isGameFolder(url) || record || shaders || workshop else { return nil }
         // The folder an uninstall takes as the app itself: another game may have been installed there since.
         if category == "uninstalled", isGameFolder(url),
            records(of: url.lastPathComponent, in: url.deletingLastPathComponent().deletingLastPathComponent()).count > 1 {

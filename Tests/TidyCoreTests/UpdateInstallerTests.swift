@@ -195,4 +195,18 @@ extension UpdateInstallerTests {
     func testAnAdHocCopyCannotReplaceItself() throws {
         XCTAssertFalse(UpdateInstaller.canInstall(bundle: try app(tmpFolder.appendingPathComponent("TidyMac.app"), mark: "a")))
     }
+
+    func testACopyThatCannotInstallDownloadsNothing() async throws {
+        let bundle = try app(tmpFolder.appendingPathComponent("TidyMac.app"), mark: "a")
+        // The archive address is unreachable: reaching the download would fail with another error.
+        let release = SelfUpdate.Release(version: "9.9.9", page: SelfUpdate.page(of: "9.9.9"),
+                                         archive: URL(string: "http://127.0.0.1:9/TidyMac.zip"), digest: nil)
+        do {
+            try await UpdateInstaller.stage(release, bundle: bundle, fm: fm, defaults: defaults)
+            XCTFail("an ad hoc copy must not stage an update")
+        } catch {
+            XCTAssertEqual(error as? UpdateInstaller.Failure, .notSigned)
+        }
+        XCTAssertFalse(fm.fileExists(atPath: UpdateInstaller.stagingRoot.appendingPathComponent("9.9.9").path))
+    }
 }

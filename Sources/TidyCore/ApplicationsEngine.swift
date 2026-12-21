@@ -52,6 +52,12 @@ public struct ApplicationsEngine: ScanEngine {
 
     /// Sparkle feeds, the App Store and Homebrew, checked side by side.
     /// `refreshHomebrew: false` reads Homebrew's list as it is: the Full Scan does that, so it never runs `brew update`.
+    /// Where an App Store update may send the user: a web page or a store link, whatever Apple's answer holds.
+    static func opensAsStorePage(_ url: URL) -> Bool {
+        guard let scheme = url.scheme?.lowercased() else { return false }
+        return ["https", "macappstore", "itms-apps"].contains(scheme)
+    }
+
     static func updates(for apps: [InstalledApp], check: UpdateCheck = .full, refreshHomebrew: Bool = true) async -> ResultGroup {
         async let sparkle = sparkleUpdates(for: apps)
         async let store = appStoreUpdates(for: apps)
@@ -63,7 +69,7 @@ public struct ApplicationsEngine: ScanEngine {
         if check == .full { AppFacts.record(apps: apps, updates: found, others: casks.map(\.token)) }
         var items = found.sorted { $0.app.name < $1.app.name }.map { u in
             // Sparkle apps install their own updates when opened; App Store updates open the app's store page.
-            let target = u.source == .appStore ? u.download ?? u.app.url : u.app.url
+            let target = u.source == .appStore ? u.download.flatMap { opensAsStorePage($0) ? $0 : nil } ?? u.app.url : u.app.url
             let size = u.size.map { " · " + FileSize.format($0) } ?? ""
             return ResultItem(id: "update:\(u.app.url.path)", title: u.app.name,
                               subtitle: "\(u.current) → \(u.latest) · \(u.source.title)\(size)",

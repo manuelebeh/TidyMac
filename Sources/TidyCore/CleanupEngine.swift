@@ -637,17 +637,34 @@ public struct CleanupEngine: ScanEngine {
                      "sparkles", items)
     }
 
-    @Sendable static func localModels() -> ResultGroup { localModels(home: Paths.home) }
+    @Sendable static func localModels() -> ResultGroup {
+        let root = OllamaModels.root(home: Paths.home)
+        let models = OllamaModels.list(root: root)
+        return localModels(home: Paths.home, root: root, models: models, serverRunning: models.isEmpty || OllamaModels.serverIsRunning())
+    }
 
-    static func localModels(home: URL) -> ResultGroup {
-        var items = OllamaModels.list(root: home.appendingPathComponent(".ollama/models")).map { model in
-            let subtitle = model.shared > 0
+    static func localModels(home: URL, serverRunning: Bool = true) -> ResultGroup {
+        let root = home.appendingPathComponent(".ollama/models")
+        return localModels(home: home, root: root, models: OllamaModels.list(root: root), serverRunning: serverRunning)
+    }
+
+    private static func localModels(home: URL, root: URL, models: [OllamaModels.Model], serverRunning: Bool) -> ResultGroup {
+        var items = models.map { model in
+            var subtitle = model.shared > 0
                 ? String(localized: "Ollama · \(FileSize.format(model.shared)) shared with other models stays")
                 : "Ollama"
             // No size rather than none of its own: a second tag of a model frees nothing and must still be offered.
-            return ResultItem(id: "ollama:\(model.name)", title: model.name, subtitle: subtitle,
-                              size: model.own > 0 ? model.own : nil, url: model.manifest,
-                              action: .run(.tool("ollama", "rm", model.name), admin: false), selectedByDefault: false)
+            var item = ResultItem(id: "ollama:\(model.name)", title: model.name, subtitle: subtitle,
+                                  size: model.own > 0 ? model.own : nil, url: model.manifest,
+                                  action: .run(.tool("ollama", "rm", model.name), admin: false), selectedByDefault: false)
+            // `ollama rm` only talks to a running server: say so rather than offer what would fail.
+            if !serverRunning {
+                subtitle = String(localized: "Ollama · open Ollama and scan again to remove this model")
+                item = ResultItem(id: item.id, title: item.title, subtitle: subtitle, size: item.size, url: item.url,
+                                  action: .open(model.manifest), selectedByDefault: false)
+                item.isInformation = true
+            }
+            return item
         }
         // LM Studio: <root>/<publisher>/<model>
         for root in [".lmstudio/models", ".cache/lm-studio/models"].map({ home.appendingPathComponent($0) }) {

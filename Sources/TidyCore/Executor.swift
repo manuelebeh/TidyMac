@@ -343,7 +343,8 @@ public enum Executor {
                     if let reason = cloud.refusal(for: url) { throw Failure(reason) }
                     try fm.evictUbiquitousItem(at: url)
                 case .open(let url):
-                    // Store pages are macappstore:// links, which `open` takes whole.
+                    // Store pages are macappstore:// links, which `open` takes whole. Nothing else is handed to `open`.
+                    guard url.isFileURL || ApplicationsEngine.opensAsStorePage(url) else { throw Failure("Not a store page.") }
                     _ = Shell.run("/usr/bin/open", [url.isFileURL ? url.path : url.absoluteString], timeout: 30)
                 }
                 report.succeeded.append(item)
