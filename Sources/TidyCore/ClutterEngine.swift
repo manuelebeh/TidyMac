@@ -9,22 +9,22 @@ public struct ClutterEngine: ScanEngine {
 
     public func scan(progress: @escaping @Sendable (String) -> Void) async -> [ResultGroup] {
         progress(String(localized: "Indexing \(Paths.abbreviate(root))"))
-        let files = Self.index(root)
+        guard let files = await readInBackground({ Self.index(root) }) else { return [] }
         progress(String(localized: "iCloud downloads"))
-        let icloud = Self.icloudDownloads(files: files, home: root)
+        guard let icloud = await readInBackground({ Self.icloudDownloads(files: files, home: root) }) else { return [] }
         progress(String(localized: "Large and old files"))
-        let large = Self.largeAndOld(files)
+        guard let large = await readInBackground({ Self.largeAndOld(files) }) else { return [] }
         progress(String(localized: "Duplicates"))
-        let dups = Self.duplicates(files)
+        guard let dups = await readInBackground({ Self.duplicates(files) }) else { return [] }
         progress(String(localized: "Similar images"))
-        let similar = Self.similarImages(files, duplicates: dups)
+        guard let similar = await readInBackground({ Self.similarImages(files, duplicates: dups) }) else { return [] }
         progress(String(localized: "Downloads"))
-        let downloads = Self.downloads()
+        guard let downloads = await readInBackground({ Self.downloads() }) else { return [] }
         progress(String(localized: "Project build folders"))
-        let artifacts = Self.projectArtifacts(root: root)
+        guard let artifacts = await readInBackground({ Self.projectArtifacts(root: root) }) else { return [] }
         progress(String(localized: "Git worktrees"))
-        let worktrees = Self.finishedWorktrees(root: root)
-        return ResultGroup.claimOnce([icloud, large, dups, similar, downloads, artifacts, worktrees])
+        guard let worktrees = await readInBackground({ Self.finishedWorktrees(root: root) }) else { return [] }
+        return await readInBackground { ResultGroup.claimOnce([icloud, large, dups, similar, downloads, artifacts, worktrees]) } ?? []
     }
 
     public struct FileInfo: Sendable { public let url: URL; public let size: Int64; public let modified: Date; public let accessed: Date }
@@ -46,6 +46,8 @@ public struct ClutterEngine: ScanEngine {
         let fm = FileManager.default
         var out: [FileInfo] = []
         for case let u as URL in e {
+            // Stopped: `readInBackground` and `withDeadline` drop what was found so far.
+            if Cancellation.isRequested { break }
             guard let v = try? u.resourceValues(forKeys: Set(keys)) else { continue }
             if v.isDirectory == true {
                 if u.path == skip || generatedFolders.contains(u.lastPathComponent)
@@ -176,6 +178,7 @@ public struct ClutterEngine: ScanEngine {
         }
         var found: [(dir: URL, evidence: URL)] = []
         for case let u as URL in e {
+            if Cancellation.isRequested { break }
             let v = try? u.resourceValues(forKeys: Set(keys))
             guard v?.isDirectory == true, v?.isSymbolicLink != true else { continue }
             // A stray build file in the home folder does not make it a project: ~/.gradle holds JDKs and signing keys.
@@ -218,6 +221,7 @@ public struct ClutterEngine: ScanEngine {
         let bySize = Dictionary(grouping: files.filter { $0.size >= minSize }, by: \.size).values.filter { $0.count > 1 }
         var items: [ResultItem] = []
         for group in bySize {
+            if Cancellation.isRequested { break }
             let separate = group.filter { regularFile($0.url)?.links == 1 }
             let byHead = Dictionary(grouping: separate) { hash($0.url, limit: 65_536) ?? UUID().uuidString }.values.filter { $0.count > 1 }
             for g in byHead {
@@ -280,6 +284,7 @@ public struct ClutterEngine: ScanEngine {
             .sorted { $0.modified > $1.modified }.prefix(limit)
         var prints: [(FileInfo, VNFeaturePrintObservation)] = []
         for f in images {
+            if Cancellation.isRequested { break }
             let req = VNGenerateImageFeaturePrintRequest()
             guard (try? VNImageRequestHandler(url: f.url).perform([req])) != nil,
                   let obs = req.results?.first else { continue }

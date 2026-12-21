@@ -32,7 +32,8 @@ public struct ToolEngine: ScanEngine {
     public func scan(progress: @escaping @Sendable (String) -> Void) async -> [ResultGroup] {
         guard case .scan(let build) = tool.kind else { return [] }
         progress(tool.title)
-        return ResultGroup.claimOnce(await Toolbox.$root.withValue(root) { await build() })
+        let found = await Toolbox.$root.withValue(root) { await build() }
+        return await readInBackground { ResultGroup.claimOnce(found) } ?? []
     }
 }
 
@@ -51,13 +52,22 @@ public enum Toolbox {
         }
     }
 
+    /// Builders that have no deadline to miss: the tool shows nothing else, so what they find is waited for.
+    static func reading(_ build: @escaping @Sendable () -> [ResultGroup]) -> @Sendable () async -> [ResultGroup] {
+        { await readInBackground(build) ?? [] }
+    }
+
     /// Reads only the parts of Performance the tool shows, so that login items are asked for by their own tool alone.
     static func performance(_ parts: Set<PerformanceEngine.Part>) -> @Sendable () async -> [ResultGroup] {
         { await PerformanceEngine(parts: parts).scan { _ in } }
     }
 
     static func clutter(_ pick: @escaping @Sendable ([ClutterEngine.FileInfo]) -> ResultGroup) -> @Sendable () async -> [ResultGroup] {
-        { [pick(ClutterEngine.index(root))] }
+        {
+            // Read in the task: the thread that does the work does not see it.
+            let root = root
+            return await readInBackground { [pick(ClutterEngine.index(root))] } ?? []
+        }
     }
 
     public static let tools: [Tool] = [
@@ -74,12 +84,12 @@ public enum Toolbox {
              description: String(localized: "Locate and remove app leftovers even if the main app is already gone."),
              symbol: "shippingbox.fill", module: "applications", scanTitle: String(localized: "Looking for app leftovers..."),
              keywords: keywords("leftovers,app leftovers,orphan files,residual files,remaining files,uninstaller leftovers,ghost files,app remnants,leftover apps,remove leftovers"),
-             kind: .scan({ [ApplicationsEngine.leftovers(installed: Uninstaller.installedApps())] })),
+             kind: .scan(reading { [ApplicationsEngine.leftovers(installed: Uninstaller.installedApps())] })),
         Tool(id: "updateApps", title: String(localized: "App Updater"),
              description: String(localized: "Keep an eye on the latest and most reliable versions of your applications."),
              symbol: "arrow.up.circle.fill", module: "applications", scanTitle: String(localized: "Looking for app updates..."),
              keywords: keywords("update apps,app updater,app updates,outdated apps,outdated,new versions,upgrade apps,check for updates,software updates,app upgrades"),
-             kind: .scan({ [await ApplicationsEngine.updates(for: Uninstaller.installedApps())] })),
+             kind: .scan({ await ApplicationsEngine.updatesForInstalledApps().map { [$0] } ?? [] })),
         Tool(id: "applicationPermissions", title: String(localized: "Application Permissions"),
              description: String(localized: "Manage how apps access system features, devices, and functionality."),
              symbol: "lock.shield.fill", module: "protection", scanTitle: String(localized: "Scanning app permissions..."),
@@ -96,7 +106,7 @@ public enum Toolbox {
              keywords: keywords("developer,developer junk,dev tools,build folders,node_modules,target,venv,npm,pnpm,yarn,bun,cargo,gradle,pip,uv,simulator,simulators,runtimes,xcode,docker,prune,homebrew"),
              kind: .scan({
                  await groups([CleanupEngine.xcodeJunk, { CleanupEngine.devToolCaches() }, CleanupEngine.oldIDECaches, CleanupEngine.simulatorRuntimes, CleanupEngine.docker])()
-                     + [ClutterEngine.projectArtifacts(root: Paths.home), ClutterEngine.finishedWorktrees(root: Paths.home)]
+                     + reading { [ClutterEngine.projectArtifacts(root: Paths.home), ClutterEngine.finishedWorktrees(root: Paths.home)] }()
              })),
         Tool(id: "deviceFiles", title: String(localized: "iPhone and iPad Files"),
              description: String(localized: "Remove old iPhone and iPad backups and the update files your Mac downloaded for them."),
@@ -112,12 +122,12 @@ public enum Toolbox {
              description: String(localized: "Review and clean one-time use files from Downloads to keep folders tidy."),
              symbol: "arrow.down.circle.fill", module: "clutter", scanTitle: String(localized: "Scanning downloads..."),
              keywords: keywords("downloads,downloads folder,downloaded files,browser downloads,chrome downloads,safari downloads,old downloads,installer files,dmg files"),
-             kind: .scan({ [ClutterEngine.downloads(), ApplicationsEngine.unusedInstallers()] })),
+             kind: .scan(reading { [ClutterEngine.downloads(), ApplicationsEngine.unusedInstallers()] })),
         Tool(id: "externalDrives", title: String(localized: "External Drives"),
              description: String(localized: "Remove .DS_Store and ._ files the Finder and macOS leave on USB and other drives you plugged in."),
              symbol: "externaldrive.fill", module: "cleanup", scanTitle: String(localized: "Looking at external drives..."),
              keywords: keywords("external drives,external drive,usb,usb drive,flash drive,usb stick,pen drive,ssd,hard drive,exfat,fat32,ntfs,ds_store,appledouble,dot underscore,metadata,finder files,hidden files,mounted volumes"),
-             kind: .scan({ ExternalDrives.groups() })),
+             kind: .scan(reading { ExternalDrives.groups() })),
         Tool(id: "laof", title: String(localized: "Large and Old Files"),
              description: String(localized: "Find and remove large, unused files that take up space on your Mac."),
              symbol: "doc.fill", module: "clutter", scanTitle: String(localized: "Looking for large and old files..."),

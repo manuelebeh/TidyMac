@@ -18,16 +18,16 @@ public struct ApplicationsEngine: ScanEngine {
     public init(updates: UpdateCheck = .full) { updateCheck = updates }
 
     public func scan(progress: @escaping @Sendable (String) -> Void) async -> [ResultGroup] {
-        let apps = Uninstaller.installedApps()
+        guard let apps = await readInBackground({ Uninstaller.installedApps() }) else { return [] }
         var updates: [ResultGroup] = []
         if updateCheck != .off {
             progress(String(localized: "Checking for updates"))
             updates = [await Self.updates(for: apps, check: updateCheck)]
         }
         progress(String(localized: "Looking for leftovers"))
-        let leftovers = Self.leftovers(installed: apps)
+        guard let leftovers = await readInBackground({ Self.leftovers(installed: apps) }) else { return [] }
         progress(String(localized: "Looking for installers"))
-        let installers = Self.unusedInstallers()
+        guard let installers = await readInBackground({ Self.unusedInstallers() }) else { return [] }
         return (updates + [leftovers, installers]).filter { !$0.isEmpty }
     }
 
@@ -48,6 +48,12 @@ public struct ApplicationsEngine: ScanEngine {
         public var source: UpdateSource = .developer
         /// App Store only: the update's size in bytes.
         public var size: Int64?
+    }
+
+    /// `updates(for:)` for every installed app. Nil when it is stopped before the apps are known.
+    static func updatesForInstalledApps(check: UpdateCheck = .full, refreshHomebrew: Bool = true) async -> ResultGroup? {
+        guard let apps = await readInBackground({ Uninstaller.installedApps() }) else { return nil }
+        return await updates(for: apps, check: check, refreshHomebrew: refreshHomebrew)
     }
 
     /// Sparkle feeds, the App Store and Homebrew, checked side by side.
@@ -114,9 +120,14 @@ public struct ApplicationsEngine: ScanEngine {
         let homebrew = await brew ?? .silent, feeds = await sparkle, appStore = await store
         let casks = homebrew.found
         // An app Homebrew can upgrade is listed once, with the entry that does the work.
-        let found = (feeds.found + appStore.found).filter { u in !casks.contains { $0.isSameApp(as: u.app) } }
+        let found = await readInBackground { [feeds, appStore] in
+            (feeds.found + appStore.found).filter { u in !casks.contains { $0.isSameApp(as: u.app) } }
+        } ?? []
         // A check that was stopped found nothing, or only a part: recorded, it would pass for today's.
-        if check == .full, !Task.isCancelled { AppFacts.record(apps: apps, feeds: feeds, appStore: appStore, homebrew: homebrew, defaults: defaults) }
+        // It reads the disk and Spotlight, off the task pool.
+        if check == .full, !Task.isCancelled {
+            _ = await readInBackground { AppFacts.record(apps: apps, feeds: feeds, appStore: appStore, homebrew: homebrew, defaults: preferences.value) }
+        }
         var items = found.sorted { $0.app.name < $1.app.name }.map { u in
             // Sparkle apps install their own updates when opened; App Store updates open the app's store page.
             let target = u.source == .appStore ? u.download.flatMap { opensAsStorePage($0) ? $0 : nil } ?? u.app.url : u.app.url
@@ -206,18 +217,19 @@ public struct ApplicationsEngine: ScanEngine {
 
     /// Apps embedding Sparkle publish an appcast feed URL in Info.plist (`SUFeedURL`).
     static func sparkleUpdates(for apps: [InstalledApp], fetch: @escaping Fetch = download) async -> Answer<Update> {
-        let candidates = apps.compactMap { app -> (InstalledApp, URL, String, String?)? in
-            guard let info = info(of: app),
-                  let feed = (info["SUFeedURL"] as? String).flatMap(URL.init(string:)), feed.scheme == "https" else { return nil }
-            return (app, feed, version(in: info) ?? "0", info["CFBundleVersion"] as? String)
-        }
+        guard let candidates = await readInBackground({
+            apps.compactMap { app -> (InstalledApp, URL, String, String?, Int)? in
+                guard let info = info(of: app),
+                      let feed = (info["SUFeedURL"] as? String).flatMap(URL.init(string:)), feed.scheme == "https" else { return nil }
+                // Read here, off the network task: it asks the preferences of the other app.
+                return (app, feed, version(in: info) ?? "0", info["CFBundleVersion"] as? String, AppcastParser.updateGroup(of: app))
+            }
+        }) else { return .silent }
         guard !candidates.isEmpty else { return .notAsked }
         let now = Date()
         // nil for a feed that did not answer. One dead feed says nothing of the others: they are silent only together.
         return await withTaskGroup(of: [Update]?.self) { tg in
-            for (app, feed, current, build) in candidates {
-                // Read here, off the network task: it asks the preferences of the other app.
-                let group = AppcastParser.updateGroup(of: app)
+            for (app, feed, current, build, group) in candidates {
                 tg.addTask {
                     guard let data = try? await fetch(feed) else { return nil }
                     guard let latest = AppcastParser.latest(in: data, rollout: .init(group: group, now: now, hostVersion: build ?? current))
@@ -240,7 +252,7 @@ public struct ApplicationsEngine: ScanEngine {
     static func appStoreUpdates(for apps: [InstalledApp], fetch: Fetch = download) async -> Answer<Update> {
         let mas = apps.filter { $0.store == .appStore && $0.kind == .app }
         guard !mas.isEmpty else { return .notAsked }
-        let ids = mas.map { ($0, AppStoreLookup.adamID($0.url)) }
+        guard let ids = await readInBackground({ mas.map { ($0, AppStoreLookup.adamID($0.url)) } }) else { return .silent }
         var queries = stride(from: 0, to: ids.count, by: 100).compactMap { i -> [URLQueryItem]? in
             let chunk = ids[i..<min(i + 100, ids.count)].compactMap(\.1)
             return chunk.isEmpty ? nil : [URLQueryItem(name: "id", value: chunk.map(String.init).joined(separator: ","))]
@@ -258,12 +270,14 @@ public struct ApplicationsEngine: ScanEngine {
             if let url = c.url, let data = try? await fetch(url) { answered = true; entries += AppStoreLookup.parse(data) }
         }
         guard answered else { return .silent }
-        return .found(ids.compactMap { app, adam in
-            guard let e = entries.first(where: { adam != nil ? $0.id == adam : $0.bundleID == app.bundleID }),
-                  let current = info(of: app)?["CFBundleShortVersionString"] as? String,
-                  Version(e.version) > Version(current) else { return nil }
-            return Update(app: app, current: current, latest: e.version, download: e.storePage, source: .appStore, size: e.size)
-        })
+        return await readInBackground { [entries] in
+            .found(ids.compactMap { app, adam in
+                guard let e = entries.first(where: { adam != nil ? $0.id == adam : $0.bundleID == app.bundleID }),
+                      let current = info(of: app)?["CFBundleShortVersionString"] as? String,
+                      Version(e.version) > Version(current) else { return nil }
+                return Update(app: app, current: current, latest: e.version, download: e.storePage, source: .appStore, size: e.size)
+            })
+        } ?? .silent
     }
 
     // MARK: Leftovers

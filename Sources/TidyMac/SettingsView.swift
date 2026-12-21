@@ -132,7 +132,11 @@ struct UpdateSettingsView: View {
             let status = await UNUserNotificationCenter.current().notificationSettings().authorizationStatus
             notifications = names[status] ?? "unknown"
         }
-        let text = DiagnosticInfo.current(notifications: notifications, opensAtLogin: HealthMonitor.opensAtLogin).text
+        let opensAtLogin = HealthMonitor.opensAtLogin
+        // It runs `diskutil`, which would hold the window.
+        guard let text = await readInBackground({ [notifications] in
+            DiagnosticInfo.current(notifications: notifications, opensAtLogin: opensAtLogin).text
+        }) else { return }
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(text, forType: .string)
         copied = true

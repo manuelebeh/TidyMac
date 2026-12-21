@@ -40,7 +40,7 @@ enum FinishedWorktrees {
         var seen = 0
         for case let url as URL in walk {
             seen += 1
-            if seen > walkLimit { return [] }
+            if seen > walkLimit || Cancellation.isRequested { return [] }
             let values = try? url.resourceValues(forKeys: Set(keys))
             let name = url.lastPathComponent
             if values?.isSymbolicLink == true { continue }

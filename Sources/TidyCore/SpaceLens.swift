@@ -56,7 +56,8 @@ public enum SpaceLens {
             let task = Task {
                 let keys: Set<URLResourceKey> = [.isDirectoryKey, .isSymbolicLinkKey, .isPackageKey, .isHiddenKey, .isVolumeKey]
                 let drives = url.standardizedFileURL.path == "/Volumes"
-                let kids = (try? fm.contentsOfDirectory(at: url, includingPropertiesForKeys: Array(keys))) ?? []
+                // Opening the folder can wait for the answer to a privacy prompt.
+                let kids = await Cancellation.offload(stopsReaders: true) { (try? fm.contentsOfDirectory(at: url, includingPropertiesForKeys: Array(keys))) ?? [] }
                 let board = Board(pending: kids.count)
                 await withTaskGroup(of: Void.self) { group in
                     for k in kids {
