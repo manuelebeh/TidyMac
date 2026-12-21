@@ -3,7 +3,7 @@ import XCTest
 
 final class SelfUpdateTests: XCTestCase {
     private var defaults: UserDefaults!
-    private let suite = "SelfUpdateTests"
+    private let suite = "SelfUpdateTests.\(UUID().uuidString)"
 
     override func setUp() {
         UserDefaults().removePersistentDomain(forName: suite)

@@ -31,6 +31,23 @@ final class SmallDefectTests: XCTestCase {
         XCTAssertNotNil(items.first?.badge)
     }
 
+    /// An old backup can be the only copy of what was since deleted from the device.
+    func testNoDeviceBackupIsTickedOrCalledSafe() throws {
+        for (folder, age) in [("old", 400.0), ("older", 800.0), ("latest", 1.0)] {
+            let backup = tmp.appendingPathComponent("Application Support/MobileSync/Backup/" + folder)
+            try FileManager.default.createDirectory(at: backup, withIntermediateDirectories: true)
+            let info: NSDictionary = ["Device Name": "iPhone", "Unique Identifier": "one", "Last Backup Date": Date(timeIntervalSinceNow: -age * 86_400)]
+            try info.write(to: backup.appendingPathComponent("Info.plist"))
+        }
+        let items = CleanupEngine.iosBackups(library: tmp).items
+        XCTAssertEqual(items.count, 3)
+        XCTAssertEqual(items.filter { $0.badge != nil }.compactMap(\.url?.lastPathComponent), ["latest"])
+        for item in items {
+            XCTAssertFalse(item.selectedByDefault, item.url?.lastPathComponent ?? "")
+            XCTAssertEqual(item.level, .review, item.url?.lastPathComponent ?? "")
+        }
+    }
+
     func testOnlyALocalDockerEngineIsCleaned() {
         XCTAssertTrue(CleanupEngine.isLocalDocker("unix:///var/run/docker.sock\n"))
         for endpoint in ["ssh://me@server", "tcp://10.0.0.1:2376", ""] {

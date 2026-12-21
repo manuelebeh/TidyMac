@@ -115,7 +115,7 @@ public enum StorageBreakdown {
                 lock.unlock()
                 if !ready.isEmpty { cont.yield(ready) }
                 cont.onTermination = { [weak self] _ in self?.forget(id) }
-                for kind in start { Task { await self.finished(kind, bytes: await self.size(kind)) } }
+                for kind in start { Task { self.finished(kind, bytes: await self.size(kind)) } }
             }
         }
 

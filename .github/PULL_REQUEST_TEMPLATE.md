@@ -4,8 +4,13 @@
 
 ## Testing
 
-- [ ] `swift test`
-- [ ] `Packaging/check-translations.sh` (if text on screen changed)
+What this must do, and how you know it does: a test's name, a command and its output, a screenshot.
+
+| Criterion | Proof |
+| --- | --- |
+|  |  |
+
+- [ ] `./test.sh` (paste its last line)
 - [ ] `./bundle.sh` builds
 - [ ] Anything that removes files or runs commands goes through `Executor`, and tests use a temporary directory (see CONTRIBUTING.md › Safety rules)
 

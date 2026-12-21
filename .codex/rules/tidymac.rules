@@ -1,0 +1,20 @@
+# Never, whoever approves.
+prefix_rule(pattern=["sudo"], decision="forbidden", justification="Nothing here needs root. Give the command to the person.",
+            match=["sudo ls"])
+prefix_rule(pattern=["git", "push", ["--force", "-f", "--force-with-lease", "--tags"]], decision="forbidden",
+            justification="No force push, and a pushed v* tag starts a release.", match=["git push --force origin x", "git push --tags"])
+prefix_rule(pattern=["gh", "release", ["create", "edit", "upload", "delete"]], decision="forbidden",
+            justification="Releases are published by the person.", match=["gh release create v1"], not_match=["gh release list"])
+prefix_rule(pattern=[["Packaging/take-screenshots.sh", "./Packaging/take-screenshots.sh"]], decision="forbidden",
+            justification="It quits the installed app, changes its settings and captures real data.")
+prefix_rule(pattern=["tidymac", "maintenance", "run"], decision="forbidden",
+            justification="It opens the administrator password window.")
+
+# Ask each time. These run outside the sandbox once approved.
+prefix_rule(pattern=["tidymac", ["clean", "uninstall", "receipt"]], decision="prompt",
+            justification="With --yes it moves real files of this Mac.")
+prefix_rule(pattern=["git", ["push", "reset", "clean"]], decision="prompt", justification="Hard to undo.")
+prefix_rule(pattern=["rm", ["-r", "-rf", "-fr", "-R"]], decision="prompt", justification="Recursive removal.")
+prefix_rule(pattern=["./test.sh"], decision="prompt",
+            justification="It contains the tests itself, which cannot be done from inside this sandbox.")
+prefix_rule(pattern=[[".codex/review.sh", "./.codex/review.sh"]], decision="prompt", justification="It starts a session, which needs the network.")

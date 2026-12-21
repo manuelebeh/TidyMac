@@ -3,7 +3,8 @@ import XCTest
 
 final class UpdateInstallerTests: XCTestCase {
     private let fm = FileManager.default
-    private let suite = "UpdateInstallerTests"
+    /// One domain per test: `swift test --parallel` runs them in separate processes, which would share a fixed name.
+    private let suite = "UpdateInstallerTests.\(UUID().uuidString)"
     private var defaults: UserDefaults!
     private var tmp: URL!
     var tmpFolder: URL { tmp }
