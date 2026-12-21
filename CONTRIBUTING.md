@@ -17,7 +17,7 @@ For a security problem, do not open a public issue: follow [SECURITY.md](SECURIT
 
 ## Setting up
 
-You need macOS 13 or later and Swift 5.9 or later.
+You need Swift 6.0 or later (Xcode 16+ or its Command Line Tools). The app itself runs on macOS 13 and later.
 
 ```bash
 git clone git@github.com:manuelebeh/TidyMac.git

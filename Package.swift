@@ -12,7 +12,8 @@ let package = Package(
         .executable(name: "tidymac-cli", targets: ["tidymac-cli"]),
     ],
     dependencies: [
-        // 1.8 needs Swift 6, and TidyMac still builds with Swift 5.9.
+        // 1.8 needs a Swift 6.0 toolchain to build. The tools version above stays at 5.9: raising it turns on the Swift 6
+        // language mode, which the sources do not pass yet.
         .package(url: "https://github.com/apple/swift-argument-parser", .upToNextMinor(from: "1.8.2")),
     ],
     targets: [

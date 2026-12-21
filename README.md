@@ -83,7 +83,7 @@ in [docs/safety-notes.md](docs/safety-notes.md).
 
 ## Build from source
 
-You need Swift 5.9 or later (Xcode 15+ or the Command Line Tools).
+You need Swift 6.0 or later (Xcode 16+ or its Command Line Tools).
 
 ```bash
 swift build          # build
