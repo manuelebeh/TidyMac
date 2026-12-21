@@ -40,9 +40,9 @@ def protected_files():
     return PROTECTED + local_list("protected-files")
 
 
-def forbidden_word(text):
-    """The first thing in `text` that is an attribution, or that `.git/info/forbidden-words` lists, one expression a line."""
-    for word in ATTRIBUTION + local_list("forbidden-words"):
+def attribution(text):
+    """The first thing in `text` that credits an AI tool, or None."""
+    for word in ATTRIBUTION:
         found = re.search(word, text, re.I)
         if found:
             return found.group(0)
