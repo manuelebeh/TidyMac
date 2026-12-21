@@ -75,9 +75,9 @@ struct OverviewScreen: View {
         .task {
             await loadHealth()
             if let name = await readInBackground({ SystemMonitor.machineName() }) { machine = name }
-            // Left in the meantime: a check that is stopped would be saved as one that found nothing.
+            // Left in the meantime: the check would be stopped as soon as it starts.
             guard !Task.isCancelled else { return }
-            // The update check behind "Install application updates" runs at most once a day.
+            // The update check behind "Install application updates" runs once a day, or again if it was left before its end.
             await AppFacts.refreshIfStale()
             await loadHealth()
         }
