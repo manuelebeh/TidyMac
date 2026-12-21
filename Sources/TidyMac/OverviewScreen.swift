@@ -70,19 +70,22 @@ struct OverviewScreen: View {
             guard Self.windowIsSeen else { return }
             memory = SystemMonitor.memory(); cpu = SystemMonitor.cpu(); battery = SystemMonitor.battery()
             Task { await readTrash() }
-            Task { consumers = await Task.detached { SystemMonitor.consumers() }.value }
+            Task { await readConsumers() }
         }
         .task {
             await loadHealth()
-            machine = await Task.detached { SystemMonitor.machineName() }.value
+            if let name = await readInBackground({ SystemMonitor.machineName() }) { machine = name }
+            // Left in the meantime: a check that is stopped would be saved as one that found nothing.
+            guard !Task.isCancelled else { return }
             // The update check behind "Install application updates" runs at most once a day.
             await AppFacts.refreshIfStale()
             await loadHealth()
         }
-        .task { consumers = await Task.detached { SystemMonitor.consumers() }.value }
+        .task { await readConsumers() }
         .task { await readTrash() }
         .task {
-            let kinds = StorageBreakdown.kinds(fullDiskAccess: await Task.detached { Permissions.hasFullDiskAccess }.value)
+            guard let access = await readInBackground({ Permissions.hasFullDiskAccess }) else { return }
+            let kinds = StorageBreakdown.kinds(fullDiskAccess: access)
             expectedKinds = kinds
             for await measured in StorageBreakdown.measure(kinds: kinds) { parts = measured }
         }
@@ -92,16 +95,24 @@ struct OverviewScreen: View {
     private func readTrash() async {
         guard !readingTrash else { return }
         readingTrash = true
-        trash = await Task.detached { TrashSize.shared.read() }.value
-        trashWasRead = true
+        let reading = await readInBackground { TrashSize.shared.read() }
         readingTrash = false
+        // Stopped, which is not the same as read without Full Disk Access.
+        guard let reading else { return }
+        trash = reading
+        trashWasRead = true
+    }
+
+    private func readConsumers() async {
+        if let found = await readInBackground({ SystemMonitor.consumers() }) { consumers = found }
     }
 
     private func loadHealth() async {
         let due = ScreenCleaningSession.reminderDue, fda = Permissions.hasFullDiskAccess
-        health = await Task.detached {
+        let found = await readInBackground {
             MacHealth.current(hasFullDiskAccess: fda, screenCleaningDue: due, driveHealth: SystemMonitor.driveHealth())
-        }.value
+        }
+        if let found { health = found }
     }
 
     // MARK: Health

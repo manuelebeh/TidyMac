@@ -54,6 +54,7 @@ struct UninstallerSheet: View {
     /// Leftovers left on the Mac: unticked by the user, or not preselected. The rest is removed with the app.
     @State private var kept: Set<URL> = []
     @State private var loadingLeftovers = false
+    @State private var leftoverSearch: Task<Void, Never>?
     /// The Homebrew cask that installed the selected app.
     @State private var cask: HomebrewCask?
     @State private var search = ""
@@ -169,8 +170,11 @@ struct UninstallerSheet: View {
                        ? String(localized: "Items to remove: \(count) (\(formatSize(chosenSize(c.app)))).")
                        : String(localized: "Items to remove: \(count) (\(formatSize(chosenSize(c.app)))). Homebrew deletes the app for good."))
         }
+        // A search with nobody left to read it is stopped, and its app is not left selected with a list that never comes.
+        .onDisappear { if loadingLeftovers { select(nil) } }
         .task {
-            apps = await Task.detached { Uninstaller.installedApps() }.value
+            guard let installed = await readInBackground({ Uninstaller.installedApps() }) else { return }
+            apps = installed
             if let target {
                 // An app outside the usual folders (Downloads, a second drive) is added to the list for this session.
                 let path = target.standardizedFileURL.path
@@ -189,7 +193,8 @@ struct UninstallerSheet: View {
     private func loadSizes() async {
         // Iterate over a snapshot: `apps` shrinks when an app is uninstalled while sizes are still loading.
         for app in apps {
-            let s = await Task.detached { Uninstaller.size(of: app) }.value
+            // Nil once the screen is left: the other apps are not measured for nobody.
+            guard let s = await readInBackground({ Uninstaller.size(of: app) }) else { return }
             if let i = apps.firstIndex(where: { $0.id == app.id }) { apps[i].size = s }
         }
     }
@@ -420,15 +425,16 @@ struct UninstallerSheet: View {
 
     /// Leftover search reads many folders and sizes them, so it runs off the main thread.
     private func select(_ a: InstalledApp?) {
+        leftoverSearch?.cancel()
         selected = a; leftovers = []; kept = []; cask = nil; blocked = false
+        loadingLeftovers = a != nil
         guard let a else { return }
-        loadingLeftovers = true
         let installed = apps
-        Task {
-            let (found, owner) = await Task.detached {
+        leftoverSearch = Task {
+            let answer = await readInBackground {
                 (Uninstaller.leftovers(for: a, installed: installed), HomebrewCask.owner(of: a.url))
-            }.value
-            guard selected?.id == a.id else { return }
+            }
+            guard let (found, owner) = answer, selected?.id == a.id else { return }
             cask = owner
             leftovers = found; kept = Set(found.filter { !$0.selected }.map(\.url)); loadingLeftovers = false
         }
@@ -439,7 +445,7 @@ struct UninstallerSheet: View {
         Task {
             let result = await Task.detached { PutBack.run(moves) }.value
             moved = []; message = nil; putBackResult = result
-            apps = await Task.detached { Uninstaller.installedApps() }.value
+            if let installed = await readInBackground({ Uninstaller.installedApps() }) { apps = installed }
             await loadSizes()
         }
     }

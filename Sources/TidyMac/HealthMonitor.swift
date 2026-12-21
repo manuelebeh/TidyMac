@@ -59,14 +59,15 @@ final class HealthMonitor: NSObject, ObservableObject, UNUserNotificationCenterD
 
     /// The last pass. The menu bar's readings follow it.
     @Published private(set) var latest: Pass?
-    private var running: (id: Int, task: Task<Pass, Never>)?
+    private var running: (id: Int, task: Task<Pass?, Never>)?
     private var passes = 0
     private var driveHealth: SystemMonitor.DriveHealth?
 
     /// A pass of readings, or the one already under way, or the last one when it is younger than `maxAge`: opening the
     /// menu, plugging in a drive and the minute's check all ask for the same thing, and it is read once.
+    /// Nil only for a pass that was stopped, which nothing does today.
     @discardableResult
-    func refresh(maxAge: TimeInterval = 0) async -> Pass {
+    func refresh(maxAge: TimeInterval = 0) async -> Pass? {
         if let running { return await running.task.value }
         if maxAge > 0, let latest, Date().timeIntervalSince(latest.date) < maxAge { return latest }
         passes += 1
@@ -75,16 +76,16 @@ final class HealthMonitor: NSObject, ObservableObject, UNUserNotificationCenterD
         running = (id, task)
         let pass = await task.value
         if running?.id == id { running = nil }
-        latest = pass
+        if let pass { latest = pass }
         return pass
     }
 
-    private func read() async -> Pass {
+    private func read() async -> Pass? {
         let hung = HungApps.current()
         let names = hung.compactMap(ForceQuit.Target.init).map(\.name)
         let fda = Permissions.hasFullDiskAccess, screenDue = ScreenCleaningSession.reminderDue
         let known = driveHealth
-        let pass = await Task.detached { () -> Pass in
+        let pass = await readInBackground { () -> Pass in
             let memory = SystemMonitor.memory(), storage = SystemMonitor.storage(), battery = SystemMonitor.battery()
             let trash = TrashSize.shared.read()
             let drive = known ?? SystemMonitor.driveHealth()
@@ -96,8 +97,8 @@ final class HealthMonitor: NSObject, ObservableObject, UNUserNotificationCenterD
             let health = MacHealth.current(hasFullDiskAccess: fda, screenCleaningDue: screenDue, driveHealth: drive, trash: trash,
                                            storage: storage, batteryHealth: .some(battery?.healthPercent), memoryPressure: memory.pressureLevel)
             return Pass(alerts: alerts, trash: trash, driveHealth: drive, health: health, hungApps: hung, date: Date())
-        }.value
-        driveHealth = pass.driveHealth
+        }
+        if let pass { driveHealth = pass.driveHealth }
         return pass
     }
 
@@ -106,19 +107,21 @@ final class HealthMonitor: NSObject, ObservableObject, UNUserNotificationCenterD
         let rules = Automations.load()
         let wantThreats = settings.threats && now.timeIntervalSince(lastThreatCheck) >= Self.threatInterval
         if wantThreats { lastThreatCheck = now }
-        let pass = await refresh()
+        guard let pass = await refresh() else { return }
         var readings = pass.alerts
         let hungTargets = settings.hungApps ? pass.hungApps.compactMap(ForceQuit.Target.init) : []
         let pressure = readings.memory.pressureLevel
         let wantsConsumers = pressure >= 2 || settings.heavyChrome
-        (readings.threats, readings.topConsumer, readings.chromeMemory) = await Task.detached {
+        let more = await readInBackground {
             () -> ([(key: String, name: String)]?, (name: String, bytes: Int64)?, Int64?) in
             // One look at the processes serves both the memory alert and the Chrome one.
             let consumers = wantsConsumers ? SystemMonitor.consumers() : []
             return (wantThreats ? HealthAlerts.currentThreats() : nil,
                     pressure >= 2 ? consumers.max { $0.memory < $1.memory }.map { ($0.name, $0.memory) } : nil,
                     settings.heavyChrome ? HealthAlerts.chromeMemory(consumers) : nil)
-        }.value
+        }
+        guard let more else { return }
+        (readings.threats, readings.topConsumer, readings.chromeMemory) = more
 
         var state = HealthAlerts.State.load()
         let due = HealthAlerts.evaluate(readings, settings: settings, state: &state, now: now)
@@ -142,7 +145,7 @@ final class HealthMonitor: NSObject, ObservableObject, UNUserNotificationCenterD
         guard case .available(let release)? = try? await SelfUpdate.check() else { return }
         // With automatic installs the update is downloaded and checked now, and lands when TidyMac is next quit.
         var staged = false
-        if GeneralSettings.installsUpdates(), release.archive != nil, await Task.detached(operation: { UpdateInstaller.canInstall() }).value {
+        if GeneralSettings.installsUpdates(), release.archive != nil, await readInBackground({ UpdateInstaller.canInstall() }) == true {
             staged = (try? await UpdateInstaller.stage(release)) != nil
         }
         guard SelfUpdate.shouldAnnounce(release) else { return }

@@ -52,6 +52,71 @@ final class StoppingWorkTests: XCTestCase {
         XCTAssertLessThan(Date().timeIntervalSince(start), 6)
     }
 
+    func testReadingsInProgressLeaveTheTaskPoolToOtherTasks() async {
+        // More readings than the pool has threads, each waiting for another task to run. Were they on the pool, that task
+        // would have no thread, and they would all give up.
+        let count = min(ProcessInfo.processInfo.activeProcessorCount + 4, 48)
+        let started = Counter(), anotherTaskRan = DispatchSemaphore(value: 0)
+        let readings = Task {
+            await withTaskGroup(of: Bool?.self) { group in
+                for _ in 0..<count {
+                    group.addTask { await readInBackground { started.add(); return anotherTaskRan.wait(timeout: .now() + 20) == .success } }
+                }
+                return await group.reduce(into: [Bool?]()) { $0.append($1) }
+            }
+        }
+        for _ in 0..<200 where started.value < count { try? await Task.sleep(nanoseconds: 50_000_000) }
+        XCTAssertEqual(started.value, count)
+        for _ in 0..<count { anotherTaskRan.signal() }
+        let answers = await readings.value
+        XCTAssertEqual(answers, Array(repeating: true, count: count))
+    }
+
+    // MARK: Leaving a screen
+
+    func testLeavingAScreenEndsTheProgramItsReadingRuns() async throws {
+        let file = tmp.appendingPathComponent("pid")
+        let work = Task { await readInBackground { Shell.run("/bin/sh", ["-c", "echo $$ > '\(file.path)'; exec sleep 30"]).status } }
+        let found = await self.pid(in: file)
+        let pid = try XCTUnwrap(found)
+        work.cancel()
+        let answer = await work.value
+        XCTAssertNil(answer, "the status of a program that was stopped is not an answer")
+        await waitUntilGone(pid)
+        XCTAssertFalse(processIsRunning(pid))
+    }
+
+    func testAReadingLeftPartWayGivesNoAnswer() async {
+        // As a folder walk does: it returns what it had added up when it was told to stop.
+        let started = Counter()
+        let work = Task {
+            await readInBackground { () -> Int in
+                started.add()
+                let limit = Date().addingTimeInterval(20)
+                while !Cancellation.isRequested, Date() < limit { usleep(10_000) }
+                return 7
+            }
+        }
+        for _ in 0..<200 where started.value == 0 { try? await Task.sleep(nanoseconds: 50_000_000) }
+        let start = Date()
+        work.cancel()
+        let answer = await work.value
+        XCTAssertNil(answer)
+        XCTAssertLessThan(Date().timeIntervalSince(start), 10, "it was not told to stop")
+    }
+
+    func testAReadingIsNotStartedForAScreenAlreadyLeft() async {
+        let started = Counter()
+        let work = Task { () -> Int? in
+            try? await Task.sleep(nanoseconds: 60_000_000_000)
+            return await readInBackground { started.add(); return 1 }
+        }
+        work.cancel()
+        let answer = await work.value
+        XCTAssertNil(answer)
+        XCTAssertEqual(started.value, 0)
+    }
+
     // MARK: Giving up
 
     func testAProgramIsEndedWhenItsDeadlinePasses() async throws {
@@ -143,6 +208,37 @@ final class StoppingWorkTests: XCTestCase {
         XCTAssertEqual(size.read()?.size, 3)
         size.read()
         XCTAssertEqual(calls.value, 2, "measured again after the stopped one, then kept")
+    }
+
+    func testAStoppedTrashReadingKeepsWhatWasKnownBefore() throws {
+        let trash = tmp.appendingPathComponent(".Trash")
+        try FileManager.default.createDirectory(at: trash, withIntermediateDirectories: true)
+        try Data("abc".utf8).write(to: trash.appendingPathComponent("one"))
+        let calls = Counter()
+        let size = TrashSize(root: trash, measure: { _ in calls.add(); return 3 })
+        XCTAssertEqual(size.read()?.size, 3)
+        try Data("def".utf8).write(to: trash.appendingPathComponent("two"))
+        let stopped = CancelToken(stopsReaders: true)
+        stopped.cancel()
+        XCTAssertEqual(Cancellation.with(stopped) { size.read() }?.size, 3, "the last good reading")
+        XCTAssertEqual(size.read()?.size, 6)
+        XCTAssertEqual(calls.value, 3, "leaving Overview must not have the whole Trash measured again: only the new item is")
+    }
+
+    func testAStoppedTrashReadingDoesNotMakeExpiredSizesFreshAgain() throws {
+        let trash = tmp.appendingPathComponent(".Trash")
+        try FileManager.default.createDirectory(at: trash, withIntermediateDirectories: true)
+        try Data("abc".utf8).write(to: trash.appendingPathComponent("one"))
+        let calls = Counter(), minutes = Counter(), start = Date()
+        let size = TrashSize(root: trash, maxAge: 60, measure: { _ in calls.add(); return 3 },
+                             now: { start.addingTimeInterval(Double(minutes.value) * 60) })
+        size.read()
+        minutes.add()
+        let stopped = CancelToken(stopsReaders: true)
+        stopped.cancel()
+        _ = Cancellation.with(stopped) { size.read() }
+        size.read()
+        XCTAssertEqual(calls.value, 3, "read, stopped, and measured again: the old size is not trusted for another while")
     }
 
     func testAFolderSizeThatRanOutOfTimeIsNotKept() async throws {

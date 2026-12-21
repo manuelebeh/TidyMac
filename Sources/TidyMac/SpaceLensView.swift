@@ -69,7 +69,7 @@ struct SpaceLensScreen: View {
                 purgeable = SpaceLensDemo.purgeable
                 for await partial in SpaceLensDemo.childrenProgressively(of: dir, removed: demoRemoved, answered: demoAnswered) { nodes = partial }
             } else {
-                purgeable = await Task.detached { SpaceLens.purgeableSpace() }.value
+                if let space = await readInBackground({ SpaceLens.purgeableSpace() }) { purgeable = space }
                 for await partial in SpaceLens.childrenProgressively(of: dir) { nodes = partial }
             }
             loading = false
@@ -77,8 +77,12 @@ struct SpaceLensScreen: View {
         .task(id: nodes.map(\.url)) {
             let missing = nodes.filter { reasons[$0.url] == nil }.prefix(300)
             let demo = app.demo
-            let found = await Task.detached { missing.compactMap { n in (demo ? SpaceLensDemo.reason(for: n) : SpaceLens.reason(for: n)).map { (n.url, $0) } } }.value
-            for (url, reason) in found { reasons[url] = reason }
+            // In a task of its own: the list changes many times while a folder is measured, which cancels this one, and a reason
+            // found for a folder holds whatever the list became.
+            let found = await Task {
+                await readInBackground { missing.compactMap { n in (demo ? SpaceLensDemo.reason(for: n) : SpaceLens.reason(for: n)).map { (n.url, $0) } } }
+            }.value
+            for (url, reason) in found ?? [] { reasons[url] = reason }
         }
         .sheet(isPresented: $reviewing, onDismiss: { if !reviewed.isEmpty { remove(reviewed); reviewed = [] } }) {
             SpaceLensReviewSheet(items: selected.map { ($0.key, $0.value) }.sorted { $0.1 > $1.1 }, reasons: reasons, home: home) { reviewed = $0 }

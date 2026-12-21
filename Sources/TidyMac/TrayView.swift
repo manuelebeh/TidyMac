@@ -60,7 +60,7 @@ final class MonitorModel: ObservableObject {
     }
 
     func start() {
-        if machine == "Mac" { Task { machine = await Task.detached { SystemMonitor.machineName() }.value } }
+        if machine == "Mac" { Task { if let name = await readInBackground({ SystemMonitor.machineName() }) { machine = name } } }
         refreshFast()
         refreshSlow()
         fastTimer?.invalidate()
@@ -88,10 +88,11 @@ final class MonitorModel: ObservableObject {
         updateIssues()
         guard wantsConsumers || every10s else { return }
         Task {
-            let r = await Task.detached {
+            let r = await readInBackground {
                 (wantsConsumers ? SystemMonitor.consumers() : nil, every10s ? SystemMonitor.externalDrives() : nil,
                  every10s ? SystemMonitor.bluetoothDevices() : nil, every10s ? SystemMonitor.networkInfo() : nil)
-            }.value
+            }
+            guard let r else { return }
             if let c = r.0 { consumers = c }
             if let d = r.1 { drives = d }
             if let b = r.2 { bluetooth = b }
@@ -146,7 +147,7 @@ final class MonitorModel: ObservableObject {
 
     func loadConsumers() {
         wantsConsumers = true
-        Task { consumers = await Task.detached { SystemMonitor.consumers() }.value }
+        Task { if let found = await readInBackground({ SystemMonitor.consumers() }) { consumers = found } }
     }
 
     /// Quit and Force Quit are offered for apps; plain processes are left alone.
@@ -182,7 +183,7 @@ final class MonitorModel: ObservableObject {
             for d in list {
                 // "Clean up junk automatically on ejection": the drive's own Trash, which would otherwise stay on it.
                 if clean, !d.isDiskImage {
-                    let junk = await Task.detached { SystemMonitor.driveTrash(d) }.value
+                    let junk = await readInBackground { SystemMonitor.driveTrash(d) } ?? []
                     if !junk.isEmpty { cleaned += await Task.detached { await Executor.run(junk, measure: false) }.value.deleted }
                 }
                 let ok = await Task.detached { (try? NSWorkspace.shared.unmountAndEjectDevice(at: d.url)) != nil }.value
@@ -191,7 +192,7 @@ final class MonitorModel: ObservableObject {
             }
             ejectMessage = failed.isEmpty ? String(localized: "Successfully ejected!") : String(localized: "\(failed.joined(separator: ", ")) could not be ejected.")
             if cleaned > 0 { ejectMessage! += String(localized: " \(FileSize.format(cleaned)) deleted from the drive’s Trash.") }
-            drives = await Task.detached { SystemMonitor.externalDrives() }.value
+            if let mounted = await readInBackground({ SystemMonitor.externalDrives() }) { drives = mounted }
             updateIssues()
         }
     }
@@ -214,7 +215,7 @@ final class MonitorModel: ObservableObject {
     func runSpeedTest() {
         testingSpeed = true; speedTest = nil; speedTestFailed = false
         Task {
-            speedTest = await Task.detached { SystemMonitor.speedTest() }.value
+            speedTest = await readInBackground { SystemMonitor.speedTest() } ?? nil
             speedTestFailed = speedTest == nil
             testingSpeed = false
         }

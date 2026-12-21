@@ -121,7 +121,7 @@ struct UpdateSettingsView: View {
                     .font(.caption).foregroundStyle(.secondary)
             }
         }
-        .task { canInstall = await Task.detached { UpdateInstaller.canInstall() }.value }
+        .task { if let can = await readInBackground({ UpdateInstaller.canInstall() }) { canInstall = can } }
     }
 
     /// Puts the report on the pasteboard. The user pastes it where they choose: nothing is sent.

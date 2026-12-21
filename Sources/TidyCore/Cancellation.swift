@@ -56,6 +56,17 @@ enum Cancellation {
     }
 }
 
+/// Runs blocking work that only reads something (files, a program) on a thread of its own, for a screen: the task pool has
+/// one thread per processor, and a few readings that hold them delay every other task of the app.
+/// When the task is cancelled, which is what SwiftUI does to a screen's `.task` once it is left, the programs and the folder
+/// walks it started are stopped, and the answer is nil: what it got to is not one. Never for a removal, which must not be cut
+/// short. It waits for as long as the work takes; `withDeadline` is for what a scan can do without.
+public func readInBackground<T: Sendable>(_ work: @escaping @Sendable () -> T) async -> T? {
+    guard !Task.isCancelled else { return nil }
+    let answer = await Cancellation.offload(stopsReaders: true, work)
+    return Task.isCancelled ? nil : answer
+}
+
 extension Cancellation {
     /// Every process started, directly or not, by `pid`. Taken before the parent is ended, since its children are
     /// handed to launchd as soon as it is gone.
