@@ -13,6 +13,12 @@ helper installed once and left running as root, or by asking for the password ea
 - TidyMac installs no helper, and nothing of it stays running as root.
 - `tidymac` refuses to run as root and never asks for the password, except `tidymac maintenance run`, at a terminal.
 
+## Why
+
+A helper runs as root and takes requests from another program, so it has to prove who is asking. That proof is the Team ID
+in the caller's signature, and releases have none: there is no Developer ID yet. Without it, nothing shows that the caller
+is TidyMac, and a prompt for each task is safer. Look at this again once releases are signed with a Developer ID.
+
 ## Consequences
 
 - An Automations rule cannot remove what belongs to root: nobody is there to type the password.

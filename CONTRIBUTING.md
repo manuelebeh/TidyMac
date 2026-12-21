@@ -45,7 +45,7 @@ Follow [Conventional Commits](https://www.conventionalcommits.org/):
 <type>(<scope>): <short summary in the imperative>
 ```
 
-Types: `feat`, `fix`, `refactor`, `perf`, `test`, `docs`, `build`, `chore`. Scopes in use: `core`, `ui`, `tray`, `cli`. Keep commits small and each one buildable.
+Types: `feat`, `fix`, `refactor`, `perf`, `test`, `docs`, `build`, `chore`. The scope is usually `core`, `ui`, `tray` or `cli`, or the screen or subject when that says more, such as `overview`, `settings`, `automations`, `uninstall`, `privacy`, `l10n` or `release`; it can be left out. Keep commits small and each one buildable.
 
 ## Labels
 
@@ -62,7 +62,7 @@ To add a label, add it to `labels.json`; if a form dropdown should set it, add t
 - Match the style of the surrounding code: naming, comment density and idioms.
 - `TidyCore` holds logic and has no UI. `TidyMac` holds SwiftUI views and system integration. `TidyCLI` holds the command line tool, in English only.
 - Comments explain why, not what.
-- Code that is `async` calls the `async` `Shell.run` (it waits on its own thread, and ends the program when the task is cancelled), and blocking work goes through `withDeadline`, `readInBackground` (a reading for a screen or a scan, stopped when the screen is left or the scan is) or `Cancellation.offload`, never straight on the task pool, which `Task.detached` also is. A command that only reads uses `Shell.run`'s default time limit, so a hung tool cannot freeze a scan. Pass `timeout: nil` only for what the user asked for. Log with `Log` (the system log), never `print`, and keep names of files and apps `privacy: .private`.
+- Code that is `async` calls the `async` `Shell.run` (it waits on its own thread, and ends the program when the task is cancelled), and blocking work goes through `withDeadline`, `readInBackground` (a reading for a screen or a scan, stopped when the screen is left or the scan is) or `Cancellation.offload`, never straight on the task pool, which `Task.detached` also is. A command that only reads uses `Shell.run`'s default time limit, so a hung tool cannot freeze a scan. Pass `timeout: nil` only for what the user asked for. Log with `Log` (the system log), never `print`, and keep names of files and apps `privacy: .private`. `print` is only for what is meant for a terminal: `tidymac`, and the command line flags of the app in `App.swift`.
 
 ## Translations
 

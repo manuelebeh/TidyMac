@@ -1,6 +1,7 @@
 import AppKit
 import TidyCore
 import UserNotifications
+import os
 
 /// Runs Settings › Automations rules for `HealthMonitor` and Run Now.
 /// "Ask before cleaning" posts what was found with a Clean button; "Clean automatically" cleans, then says what it removed.
@@ -54,7 +55,7 @@ final class AutomationRunner {
     /// False when macOS did not take the notification.
     @discardableResult
     private func post(id: String, title: String, body: String, category: String?, info: [String: String]) async -> Bool {
-        guard center != nil else { print("automation: \(title) - \(body)"); return true }
+        guard center != nil else { Log.alerts.notice("automation: \(title, privacy: .private) - \(body, privacy: .private)"); return true }
         let content = UNMutableNotificationContent()
         content.title = title
         content.body = body
