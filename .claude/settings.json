@@ -51,6 +51,22 @@
         "./**/*.p12",
         "./**/*.p8",
         "./**/*.mobileprovision"
+      ],
+      "denyWrite": [
+        "./test.sh",
+        "./.swift-format",
+        "./.agents/hooks",
+        "./.claude/settings.json",
+        "./.claude/settings.local.json",
+        "./.codex",
+        "./Packaging/check-translations.sh",
+        "./Packaging/check-translations.swift",
+        "./Tests/TidyCoreTests/SourceBansTests.swift",
+        "./Tests/TidyCoreTests/TestIsolationTests.swift",
+        "./bundle.sh",
+        "./Tests/TidyCoreTests/LaunchItemRemovalTests.swift",
+        "./.git/hooks",
+        "./.git/info"
       ]
     }
   },

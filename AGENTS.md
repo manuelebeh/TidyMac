@@ -21,6 +21,8 @@ No environment variable is needed to build or test.
   fails when no test ran.
 - `./test.sh` runs the tests with the home folder read-only. A test that fails with "Operation not permitted" writes where
   it should not: give it a temporary folder.
+- The files listed in `.agents/hooks/common.py` hold the checks and are read-only in the sandbox. If a branch switch
+  leaves one at its old content, say so: the person runs `git checkout -- <file>`.
 - In a sandbox, `swift build` needs
   `CLANG_MODULE_CACHE_PATH="$PWD/.build/module-cache" swift build --disable-sandbox`, and four tests fail because
   `osascript`, `launchctl`, the network list and Vision are blocked. Ask to run `./test.sh` outside it. Do not change

@@ -122,6 +122,7 @@ def check_git(args, bodies, cwd):
         if "--no-verify" in rest or any(re.fullmatch(r"-[aqsve]*n[aqsve]*m?", a) for a in rest):
             refuse("Commits go through the check of their message: leave --no-verify out.")
         check_message(message_of(rest, bodies, cwd))
+        check_committed(rest, cwd)
     elif verb in ("checkout", "switch", "branch") and names:
         if verb == "branch" or short("b") or short("B") or short("c") or short("C"):
             check_message(names[0], "the name of a branch")
@@ -138,6 +139,20 @@ def check_git(args, bodies, cwd):
             refuse("These files are in no commit, so nothing can bring them back. Remove the ones you made, by name.")
     elif verb == "stash" and names[:1] and names[0] in ("drop", "clear"):
         refuse("A dropped stash is hard to get back. Leave it, and tell the person.")
+
+
+def check_committed(rest, cwd):
+    """A commit that changes a file holding the checks. The sandbox keeps an agent from writing one, but not from
+    committing one that a branch switch could not update, nor one staged with git's own plumbing."""
+    top = git("rev-parse", "--show-toplevel", cwd=cwd)
+    changed = git("diff", "--cached", "--name-only", cwd=cwd).splitlines()
+    if "--all" in rest or any(re.fullmatch(r"-[a-zA-Z]*a[a-zA-Z]*", a) for a in rest) or "--" in rest or "-o" in rest:
+        changed += git("diff", "--name-only", cwd=cwd).splitlines()
+    for path in changed:
+        name = protected(path, top)
+        if name:
+            refuse(f"This commit changes {name}, which holds the checks. If a branch switch left it behind, say so and let "
+                   f"the person run: git checkout -- {path}")
 
 
 def check_recursive(targets, cwd):

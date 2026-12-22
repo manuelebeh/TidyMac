@@ -4,6 +4,8 @@ import re
 import subprocess
 
 ROOT = os.path.realpath(os.path.join(os.path.dirname(os.path.realpath(__file__)), "..", ".."))
+# The sandboxes of both tools make them read-only too: `.claude/settings.json` (denyWrite) and `.codex/config.toml`
+# ("read"), and `test.sh` for the tests. `test.sh` fails when those lists differ from this one.
 PROTECTED = [
     "test.sh", ".swift-format", ".agents/hooks", ".claude/settings.json", ".claude/settings.local.json", ".codex",
     "Packaging/check-translations.sh", "Packaging/check-translations.swift",

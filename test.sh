@@ -35,6 +35,9 @@ profile='(version 1)
 (allow file-write* (subpath (param "BUILD")) (subpath (param "SWIFTPM")) (subpath (param "CLANG")))
 (deny network-outbound (remote ip "*:*"))
 (allow network-outbound (remote ip "localhost:*"))'
+# Nor the files that hold the checks: a test runs whatever code it is given.
+checks=$(/usr/bin/python3 -I -B -c 'import sys; sys.path.insert(0, ".agents/hooks"); import common; print("\n".join(common.PROTECTED))')
+for file in ${(f)checks}; do profile+=$'\n'"(deny file-write* (subpath \"$PWD/$file\"))"; done
 # macOS starts no launch agent from a sandbox, so the one test that needs a real one runs on its own, outside.
 outside=testRealAgentIsStoppedBeforeItsPlistGoes
 
@@ -42,6 +45,22 @@ contained() {
     sandbox-exec -p "$profile" -D HOME="$HOME" -D BUILD="$PWD/.build" -D SWIFTPM="$HOME/Library/Caches/org.swift.swiftpm" \
         -D CLANG="$HOME/.cache/clang" swift test --disable-sandbox --skip-build "$@"
 }
+
+# The sandboxes of the two tools must protect the same files as the hooks.
+/usr/bin/python3 -I -B - > "$work/sandboxes" 2>&1 <<'CHECK' || report sandboxes "$work/sandboxes" '.'
+import json, re, sys
+sys.path.insert(0, ".agents/hooks")
+import common
+local = {".claude/settings.local.json"}  # never in a clone, and Codex does not read it
+wanted = set(common.PROTECTED)
+claude = {p.removeprefix("./") for p in json.load(open(".claude/settings.json"))["sandbox"]["filesystem"].get("denyWrite", [])}
+codex = set(re.findall(r'^"([^"*]+)" = "read"$', open(".codex/config.toml").read(), re.M))
+for name, have in (("denyWrite in .claude/settings.json", claude), ('"read" in .codex/config.toml', codex)):
+    missing = sorted(wanted - local - have)
+    if missing:
+        print(f"{name} lacks {', '.join(missing)}, which .agents/hooks/common.py protects")
+        sys.exit(1)
+CHECK
 
 if ! swift build --build-tests > "$work/build" 2>&1; then
     report build "$work/build" "$error"
