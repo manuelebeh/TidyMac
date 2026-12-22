@@ -70,7 +70,7 @@ final class ModuleController: ObservableObject {
 
     func stop() { task?.cancel(); phase = .intro }
 
-    /// Protection, Full Scan and the Suspicious Launch Agents tool all check launch items; History counts those checks.
+    /// Privacy & Security, Full Scan and the Suspicious Background Items tool all check launch items; History counts those checks.
     private func recordMalwareScan(_ result: [ResultGroup]) {
         let checksMalware = (module == .protection && (tool == nil || tool?.id == "malwareFinder")) || module == .smartCare
         guard checksMalware else { return }
@@ -268,7 +268,7 @@ struct IntroView: View {
                                         .lineLimit(1).truncationMode(.middle)
                                 }
                                 .buttonStyle(SecondaryButtonStyle())
-                                .help(String(localized: "The folder Declutter looks in"))
+                                .help(String(localized: "The folder this page looks in"))
                             }
                         }
                     }

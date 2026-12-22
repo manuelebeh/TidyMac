@@ -32,7 +32,7 @@
   {
     "name": "area:declutter",
     "color": "1d76db",
-    "description": "Declutter: large files, duplicates, Downloads"
+    "description": "Files to Review: large files, duplicates, Downloads"
   },
   {
     "name": "area:storage-map",
@@ -47,12 +47,12 @@
   {
     "name": "area:protection",
     "color": "1d76db",
-    "description": "Protection"
+    "description": "Privacy & Security"
   },
   {
     "name": "area:performance",
     "color": "1d76db",
-    "description": "Performance: maintenance, login and background items"
+    "description": "Startup & Maintenance: maintenance, login and background items"
   },
   {
     "name": "area:menu-bar",

@@ -1,7 +1,7 @@
 import Foundation
 
 /// Items the user excluded from scan results (Settings › Ignore List). Matching is by `ResultItem.id`,
-/// so an item ignored in Full Scan is also hidden in Cleanup or Toolkit. Changes apply on the next scan.
+/// so an item ignored in Full Scan is also hidden in Cleanup or All Tools. Changes apply on the next scan.
 public enum IgnoreList {
     static let key = "TidyMac.ignoreList"
 
@@ -33,7 +33,7 @@ public enum IgnoreList {
             case .downloads: String(localized: "Downloads")
             case .uninstaller: String(localized: "App Leftovers")
             case .updater: String(localized: "Updater")
-            case .malware: String(localized: "Suspicious Launch Agents")
+            case .malware: String(localized: "Suspicious Background Items")
             case .other: String(localized: "Other")
             }
         }

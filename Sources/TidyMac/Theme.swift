@@ -16,12 +16,12 @@ enum Module: String, CaseIterable, Identifiable {
         switch self {
         case .smartCare: String(localized: "Full Scan")
         case .cleanup: String(localized: "Cleanup")
-        case .protection: String(localized: "Protection")
-        case .performance: String(localized: "Performance")
+        case .protection: String(localized: "Privacy & Security")
+        case .performance: String(localized: "Startup & Maintenance")
         case .applications: String(localized: "Applications")
-        case .clutter: String(localized: "Declutter")
+        case .clutter: String(localized: "Files to Review")
         case .spaceLens: String(localized: "Storage Map")
-        case .myTools: String(localized: "Toolkit")
+        case .myTools: String(localized: "All Tools")
         case .activity: String(localized: "History")
         }
     }
@@ -32,11 +32,11 @@ enum Module: String, CaseIterable, Identifiable {
         case .smartCare: String(localized: "Quick maintenance that takes care of the essentials.")
         case .cleanup: String(localized: "Remove caches, logs and other junk to reclaim free space.")
         case .protection: String(localized: "Check security settings, suspicious background items, privacy traces and app permissions.")
-        case .performance: String(localized: "Keep your Mac in top shape with recommended maintenance.")
+        case .performance: String(localized: "Choose what opens with your Mac, and run maintenance when something is wrong.")
         case .applications: String(localized: "Take control of your applications. Uninstall, update or remove old application leftovers.")
-        case .clutter: String(localized: "Sort through your files and reduce the mess in just a few clicks.")
+        case .clutter: String(localized: "Large files, duplicates, similar photos and old downloads. You choose what goes.")
         case .spaceLens: String(localized: "Visualize what's taking up the most disk space and clean up your storage quickly.")
-        case .myTools: String(localized: "Quick tools for focused tasks - clean up, protect, and maintain your Mac in just a few clicks.")
+        case .myTools: String(localized: "Each check on its own. Star the ones you use most.")
         case .activity: String(localized: "See how much space and time TidyMac has saved you.")
         }
     }

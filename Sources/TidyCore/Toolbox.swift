@@ -1,6 +1,6 @@
 import Foundation
 
-/// Toolkit: single-purpose scans that run one part of a module on its own.
+/// All Tools: single-purpose scans that run one part of a module on its own.
 public struct Tool: Identifiable, Sendable {
     public var isScan: Bool { if case .scan = kind { true } else { false } }
 
@@ -27,7 +27,7 @@ public struct Tool: Identifiable, Sendable {
 public struct ToolEngine: ScanEngine {
     let tool: Tool
     let root: URL
-    /// `root` is the folder Declutter's file tools look in (the folder picked on Declutter, or the home folder).
+    /// `root` is the folder Files to Review's tools look in (the folder picked on that page, or the home folder).
     public init(_ tool: Tool, root: URL = Paths.home) { self.tool = tool; self.root = root }
     public func scan(progress: @escaping @Sendable (String) -> Void) async -> [ResultGroup] {
         guard case .scan(let build) = tool.kind else { return [] }
@@ -57,7 +57,7 @@ public enum Toolbox {
         { await readInBackground(build) ?? [] }
     }
 
-    /// Reads only the parts of Performance the tool shows, so that login items are asked for by their own tool alone.
+    /// Reads only the parts of Startup & Maintenance the tool shows, so that login items are asked for by their own tool alone.
     static func performance(_ parts: Set<PerformanceEngine.Part>) -> @Sendable () async -> [ResultGroup] {
         { await PerformanceEngine(parts: parts).scan { _ in } }
     }
@@ -148,7 +148,7 @@ public enum Toolbox {
              symbol: "wrench.and.screwdriver.fill", module: "performance", scanTitle: String(localized: "Analyzing your Mac..."),
              keywords: keywords("maintenance,maintenance tasks,tune up,optimize,speed up mac,slow mac,reindex spotlight,flush dns,dns cache,periodic scripts,weekly maintenance"),
              kind: .scan(performance([.tasks]))),
-        Tool(id: "malwareFinder", title: String(localized: "Suspicious Launch Agents"),
+        Tool(id: "malwareFinder", title: String(localized: "Suspicious Background Items"),
              description: String(localized: "Find adware-like background items: unsigned, or run from a hidden folder."),
              symbol: "ladybug.fill", module: "protection", scanTitle: String(localized: "Checking background items..."),
              keywords: keywords("malware,adware,launch agents,daemons,background items,suspicious,unsigned,persistence,xprotect"),

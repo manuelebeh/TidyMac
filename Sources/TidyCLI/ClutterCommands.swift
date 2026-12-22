@@ -14,7 +14,7 @@ struct LargeCommand: ParsableCommand {
         commandName: "large",
         abstract: "The biggest files in a folder.",
         discussion: """
-        Looks at your own files, as the app's Declutter does: hidden files, ~/Library, source repositories and build \
+        Looks at your own files, as the app's Files to Review page does: hidden files, ~/Library, source repositories and build \
         folders are left out. At most 300 files are listed.
         """)
 

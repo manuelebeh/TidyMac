@@ -148,7 +148,7 @@ struct SpaceLensScreen: View {
         .buttonStyle(.plain).foregroundStyle(.primary.opacity(0.8))
         .popover(isPresented: $purgeableInfo) {
             VStack(alignment: .leading, spacing: 10) {
-                Text("Purgeable space includes files your macOS marks as safe to remove when storage runs low - like caches, temporary data, and redownloadable content. Clean it in the Performance module.")
+                Text("Purgeable space includes files your macOS marks as safe to remove when storage runs low - like caches, temporary data, and redownloadable content. Clean it in Startup & Maintenance.")
                     .fixedSize(horizontal: false, vertical: true)
                 Button("Clean Purgeable Space") { purgeableInfo = false; app.module = .performance }
             }

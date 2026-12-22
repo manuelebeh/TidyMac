@@ -48,7 +48,7 @@ struct OverviewScreen: View {
     private var overview: some View {
         VStack(alignment: .leading, spacing: 0) {
             ScreenHeader(title: String(localized: "Overview"), subtitle: Module.smartCare.tagline) {
-                Button("Scan Everything") { controller.scan() }.buttonStyle(PrimaryButtonStyle())
+                Button("Run a Full Scan") { controller.scan() }.buttonStyle(PrimaryButtonStyle())
             }
             .headerPadding()
 
@@ -158,7 +158,7 @@ struct OverviewScreen: View {
                                     ? String(localized: "Your Mac was restarted less than a week ago.") : String(localized: "It’s been over a week now. Restart your Mac once in a while."),
                                 fraction: nil, warning: Metric.uptime(uptime).severity != .normal))
         return VStack(alignment: .leading, spacing: 10) {
-            Text("System").font(.system(size: 13, weight: .semibold)).foregroundStyle(.secondary).padding(.leading, 4)
+            Text("Right now").font(.system(size: 13, weight: .semibold)).foregroundStyle(.secondary).padding(.leading, 4)
             ViewThatFits(in: .horizontal) {
                 HStack(alignment: .top, spacing: DS.Space.section) { ForEach(tiles) { StatusTileView(tile: $0) } }
                     .fixedSize(horizontal: false, vertical: true)
@@ -192,7 +192,7 @@ struct OverviewScreen: View {
     /// What uses the most memory right now, in two columns.
     private var consumersCard: some View {
         VStack(alignment: .leading, spacing: DS.Space.item) {
-            Text("Top Consumers").font(.system(size: 13, weight: .semibold)).foregroundStyle(.secondary)
+            Text("Using the most memory").font(.system(size: 13, weight: .semibold)).foregroundStyle(.secondary)
             LazyVGrid(columns: [GridItem(.flexible(), spacing: DS.Space.section * 2), GridItem(.flexible())], alignment: .leading,
                       spacing: DS.Space.item) {
                 ForEach(consumers.sorted { $0.memory > $1.memory }.prefix(8)) { c in

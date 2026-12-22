@@ -111,7 +111,7 @@ struct ActivityScreen: View {
                     info: String(localized: "The size of everything you remove with TidyMac, from junk files to uninstalled apps. What went to the Trash takes up space until you empty it. Freed space is what the disk was measured to gain after a deletion, so it can be lower.")) {
             if summary.removed == 0 {
                 CardEmpty(message: String(localized: "Clean up storage and see what you removed add up."),
-                          action: String(localized: "Go to Full Scan")) { app.module = .smartCare }
+                          action: String(localized: "Go to the Overview")) { app.module = .smartCare }
             } else {
                 VStack(alignment: .leading, spacing: DS.Space.item) {
                     VStack(alignment: .leading, spacing: 4) {
@@ -144,7 +144,7 @@ struct ActivityScreen: View {
                     info: String(localized: "TidyMac estimates the time you’ve saved by skipping manual Mac maintenance: figuring out what to remove, where to find it, and removing it. Each cleanup, including Full Scan, adds to your total here.")) {
             if summary.minutesSaved == 0 {
                 CardEmpty(message: String(localized: "Start using TidyMac to see your recent time saved."),
-                          action: String(localized: "Go to Full Scan")) { app.module = .smartCare }
+                          action: String(localized: "Go to the Overview")) { app.module = .smartCare }
             } else {
                 VStack(alignment: .leading, spacing: DS.Space.item) {
                     VStack(alignment: .leading, spacing: 4) {
@@ -171,10 +171,10 @@ struct ActivityScreen: View {
 
     private var malwareCard: some View {
         HistoryCard(title: String(localized: "Background Item Checks"), symbol: "hand.raised.fill",
-                    info: String(localized: "TidyMac counts how many background items were checked and how many looked suspicious - whether through Full Scan, Protection or the Suspicious Launch Agents tool.")) {
+                    info: String(localized: "TidyMac counts how many background items were checked and how many looked suspicious - whether through Full Scan, Privacy & Security or the Suspicious Background Items tool.")) {
             if summary.malwareScans == 0 {
                 CardEmpty(message: String(localized: "No scans yet. It’s time to protect your Mac."),
-                          action: String(localized: "Go to Protection")) { app.module = .protection }
+                          action: String(localized: "Go to Privacy & Security")) { app.module = .protection }
             } else {
                 VStack(alignment: .leading, spacing: DS.Space.item) {
                     Text("\(summary.itemsScanned) items").font(.system(size: 30, weight: .semibold))
@@ -201,11 +201,11 @@ struct ActivityScreen: View {
     }
 
     private var recentCard: some View {
-        HistoryCard(title: String(localized: "Recent Saves"), symbol: "clock.arrow.circlepath",
+        HistoryCard(title: String(localized: "Recent Activity"), symbol: "clock.arrow.circlepath",
                     info: String(localized: "Your latest runs, with the time each one saved.")) {
             if recent.isEmpty {
-                CardEmpty(message: String(localized: "Your recent saves will show up here."),
-                          action: String(localized: "Go to Toolkit")) { app.module = .myTools }
+                CardEmpty(message: String(localized: "What you do with TidyMac will show up here."),
+                          action: String(localized: "See All Tools")) { app.module = .myTools }
             } else {
                 VStack(spacing: 0) {
                     ForEach(Array(recent.enumerated()), id: \.offset) { i, e in

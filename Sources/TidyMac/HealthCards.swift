@@ -7,7 +7,7 @@ struct MacHealthCard: View {
     let machine: String
 
     var body: some View {
-        HistoryCard(title: String(localized: "Mac Health:"), symbol: "laptopcomputer") {
+        HistoryCard(title: String(localized: "Mac Health"), symbol: "laptopcomputer") {
             VStack(alignment: .leading, spacing: DS.Space.item) {
                 VStack(alignment: .leading, spacing: 3) {
                     Text(health?.state.title ?? "...").font(.system(size: 30, weight: .semibold))

@@ -33,6 +33,15 @@ struct TidyMacApp: App {
             CommandGroup(replacing: .appSettings) {
                 Button("Settings...") { app.openSettings() }.keyboardShortcut(",")
             }
+            // Every page, for the keyboard and for who looks for it in the menus.
+            CommandMenu("Navigate") {
+                ForEach(Array(Sidebar.pages.enumerated()), id: \.element) { i, module in
+                    Button(module == .smartCare ? String(localized: "Overview") : module.name) { app.show(module) }
+                        .keyboardShortcut(KeyEquivalent(Character("\(i + 1)")))
+                }
+                Divider()
+                Button("Scan This Page") { app.scanPage() }.keyboardShortcut("r")
+            }
         }
     }
 }
@@ -240,13 +249,29 @@ final class AppState: ObservableObject {
     /// Opens (or brings back) the main window; set once it has appeared.
     var openMain: (() -> Void)?
 
+    func show(_ page: Module) {
+        module = page
+        openMain?()
+    }
+
+    /// The scan the page on screen offers, from the menu; nothing on a page that has none or while one is running.
+    func scanPage() {
+        guard !showSettings, !stillRender, let c = controllers[module], c.phase != .scanning, c.phase != .running else { return }
+        switch module {
+        case .cleanup, .protection, .performance, .clutter, .smartCare: c.scan()
+        case .applications: openApplications(.updates); if c.phase != .scanning { c.scan() }
+        case .spaceLens, .myTools, .activity: break
+        }
+        openMain?()
+    }
+
     func openSettings() {
         showSettings = true
         openMain?()
         NSApp.activate(ignoringOtherApps: true)
     }
 
-    /// Runs one tool inside the module it belongs to, so a shortcut (Toolkit, Overview) lands on that tool's results
+    /// Runs one tool inside the module it belongs to, so a shortcut (All Tools, Overview) lands on that tool's results
     /// with the sidebar showing where it lives. A module busy scanning or cleaning is shown as it is.
     func openTool(_ id: String) {
         guard let t = Toolbox.tools.first(where: { $0.id == id }) else { return }
@@ -339,12 +364,14 @@ struct Sidebar: View {
     @ObservedObject var app: AppState
     @ObservedObject private var access = FullDiskAccessWatcher.shared
 
-    /// What to act on. Toolkit and History are reference pages, so they sit at the bottom next to Settings.
-    private let sections: [(title: String?, modules: [Module])] = [
+    /// Sorted by what people come for. All Tools and History are reference pages, so they sit at the bottom next to Settings.
+    static let sections: [(title: String?, modules: [Module])] = [
         (nil, [.smartCare]),
-        (String(localized: "Clean"), [.cleanup, .clutter, .spaceLens, .applications]),
-        (String(localized: "Protect & Optimize"), [.protection, .performance]),
+        (String(localized: "Free Up Space"), [.cleanup, .clutter, .spaceLens]),
+        (String(localized: "Look After Your Mac"), [.applications, .performance, .protection]),
     ]
+    /// Every page from top to bottom, as in the Navigate menu.
+    static let pages: [Module] = sections.flatMap(\.modules) + [.myTools, .activity]
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -374,7 +401,7 @@ struct Sidebar: View {
 
     private var moduleList: some View {
         VStack(alignment: .leading, spacing: DS.Space.section) {
-            ForEach(Array(sections.enumerated()), id: \.offset) { _, section in
+            ForEach(Array(Self.sections.enumerated()), id: \.offset) { _, section in
                 VStack(alignment: .leading, spacing: 2) {
                     if let title = section.title {
                         Text(title).font(.system(size: 11, weight: .semibold)).foregroundStyle(.secondary)
@@ -393,7 +420,7 @@ struct Sidebar: View {
                 IconChip(symbol: "lock.fill", tint: DS.caution, size: 26)
                 VStack(alignment: .leading, spacing: 1) {
                     Text(String(localized: "Limited scan")).font(.system(size: 12.5, weight: .semibold))
-                    Text(String(localized: "Let TidyMac look deeper"))
+                    Text(String(localized: "Allow Full Disk Access"))
                         .font(.system(size: 11.5)).foregroundStyle(.secondary).lineLimit(1)
                 }
                 Spacer(minLength: 0)
@@ -404,7 +431,7 @@ struct Sidebar: View {
             .card()
         }
         .buttonStyle(.plain)
-        .help(String(localized: "Let TidyMac look deeper"))
+        .help(String(localized: "Grant Full Disk Access so TidyMac can scan protected folders without repeated prompts."))
     }
 }
 
@@ -444,9 +471,15 @@ struct SidebarLabel: View {
     var body: some View {
         HStack(spacing: 10) {
             IconChip(symbol: symbol, tint: tint, size: 22)
-            Text(title).font(.system(size: 13.5, weight: selected ? .semibold : .regular)).lineLimit(1)
+            Text(title).font(.system(size: 13.5, weight: selected ? .semibold : .regular)).lineLimit(1).layoutPriority(1)
             Spacer(minLength: 4)
-            if let badge { Text(badge).font(.system(size: 11.5)).foregroundStyle(.secondary).monospacedDigit() }
+            if let badge {
+                // A long name keeps its room: the size is on the page too.
+                ViewThatFits(in: .horizontal) {
+                    Text(badge).font(.system(size: 11.5)).foregroundStyle(.secondary).monospacedDigit().fixedSize()
+                    Color.clear.frame(width: 0, height: 0)
+                }
+            }
         }
         .padding(.horizontal, 8).frame(height: 34)
         .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(selected ? DS.selection : hover ? DS.selection.opacity(0.5) : Color.clear))

@@ -2,7 +2,7 @@ import Foundation
 
 /// Settings › Scanning: "Modules to scan using Full Scan" and "Categories to scan using Cleanup".
 /// Stored as what is turned off, so modules and categories added later are on by default.
-/// Toolkit ignores these settings: a tool runs the one check the user picked.
+/// All Tools ignores these settings: a tool runs the one check the user picked.
 public struct ScanSettings: Codable, Sendable, Equatable {
     static let key = "TidyMac.scanSettings"
 
@@ -11,8 +11,8 @@ public struct ScanSettings: Codable, Sendable, Equatable {
 
     /// Full Scan's tiles, by `SmartCareEngine` group ID.
     public static let smartCareModules: [(id: String, title: String)] = [
-        ("cleanup", String(localized: "Cleanup")), ("protection", String(localized: "Protection")), ("performance", String(localized: "Performance")),
-        ("applications", String(localized: "Applications")), ("clutter", String(localized: "Declutter")),
+        ("cleanup", String(localized: "Cleanup")), ("protection", String(localized: "Privacy & Security")), ("performance", String(localized: "Startup & Maintenance")),
+        ("applications", String(localized: "Applications")), ("clutter", String(localized: "Files to Review")),
     ]
 
     public init() {}

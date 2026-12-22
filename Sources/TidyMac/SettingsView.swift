@@ -232,7 +232,7 @@ struct NotificationSettingsView: View {
             SettingsSection {
                 Toggle("Notify about suspicious background items", isOn: $threats)
             } header: {
-                Text("Protection")
+                Text("Privacy & Security")
             } footer: {
                 Text("Checks launch agents and daemons every 15 minutes while TidyMac or its menu is running.")
                     .font(.caption).foregroundStyle(.secondary)
@@ -388,7 +388,7 @@ struct ScanSettingsView: View {
             } header: {
                 Text("Categories to scan using Cleanup:")
             } footer: {
-                Text("Full Scan's cleanup uses these categories too. Toolkit always runs the tool you pick.")
+                Text("Full Scan's cleanup uses these categories too. All Tools always runs the tool you pick.")
                     .font(.caption).foregroundStyle(.secondary)
             }
         }
