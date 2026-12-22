@@ -20,11 +20,11 @@ body:
       multiple: true
       options:
         - 'cleanup: Cleanup'
-        - 'declutter: Declutter'
+        - 'declutter: Files to Review'
         - 'storage-map: Storage Map'
         - 'applications: Applications'
-        - 'protection: Protection'
-        - 'performance: Performance'
+        - 'protection: Privacy & Security'
+        - 'performance: Startup & Maintenance'
         - 'menu-bar: Menu bar panel and alerts'
         - 'cli: The tidymac command line'
         - 'updates: Updating TidyMac itself'

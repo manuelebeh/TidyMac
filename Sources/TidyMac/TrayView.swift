@@ -389,7 +389,7 @@ struct TrayView: View {
 
     // MARK: Header
 
-    /// Mac Health with the Mac on a glow in the colour of its state; a click opens Full Scan.
+    /// Mac Health with the Mac on a glow in the colour of its state; a click opens the Overview.
     var header: some View {
         let state = monitor.health?.state
         return HStack(spacing: 12) {
@@ -406,7 +406,7 @@ struct TrayView: View {
         }
         .contentShape(Rectangle())
         .onTapGesture { open(.smartCare) }
-        .help((monitor.health?.description ?? "") + String(localized: "\nClick to open Full Scan."))
+        .help((monitor.health?.description ?? "") + String(localized: "\nClick to open the Overview."))
     }
 
     // MARK: Cards
@@ -419,7 +419,7 @@ struct TrayView: View {
         return VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 10) {
                 IconChip(symbol: threats > 0 ? "exclamationmark.shield.fill" : "checkmark.shield.fill", tint: last == nil ? Module.protection.tint : shield, size: 26)
-                Text("Protection").font(.system(size: 15, weight: .semibold))
+                Text("Privacy & Security").font(.system(size: 15, weight: .semibold))
                 Spacer()
                 if last == nil {
                     Button("Scan") { open(.protection) }.buttonStyle(TrayLinkStyle())
@@ -438,7 +438,7 @@ struct TrayView: View {
         .trayCard(radius: 12)
         .contentShape(Rectangle())
         .onTapGesture { open(.protection) }
-        .help("Open Protection")
+        .help("Open Privacy & Security")
     }
 
     var storageCard: some View {

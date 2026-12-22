@@ -171,7 +171,7 @@ extension PerformanceEngine {
     }
 }
 
-/// Performance module: maintenance tasks, login items, background items.
+/// Startup & Maintenance module: maintenance tasks, login items, background items.
 public struct PerformanceEngine: ScanEngine {
     /// What a scan reads. Login items are not among the default: no public API lists them, so they are read by asking
     /// System Events, which macOS may answer with a permission prompt. Only the tool that shows them does.

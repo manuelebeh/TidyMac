@@ -202,7 +202,7 @@ public enum HealthAlerts {
         if s.threats {
             for t in r.threats ?? [] {
                 out.append(Alert(kind: .threat, key: t.key, title: String(localized: "Check a background item"),
-                                 body: String(localized: "'\(t.name)' is unsigned or runs from an unusual folder. It may well be legitimate: review it in Protection."),
+                                 body: String(localized: "'\(t.name)' is unsigned or runs from an unusual folder. It may well be legitimate: review it in Privacy & Security."),
                                  target: "protection"))
             }
         }
@@ -232,7 +232,7 @@ public enum HealthAlerts {
 }
 
 extension HealthAlerts {
-    /// Third-party launch items Protection would flag. Spawns `codesign` per item, so it runs on a slower timer.
+    /// Third-party launch items Privacy & Security would flag. Spawns `codesign` per item, so it runs on a slower timer.
     public static func currentThreats() -> [(key: String, name: String)] {
         // Launch items on the Ignore List are not reported again.
         IgnoreList.apply([ProtectionEngine.suspiciousLaunchItems()])[0].items.map { ($0.id, $0.title) }

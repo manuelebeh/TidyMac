@@ -1,7 +1,7 @@
 import AppKit
 import Foundation
 
-/// Protection module: suspicious launch agents (a heuristic, not a virus scan), security settings, Privacy, Application Permissions.
+/// Privacy & Security module: suspicious launch agents (a heuristic, not a virus scan), security settings, Privacy, Application Permissions.
 public struct ProtectionEngine: ScanEngine {
     public init() {}
 
@@ -153,7 +153,7 @@ public struct ProtectionEngine: ScanEngine {
                                     action: .removeLaunchItem(li.plist, admin: li.isSystemWide),
                                     selectedByDefault: false, badge: String(localized: "Suspicious")))
         }
-        return ResultGroup(id: "malware", title: String(localized: "Suspicious Launch Agents"),
+        return ResultGroup(id: "malware", title: String(localized: "Suspicious Background Items"),
                            description: String(localized: "Background items with traits common to adware. This is not a virus scan."),
                            symbol: "ladybug", items: items, verb: String(localized: "to remove"))
     }

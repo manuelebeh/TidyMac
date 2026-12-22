@@ -28,10 +28,10 @@ TidyMac is an independent project. It is not affiliated with or endorsed by any 
   Homebrew leftovers, iPhone backups, AI tool caches, Trash bins.
 - **Applications**: uninstall an app with its leftovers, find updates (Sparkle, App Store, Homebrew casks), leftovers of
   apps already gone.
-- **Declutter**: large and old files, duplicates, similar images, build folders of old projects.
+- **Files to Review**: large and old files, duplicates, similar images, build folders of old projects.
 - **Storage Map**: a bubble map of your disk, with the reason each item takes room.
-- **Protection and Performance**: suspicious launch items, disabled built-in protections, login and background items,
-  maintenance tasks.
+- **Startup & Maintenance, Privacy & Security**: login and background items, maintenance tasks, suspicious launch items,
+  disabled built-in protections.
 - **Menu bar and alerts**: live health readings, and notifications for low disk space, heavy memory use or a full Trash.
 - **Automations**: clean chosen categories on a schedule or when disk space runs low. None until you add one.
 

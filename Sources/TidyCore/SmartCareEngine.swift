@@ -27,13 +27,13 @@ public struct SmartCareEngine: ScanEngine {
         return [
             ResultGroup(id: "cleanup", title: String(localized: "Cleanup"), description: String(localized: "Junk files. Only the safe ones are selected."),
                         symbol: "trash.circle", items: junk, verb: String(localized: "of junk to clean")),
-            ResultGroup(id: "protection", title: String(localized: "Protection"), description: String(localized: "Suspicious background items."),
+            ResultGroup(id: "protection", title: String(localized: "Privacy & Security"), description: String(localized: "Suspicious background items."),
                         symbol: "hand.raised", items: await protection, verb: String(localized: "to review")),
-            ResultGroup(id: "performance", title: String(localized: "Performance"), description: String(localized: "Maintenance tasks, for when something is wrong."),
+            ResultGroup(id: "performance", title: String(localized: "Startup & Maintenance"), description: String(localized: "Maintenance tasks, for when something is wrong."),
                         symbol: "bolt", items: tasks, verb: String(localized: "to review")),
             ResultGroup(id: "applications", title: String(localized: "Applications"), description: String(localized: "Vital updates."),
                         symbol: "square.grid.2x2", items: await updates, verb: String(localized: "updates available")),
-            ResultGroup(id: "clutter", title: String(localized: "Declutter"), description: String(localized: "Duplicate downloads and large files."),
+            ResultGroup(id: "clutter", title: String(localized: "Files to Review"), description: String(localized: "Duplicate downloads and large files."),
                         symbol: "folder", items: await clutter, verb: String(localized: "to review")),
         ].filter { scans($0.id) }.map {
             var group = $0

@@ -1,7 +1,7 @@
 import SwiftUI
 import TidyCore
 
-/// Toolkit: every tool in one searchable place, grouped by the area it belongs to, with favorites pinned on top.
+/// All Tools: every tool in one searchable place, grouped by the area it belongs to, with favorites pinned on top.
 /// A tool runs inside its module, so the sidebar shows where it lives and its results stay there.
 struct MyToolsScreen: View {
     @ObservedObject var app: AppState
@@ -11,7 +11,7 @@ struct MyToolsScreen: View {
     var favorites: Set<String> { Set(favoritesRaw.split(separator: ",").map(String.init)) }
 
     /// The areas in sidebar order; Screen Cleaning belongs to none of them.
-    private static let areas: [Module] = [.cleanup, .clutter, .applications, .protection, .performance, .smartCare]
+    private static let areas: [Module] = [.cleanup, .clutter, .applications, .performance, .protection, .smartCare]
 
     private func title(_ area: Module) -> String { area == .smartCare ? String(localized: "More Tools") : area.name }
 
@@ -19,7 +19,7 @@ struct MyToolsScreen: View {
         let shown = Toolbox.tools.filter { $0.matches(query) }
         let pinned = shown.filter { favorites.contains($0.id) }
         return VStack(alignment: .leading, spacing: 0) {
-            ScreenHeader(title: String(localized: "Toolkit"), subtitle: Module.myTools.tagline) {
+            ScreenHeader(title: Module.myTools.name, subtitle: Module.myTools.tagline) {
                 HStack {
                     Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
                     TextField("Search...", text: $query).textFieldStyle(.plain).foregroundStyle(.primary)
