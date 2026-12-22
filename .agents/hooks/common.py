@@ -42,10 +42,12 @@ def protected_files():
     return PROTECTED + local_list("protected-files")
 
 
-def attribution(text):
-    """The first thing in `text` that credits an AI tool, or None."""
-    for word in ATTRIBUTION:
-        found = re.search(word, text, re.I)
-        if found:
-            return found.group(0)
+def refused_text(text):
+    """What in `text` may not go into a commit or a pull request, and why, or None. Besides the attributions, the person
+    can list words of their own in `.git/info/forbidden-words`, which stays on their Mac."""
+    for words, why in ((ATTRIBUTION, "no attribution to a tool"), (local_list("forbidden-words"), "this Mac refuses it")):
+        for word in words:
+            found = re.search(word, text, re.I)
+            if found:
+                return found.group(0), why
     return None

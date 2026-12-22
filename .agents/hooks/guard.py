@@ -12,7 +12,7 @@ import sys
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
-from common import ROOT, attribution, git, protected_files  # noqa: E402
+from common import ROOT, git, protected_files, refused_text  # noqa: E402
 
 TEMPORARY = ["/private/tmp", "/private/var/folders"]
 INTERPRETERS = re.compile(r"(python|ruby|node|perl|osascript)[\d.]*$")
@@ -183,9 +183,9 @@ def message_of(args, bodies, cwd):
 
 
 def check_message(text, where="a commit or a pull request"):
-    word = attribution(text)
-    if word:
-        refuse(f"\"{word}\" may not appear in {where}: no attribution to a tool.")
+    found = refused_text(text)
+    if found:
+        refuse(f"\"{found[0]}\" may not appear in {where}: {found[1]}.")
 
 
 def protected(path, cwd):
