@@ -2,15 +2,19 @@ import SwiftUI
 
 /// The pieces of the Settings page: groups of rows in cards, as wide as the pages around them.
 struct SettingsForm<Content: View>: View {
+    /// The content is as tall as the page, which then has nothing to scroll.
+    var fills = false
     @ViewBuilder var content: Content
 
     var body: some View {
-        Scroller {
-            VStack(alignment: .leading, spacing: 22) { content }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.horizontal, DS.Size.margin).padding(.top, 4).padding(.bottom, 32)
-        }
-        .font(DS.Text.body).foregroundStyle(DS.ink)
+        Group { if fills { page.frame(maxHeight: .infinity) } else { Scroller { page } } }
+            .font(DS.Text.body).foregroundStyle(DS.ink)
+    }
+
+    private var page: some View {
+        VStack(alignment: .leading, spacing: 22) { content }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, DS.Size.margin).padding(.top, 4).padding(.bottom, 32)
     }
 }
 
@@ -18,12 +22,14 @@ struct SettingsForm<Content: View>: View {
 struct SettingsGroup<Content: View>: View {
     var title = ""
     var note = ""
+    /// The card takes the height that is left, for a page with nothing to list.
+    var fills = false
     @ViewBuilder var content: Content
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             if !title.isEmpty { Text(title).font(DS.Text.strong).padding(.horizontal, 4).accessibilityAddTraits(.isHeader) }
-            VStack(spacing: 0) { content }.card()
+            VStack(spacing: 0) { content }.frame(maxHeight: fills ? .infinity : nil).card()
             if !note.isEmpty { Text(note).font(DS.Text.small).foregroundStyle(DS.sub).lineSpacing(3).fixedSize(horizontal: false, vertical: true).padding(.horizontal, 4) }
         }
     }

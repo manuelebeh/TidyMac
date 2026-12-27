@@ -28,7 +28,7 @@ struct AutomationSettingsView: View {
     }
 
     var body: some View {
-        SettingsForm {
+        SettingsForm(fills: rules.isEmpty) {
             if authorization == .denied {
                 SettingsGroup {
                     SettingsRow(title: String(localized: "Notifications are turned off for TidyMac."), detail: String(localized: "Rules that ask before cleaning cannot reach you."), symbol: "exclamationmark.triangle", tint: DS.caution, first: true) {
@@ -37,12 +37,12 @@ struct AutomationSettingsView: View {
                 }
             }
             SettingsGroup(title: String(localized: "Rules"),
-                          note: String(localized: "Rules run while TidyMac or its menu is running. A scheduled run missed while the Mac was off happens at the next check. Nothing that needs your administrator password runs automatically.")) {
+                          note: String(localized: "Rules run while TidyMac or its menu is running. A scheduled run missed while the Mac was off happens at the next check. Nothing that needs your administrator password runs automatically."), fills: rules.isEmpty) {
                 if rules.isEmpty {
                     EmptyState(art: .rows, symbol: "clock", title: String(localized: "No automation"), message: String(localized: "Add a rule to clean on a schedule, or when your Mac needs it.")) {
                         addMenu(String(localized: "Add Rule"), primary: true).padding(.top, 16)
                     }
-                    .padding(.vertical, 120)
+                    .padding(.vertical, 24).frame(maxHeight: .infinity)
                 } else {
                     ForEach(Array(rules.enumerated()), id: \.element.id) { i, rule in row(rule, first: i == 0) }
                     SettingsRow(title: String(localized: "New rule"), detail: String(localized: "On a schedule, or when your Mac needs it.")) { addMenu(String(localized: "Add Rule")) }
@@ -143,13 +143,9 @@ private struct AddRuleMenu: View {
     let title: String, primary: Bool
     let presets: [(name: String, rule: () -> Automations.Rule)]
     let add: (Automations.Rule) -> Void
-    @Environment(\.still) private var still
 
     var body: some View {
-        let style = PillButton(kind: primary ? .primary : .secondary, small: !primary)
-        if still { Button(title) {}.buttonStyle(style) } else {
-            Menu(title) { ForEach(presets, id: \.name) { preset in Button(preset.name) { add(preset.rule()) } } }.menuStyle(.button).buttonStyle(style).menuIndicator(.hidden).fixedSize()
-        }
+        MenuPill(title: title, primary: primary) { ForEach(presets, id: \.name) { preset in Button(preset.name) { add(preset.rule()) } } }
     }
 }
 

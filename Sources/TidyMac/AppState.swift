@@ -141,6 +141,8 @@ final class AppState: ObservableObject {
     /// The Overview looks closer at System Data.
     @Published var showsSystemData = false
     /// Set by a `tidymac://uninstall` link; shows the Applications page on that app.
+    /// What each app weighed when it was last measured: measuring them all takes seconds.
+    var appSizes: [URL: Int64] = [:]
     @Published var uninstallTarget: URL? { didSet { if uninstallTarget != nil { uninstallRequests += 1 } } }
     /// Counts them, so that the same app asked for twice is shown twice.
     private(set) var uninstallRequests = 0

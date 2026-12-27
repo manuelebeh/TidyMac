@@ -371,12 +371,11 @@ struct IgnoreListSettingsView: View {
                             Button("Remove All") { remove(Set(entries.map(\.id))); asksToClear = false }.buttonStyle(PillButton(kind: .danger, small: true))
                         }
                     } else {
-                        Menu("Remove...") {
+                        MenuPill(title: String(localized: "Remove...")) {
                             ForEach(sections) { section in Button(section.title) { remove(Set(entries.filter { $0.section == section }.map(\.id))) } }
                             Divider()
                             Button("Remove All...") { asksToClear = true }
                         }
-                        .menuStyle(.button).buttonStyle(.small).menuIndicator(.hidden).fixedSize()
                     }
                 }
             }

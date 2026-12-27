@@ -382,6 +382,31 @@ struct LinkButton: ButtonStyle {
     }
 }
 
+/// A menu that looks like the buttons beside it. macOS draws its own button around a plain title, so the look is in the
+/// label.
+struct MenuPill<Items: View>: View {
+    let title: String
+    var primary = false
+    @ViewBuilder var items: Items
+    @Environment(\.still) private var still
+    @Environment(\.isEnabled) private var enabled
+    @State private var hover = false
+
+    var body: some View {
+        if still { face } else {
+            Menu { items } label: { face }
+                .menuStyle(.button).buttonStyle(RowButton(radius: 15)).menuIndicator(.hidden).fixedSize()
+                .onHover { hover = $0 }.accessibilityLabel(Text(verbatim: title))
+        }
+    }
+
+    private var face: some View {
+        Text(title).font(primary ? DS.Text.strong : DS.Text.smallStrong).foregroundStyle(!enabled ? DS.sub : primary ? .white : DS.ink).lineLimit(1).fixedSize()
+            .padding(.horizontal, primary ? 14 : 11).frame(height: primary ? DS.Size.button : DS.Size.small)
+            .background(Capsule().fill(!enabled ? DS.fill : primary ? DS.accentButton : hover ? DS.fill2 : DS.fill)).contentShape(Capsule())
+    }
+}
+
 /// A row or a tile that acts as a button without looking like one.
 struct RowButton: ButtonStyle {
     var radius: CGFloat = 8

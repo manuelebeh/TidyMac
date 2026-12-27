@@ -657,10 +657,9 @@ struct AlertBox: View {
     @ViewBuilder private var ignore: some View {
         let title = issue.kind == .hungApps ? String(localized: "Wait") : String(localized: "Ignore")
         if demo { Button(title) {}.buttonStyle(.small) } else {
-            Menu(title) {
+            MenuPill(title: title) {
                 ForEach(SystemMonitor.IgnoreOption.allCases, id: \.self) { option in Button(option.title) { monitor.ignore(issue.kind, option) } }
             }
-            .menuStyle(.button).buttonStyle(.small).menuIndicator(.hidden).fixedSize()
         }
     }
 

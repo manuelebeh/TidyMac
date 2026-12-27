@@ -61,6 +61,8 @@ struct UninstallerSheet: View {
     var app: AppState?
     @State private var apps: [InstalledApp] = []
     @State private var loaded = false
+    /// The apps whose size is known.
+    @State private var measured: Set<URL> = []
     @State private var selected: InstalledApp?
     @State private var leftovers: [Leftover] = []
     /// Leftovers left on the Mac: unticked by the person, or not preselected. The rest is removed with the app.
@@ -105,7 +107,7 @@ struct UninstallerSheet: View {
         let stage = app.stage, all = Demo.installedApps()
         _search = State(initialValue: stage.appsSearch)
         guard !stage.appsLoading else { return }
-        _apps = State(initialValue: all); _loaded = State(initialValue: true)
+        _apps = State(initialValue: all); _loaded = State(initialValue: true); _measured = State(initialValue: Set(all.map(\.url)))
         if let one = all.first(where: { $0.name == stage.app }) {
             let files = Demo.leftovers(of: one)
             _selected = State(initialValue: one); _leftovers = State(initialValue: files)
@@ -144,7 +146,7 @@ struct UninstallerSheet: View {
 
     private var page: some View {
         VStack(spacing: 0) {
-            PageHeader(title: Module.applications.name, subtitle: subtitle, working: !loaded) {
+            PageHeader(title: Module.applications.name, subtitle: subtitle, working: !loaded || waitsForSizes) {
                 Button { app?.openApplications(.updates) } label: { Label("Updates and Leftovers", systemImage: "arrow.up.circle") }.buttonStyle(.secondary)
             }
             HStack(alignment: .top, spacing: 0) {
@@ -164,7 +166,7 @@ struct UninstallerSheet: View {
     }
 
     private var subtitle: String {
-        guard loaded else { return String(localized: "Reading your apps…") }
+        guard loaded, !waitsForSizes else { return String(localized: "Reading your apps…") }
         let list = apps.filter { $0.kind == .app }, size = list.reduce(0) { $0 + totalSize($1) }
         return demo ? String(localized: "\(list.count) apps, \(formatSize(size)) with their files") : String(localized: "\(list.count) apps, \(formatSize(size))")
     }
@@ -227,20 +229,20 @@ struct UninstallerSheet: View {
 
     @ViewBuilder private var list: some View {
         let shown = shown
-        if !loaded { skeleton } else if shown.isEmpty { empty } else {
+        if !loaded || waitsForSizes { skeleton } else if shown.isEmpty { empty } else {
             Scroller {
                 Group {
                     if layout == .list {
                         LazyVStack(spacing: 0) {
                             ForEach(Array(shown.enumerated()), id: \.element.id) { i, a in
                                 if i > 0 { Hairline() }
-                                AppListRow(app: a, size: totalSize(a), largest: shown.map(totalSize).max() ?? 1, narrow: selected != nil, selected: selected?.id == a.id) { toggle(a) }
+                                AppListRow(app: a, size: measured.contains(a.url) ? totalSize(a) : nil, largest: shown.map(totalSize).max() ?? 1, narrow: selected != nil, selected: selected?.id == a.id) { toggle(a) }
                             }
                         }
                         .card()
                     } else {
                         LazyVGrid(columns: [GridItem(.adaptive(minimum: 128), spacing: 4)], spacing: 6) {
-                            ForEach(shown) { a in AppCard(app: a, size: totalSize(a), selected: selected?.id == a.id) { toggle(a) } }
+                            ForEach(shown) { a in AppCard(app: a, size: measured.contains(a.url) ? totalSize(a) : nil, selected: selected?.id == a.id) { toggle(a) } }
                         }
                     }
                 }
@@ -249,13 +251,35 @@ struct UninstallerSheet: View {
         }
     }
 
+    /// The largest first means nothing before the sizes are known, and rows would keep changing places. Any other order,
+    /// or a search, has its rows at once.
+    private var waitsForSizes: Bool { sort == .size && search.isEmpty && apps.contains { !measured.contains($0.url) } }
+
+    /// As many rows, or tiles, as the page has room for.
     private var skeleton: some View {
+        GeometryReader { geo in
+            if layout == .list {
+                skeletonRows(max(Int((geo.size.height - 24) / 48), 1))
+            } else {
+                let columns = max(Int((geo.size.width + 4) / 132), 1), lines = max(Int((geo.size.height - 24) / 124), 1)
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 4), count: columns), spacing: 6) {
+                    ForEach(0..<columns * lines, id: \.self) { i in
+                        VStack(spacing: 8) { Skeleton(width: 52, height: 52, radius: 13); Skeleton(width: CGFloat(62 + (i * 37) % 40), height: 10); Skeleton(width: 40, height: 8) }
+                            .frame(maxWidth: .infinity).frame(height: 118)
+                    }
+                }
+            }
+        }
+        .accessibilityElement().accessibilityLabel(Text("Reading your apps…"))
+    }
+
+    private func skeletonRows(_ count: Int) -> some View {
         VStack(spacing: 0) {
-            ForEach(Array([118, 92, 140, 76, 104, 88, 126, 98, 112, 84, 130, 94].enumerated()), id: \.offset) { i, width in
+            ForEach(0..<count, id: \.self) { i in
                 if i > 0 { Hairline() }
                 HStack(spacing: 12) {
                     Skeleton(width: 30, height: 30, radius: 8)
-                    VStack(alignment: .leading, spacing: 6) { Skeleton(width: CGFloat(width), height: 10); Skeleton(width: CGFloat(62 + (i * 37) % 48), height: 8) }
+                    VStack(alignment: .leading, spacing: 6) { Skeleton(width: CGFloat(76 + (i * 41) % 67), height: 10); Skeleton(width: CGFloat(62 + (i * 37) % 48), height: 8) }
                     Spacer()
                     Skeleton(width: 46, height: 10)
                 }
@@ -263,7 +287,6 @@ struct UninstallerSheet: View {
             }
         }
         .card()
-        .accessibilityElement().accessibilityLabel(Text("Reading your apps…"))
     }
 
     private var empty: some View {
@@ -318,7 +341,7 @@ struct UninstallerSheet: View {
             .padding(.top, 14).padding(.bottom, 6)
             Scroller {
                 VStack(spacing: 0) {
-                    FileRow(title: a.kind == .audioPlugin ? String(localized: "Plugins") : String(localized: "Application"), line: shortPath(a.removalURL.deletingLastPathComponent()), size: a.size, on: true, reveal: { actions.reveal(a.removalURL) })
+                    FileRow(title: a.kind == .audioPlugin ? String(localized: "Plugins") : String(localized: "Application"), line: shortPath(a.removalURL.deletingLastPathComponent()), size: measured.contains(a.url) ? a.size : nil, on: true, reveal: { actions.reveal(a.removalURL) })
                     ForEach(Leftover.Kind.allCases, id: \.self) { kind in
                         LeftoverRows(kind: kind, files: leftovers.filter { $0.kind == kind }, kept: $kept) { actions.reveal($0) }
                     }
@@ -379,12 +402,14 @@ struct UninstallerSheet: View {
         let target = target
         app?.uninstallTarget = nil
         guard !demo else {
-            if !loaded, app?.stage.appsLoading != true { apps = Demo.installedApps(); loaded = true }
+            if !loaded, app?.stage.appsLoading != true { apps = Demo.installedApps(); measured = Set(apps.map(\.url)); loaded = true }
             if let target, let found = apps.first(where: { $0.url == target }), selected == nil { select(found) }
             return
         }
         guard let installed = await readInBackground({ Uninstaller.installedApps() }) else { return }
-        apps = installed; loaded = true
+        let known = app?.appSizes ?? [:]
+        apps = installed.map { a in var a = a; a.size = known[a.url] ?? 0; return a }
+        measured = Set(installed.map(\.url).filter { known[$0] != nil }); loaded = true
         if let target {
             // An app outside the usual folders (Downloads, a second drive) is added to the list for this session.
             let path = target.standardizedFileURL.path
@@ -402,10 +427,21 @@ struct UninstallerSheet: View {
 
     private func loadSizes() async {
         // Iterate over a snapshot: `apps` shrinks when an app is uninstalled while sizes are still loading.
-        for a in apps {
-            // Nil once the screen is left: the other apps are not measured for nobody.
-            guard let size = await readInBackground({ Uninstaller.size(of: a) }) else { return }
-            if let i = apps.firstIndex(where: { $0.id == a.id }) { apps[i].size = size }
+        var left = apps.makeIterator()
+        await withTaskGroup(of: (URL, Int64?).self) { group in
+            func measureNext() {
+                guard let a = left.next() else { return }
+                group.addTask { (a.url, await readInBackground { Uninstaller.size(of: a) }) }
+            }
+            for _ in 0..<4 { measureNext() }
+            for await (url, size) in group {
+                // Nil once the screen is left: the other apps are not measured for nobody.
+                guard let size else { continue }
+                app?.appSizes[url] = size
+                measured.insert(url)
+                if let i = apps.firstIndex(where: { $0.url == url }), apps[i].size != size { apps[i].size = size }
+                measureNext()
+            }
         }
     }
 
@@ -468,7 +504,7 @@ struct UninstallerSheet: View {
         let undo: @MainActor () -> Void = {
             Task {
                 app?.say(await actions.putBack(moves))
-                if demo { apps = before } else if let installed = await readInBackground({ Uninstaller.installedApps() }) { apps = installed; await loadSizes() }
+                if demo { apps = before } else if let installed = await readInBackground({ Uninstaller.installedApps() }) { apps = installed; measured = []; await loadSizes() }
             }
         }
         var text = report.failed.isEmpty ? (report.deleted > 0 ? String(localized: "\(a.name) uninstalled") : String(localized: "\(a.name) is in the Trash")) : String(localized: "\(a.name) removed, but \(report.failed.count) items stayed")
@@ -605,7 +641,8 @@ private struct LeftoverRows: View {
 private struct FileRow: View {
     let title: String, line: String
     var warns = false
-    let size: Int64
+    /// Nil while it is being measured.
+    let size: Int64?
     let on: Bool?
     /// Nil for the app itself, which always goes.
     var toggle: (() -> Void)?
@@ -620,7 +657,7 @@ private struct FileRow: View {
                     Text(line).font(DS.Text.small).foregroundStyle(warns ? DS.caution : DS.sub).lineLimit(warns ? 3 : 1).truncationMode(.middle).fixedSize(horizontal: false, vertical: true)
                 }
                 Spacer(minLength: 6)
-                Text(formatSize(size)).font(DS.Text.figureMedium)
+                if let size { Text(formatSize(size)).font(DS.Text.figureMedium) } else { Skeleton(width: 46, height: 10) }
             }
             .padding(.horizontal, 8).padding(.vertical, 7).hoverRow(8)
         }
@@ -633,7 +670,9 @@ private struct FileRow: View {
 /// An app as a row: its icon, when it was last opened, and how much it weighs next to the heaviest.
 struct AppListRow: View {
     let app: InstalledApp
-    let size: Int64, largest: Int64
+    /// Nil while it is being measured.
+    let size: Int64?
+    let largest: Int64
     let narrow: Bool
     let selected: Bool
     let action: () -> Void
@@ -656,8 +695,12 @@ struct AppListRow: View {
                 }
                 .layoutPriority(1)
                 Spacer(minLength: 8)
-                Meter(fraction: Double(size) / Double(max(largest, 1)), height: 5).frame(minWidth: 40, maxWidth: narrow ? 90 : 240)
-                Text(size > 0 ? formatSize(size) : "…").font(DS.Text.figure).frame(width: 62, alignment: .trailing)
+                if let size {
+                    Meter(fraction: Double(size) / Double(max(largest, 1)), height: 5).frame(minWidth: 40, maxWidth: narrow ? 90 : 240)
+                    Text(formatSize(size)).font(DS.Text.figure).frame(width: 62, alignment: .trailing)
+                } else {
+                    Skeleton(width: 46, height: 10)
+                }
             }
             .padding(.horizontal, 16).frame(height: 47)
             .background(selected ? DS.accentWash : .clear)
@@ -671,7 +714,7 @@ struct AppListRow: View {
 /// The same app in the grid.
 struct AppCard: View {
     let app: InstalledApp
-    let size: Int64
+    let size: Int64?
     let selected: Bool
     let action: () -> Void
 
@@ -680,7 +723,7 @@ struct AppCard: View {
             VStack(spacing: 0) {
                 AppIcon(url: app.url, size: 52).padding(.bottom, 8)
                 Text(app.name).font(DS.Text.strong).lineLimit(1)
-                Text(size > 0 ? formatSize(size) : "…").font(DS.Text.smallMedium).monospacedDigit().foregroundStyle(DS.sub)
+                if let size { Text(formatSize(size)).font(DS.Text.smallMedium).monospacedDigit().foregroundStyle(DS.sub) } else { Skeleton(width: 40, height: 8).padding(.vertical, 4) }
             }
             .padding(.top, 14).padding(.bottom, 11).padding(.horizontal, 4).frame(maxWidth: .infinity)
             .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(selected ? DS.accentWash : .clear))
