@@ -134,64 +134,64 @@ public enum HealthAlerts {
     public static func conditions(_ r: Readings, settings s: Settings, state: inout State, now: Date = Date()) -> [Alert] {
         var out: [Alert] = []
         if s.lowDisk, r.storage.total > 0, r.storage.available < s.freeSpaceLimit {
-            out.append(Alert(kind: .lowDisk, key: "lowDisk", title: String(localized: "You are running out of disk space!"),
-                             body: String(localized: "Only \(FileSize.format(r.storage.available)) left on \(r.storage.name). Launch TidyMac to remove unneeded items and reclaim space."),
+            out.append(Alert(kind: .lowDisk, key: "lowDisk", title: String(localized: "The disk is almost full"),
+                             body: String(localized: "\(FileSize.format(r.storage.available)) left on \(r.storage.name). Open TidyMac to make room."),
                              target: "cleanup"))
         }
         if s.trashSize, let t = r.trashSize, t > s.trashLimit {
-            out.append(Alert(kind: .trashSize, key: "trashSize", title: String(localized: "It’s time to empty your Trash!"),
-                             body: String(localized: "The size of files in your Trash (\(FileSize.format(t))) has exceeded the \(FileSize.format(s.trashLimit)) limit you have set."),
+            out.append(Alert(kind: .trashSize, key: "trashSize", title: String(localized: "The Trash exceeds \(FileSize.format(s.trashLimit))"),
+                             body: String(localized: "It holds \(FileSize.format(t)). Empty it to get that space back."),
                              target: "cleanup"))
         }
 
         let p = r.memory.pressureLevel
         if p >= 2 { state.memoryHighSince = state.memoryHighSince ?? now } else { state.memoryHighSince = nil }
         if s.memory, p >= 4 || (p >= 2 && now.timeIntervalSince(state.memoryHighSince ?? now) >= memoryGrace) {
-            let hint = r.topConsumer.map { String(localized: " \($0.name) is using \(FileSize.format($0.bytes)).") } ?? ""
-            out.append(Alert(kind: .memory, key: "memory", title: String(localized: "Heavy memory usage"),
-                             body: String(localized: "You're running out of memory and your Mac may become noticeably slower.\(hint) Consider quitting some applications."),
+            out.append(Alert(kind: .memory, key: "memory", title: String(localized: "Memory is almost full"),
+                             body: r.topConsumer.map { String(localized: "\($0.name) uses \(FileSize.format($0.bytes)). Quitting apps will help your Mac.") }
+                                 ?? String(localized: "Quitting apps will help your Mac."),
                              target: "performance"))
         }
         if s.battery, let h = r.batteryHealth, h < 70 {
-            out.append(Alert(kind: .battery, key: "battery", title: String(localized: "Critical battery health"),
-                             body: String(localized: "Your Mac’s battery capacity has degraded severely (\(h)% of its original capacity). Consider a battery change."),
+            out.append(Alert(kind: .battery, key: "battery", title: String(localized: "The battery should be replaced"),
+                             body: String(localized: "It only holds \(h) % of its original capacity."),
                              target: "activity"))
         }
 
         if s.externalDrives {
             for d in r.externalDrives where d.almostFull {
-                out.append(Alert(kind: .externalFull, key: "externalFull:\(d.name)", title: String(localized: "Connected disk is almost full"),
-                                 body: String(localized: "\(d.name) has \(FileSize.format(d.available)) available. Open Storage Map to see what takes up space on it."),
+                out.append(Alert(kind: .externalFull, key: "externalFull:\(d.name)", title: String(localized: "\(d.name) is almost full"),
+                                 body: String(localized: "\(FileSize.format(d.available)) left. Storage Map shows what takes up space on it."),
                                  target: "spaceLens"))
             }
         }
         let low = r.bluetooth.filter { ($0.lowest ?? 100) <= bluetoothLowLevel }
         if s.bluetooth, !low.isEmpty {
             let names = low.map { "\($0.name) (\($0.lowest ?? 0)%)" }.joined(separator: ", ")
-            out.append(Alert(kind: .bluetoothLow, key: "bluetoothLow", title: String(localized: "Time to juice up!"),
-                             body: String(localized: "Some of your devices are low on battery: \(names). Connect them to a charger before they shut down."),
+            out.append(Alert(kind: .bluetoothLow, key: "bluetoothLow", title: String(localized: "Devices almost out of battery"),
+                             body: String(localized: "\(names). Charge them before they turn off."),
                              target: "smartCare"))
         }
 
         if s.hungApps, !r.hungApps.isEmpty {
             let one = r.hungApps.count == 1, names = r.hungApps.joined(separator: ", ")
-            out.append(Alert(kind: .hungApps, key: "hungApps", title: String(localized: "Non-responsive applications"),
+            out.append(Alert(kind: .hungApps, key: "hungApps", title: String(localized: "Not responding"),
                              body: one
-                                 ? String(localized: "\(names) is not responding. Force quit it from TidyMac's menu, or wait until it responds.")
-                                 : String(localized: "\(names) are not responding. Force quit them from TidyMac's menu, or wait until they respond."),
+                                 ? String(localized: "\(names) is not responding. Wait for it to come back, or force it to quit.")
+                                 : String(localized: "\(names) are not responding. Wait for them to come back, or force them to quit."),
                              target: "performance"))
         }
         if s.heavyChrome, let m = r.chromeMemory, m > chromeLimit(totalMemory: r.memory.total) {
-            out.append(Alert(kind: .heavyChrome, key: "heavyChrome", title: String(localized: "Chrome memory usage is high"),
-                             body: String(localized: "Google Chrome is using \(FileSize.format(m)). High RAM usage may slow down your Mac. Managing your tabs can help free up memory."),
+            out.append(Alert(kind: .heavyChrome, key: "heavyChrome", title: String(localized: "Chrome uses a lot of memory"),
+                             body: String(localized: "Google Chrome uses \(FileSize.format(m)) right now. Closing tabs will help your Mac."),
                              target: "performance"))
         }
         if let trashed = r.trashedApps {
             // The first look only learns what is already there.
             if s.trashedApps, let known = state.trashedApps {
                 for name in trashed where !known.contains(name) {
-                    out.append(Alert(kind: .trashedApp, key: "trashedApp:\(name)", title: String(localized: "Uninstall applications correctly"),
-                                     body: String(localized: "\(name) is in the Trash, but the files it created may still be on your Mac. Scan Applications to remove its leftovers."),
+                    out.append(Alert(kind: .trashedApp, key: "trashedApp:\(name)", title: String(localized: "\(name) may have left files"),
+                                     body: String(localized: "The app is in the Trash, but what it created may still be on your Mac."),
                                      target: "applications"))
                 }
             }
@@ -201,8 +201,8 @@ public enum HealthAlerts {
         if let threats = r.threats { state.threatKeys = threats.map(\.key) }
         if s.threats {
             for t in r.threats ?? [] {
-                out.append(Alert(kind: .threat, key: t.key, title: String(localized: "Check a background item"),
-                                 body: String(localized: "'\(t.name)' is unsigned or runs from an unusual folder. It may well be legitimate: review it in Privacy & Security."),
+                out.append(Alert(kind: .threat, key: t.key, title: String(localized: "A background item to check"),
+                                 body: String(localized: "“\(t.name)” is unsigned or runs from an unusual folder. It may be legitimate."),
                                  target: "protection"))
             }
         }

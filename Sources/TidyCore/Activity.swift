@@ -409,39 +409,39 @@ public struct MacHealth: Sendable {
         var out = assistant(uptime: uptime, driveHealth: driveHealth, apps: apps)
         let storage = knownStorage ?? SystemMonitor.storage()
         if storage.total > 0, storage.available < limits.freeSpaceLimit {
-            out.append(Recommendation(id: "space", title: String(localized: "You are low on space."),
-                                      detail: String(localized: "Only \(FileSize.format(storage.available)) left. Remove unneeded items to reclaim space."),
+            out.append(Recommendation(id: "space", title: String(localized: "The disk is almost full"),
+                                      detail: String(localized: "\(FileSize.format(storage.available)) left. Remove what is no longer used."),
                                       target: .clutter, severe: storage.available < storage.total / 50))
         }
         if let h = knownBattery ?? SystemMonitor.battery()?.healthPercent, h < 70 {
-            out.append(Recommendation(id: "battery", title: String(localized: "Critical battery health."),
-                                      detail: String(localized: "Your battery is in bad condition and should be replaced soon."), target: .smartCare, severe: true))
+            out.append(Recommendation(id: "battery", title: String(localized: "The battery should be replaced"),
+                                      detail: String(localized: "It only holds \(h) % of its original capacity."), target: .smartCare, severe: true))
         }
         if !hasFullDiskAccess {
             out.append(Recommendation(id: "fda", title: String(localized: "Allow Full Disk Access"),
-                                      detail: String(localized: "TidyMac needs it to scan protected folders without repeated prompts."), target: .fullDiskAccess, severe: false))
+                                      detail: String(localized: "TidyMac can then read protected folders without asking each time."), target: .fullDiskAccess, severe: false))
         }
         let cleanups = entries.filter { $0.removed > 0 }
         if cleanups.isEmpty {
-            out.append(Recommendation(id: "smartcare-first", title: String(localized: "Run Full Scan for the first time ever."),
-                                      detail: String(localized: "Quick maintenance that takes care of the essentials."), target: .smartCare, severe: false))
+            out.append(Recommendation(id: "smartcare-first", title: String(localized: "Run your first scan"),
+                                      detail: String(localized: "A few minutes to see what takes up space."), target: .smartCare, severe: false))
         }
         // Only for a Mac that was never checked: a clock is no reason to ask again.
         if !entries.contains(where: { $0.scanned != nil }) {
-            out.append(Recommendation(id: "malware", title: String(localized: "Check your security settings and background items."),
-                                      detail: String(localized: "No scans yet."), target: .protection, severe: false))
+            out.append(Recommendation(id: "malware", title: String(localized: "Check the security of your Mac"),
+                                      detail: String(localized: "Its settings and background items were never checked."), target: .protection, severe: false))
         }
         if let t = trash, t.size > limits.trashLimit {
-            out.append(Recommendation(id: "trash", title: String(localized: "Empty the contents of your Trash Bins."),
-                                      detail: String(localized: "Your Trash holds \(FileSize.format(t.size))."), target: .cleanup, severe: false))
+            out.append(Recommendation(id: "trash", title: String(localized: "Empty the Trash"),
+                                      detail: String(localized: "It holds \(FileSize.format(t.size))."), target: .cleanup, severe: false))
         }
         if (knownPressure ?? SystemMonitor.memory().pressureLevel) >= 4 {
-            out.append(Recommendation(id: "memory", title: String(localized: "Heavy memory usage"),
-                                      detail: String(localized: "Quitting unused apps can help."), target: .performance, severe: false))
+            out.append(Recommendation(id: "memory", title: String(localized: "Memory is almost full"),
+                                      detail: String(localized: "Quitting the apps you do not use helps right away."), target: .performance, severe: false))
         }
         if screenCleaningDue {
-            out.append(Recommendation(id: "screen", title: String(localized: "Your screen deserves some care"),
-                                      detail: String(localized: "Keep your Mac clean inside and out with Screen Cleaning Mode."), target: .screenCleaning, severe: false))
+            out.append(Recommendation(id: "screen", title: String(localized: "Your screen could use a wipe"),
+                                      detail: String(localized: "Last cleaned two weeks ago."), target: .screenCleaning, severe: false))
         }
         return MacHealth(recommendations: skipped.visible(out, now: now))
     }
@@ -450,27 +450,27 @@ public struct MacHealth: Sendable {
     public static func assistant(uptime: TimeInterval, driveHealth: SystemMonitor.DriveHealth?, apps: AppFacts?) -> [Recommendation] {
         var out: [Recommendation] = []
         if driveHealth == .failing {
-            out.append(Recommendation(id: "drive", title: String(localized: "Critical drive health"),
-                                      detail: String(localized: "Avoid data loss by backing up your storage. This drive is in bad condition and should be replaced."),
+            out.append(Recommendation(id: "drive", title: String(localized: "The disk shows signs of wear"),
+                                      detail: String(localized: "Back up your files now, then have it checked."),
                                       target: .backup, severe: true))
         }
         if let updates = apps?.updates, !updates.isEmpty {
             let detail = updates.count == 1
                 ? String(localized: "\(updates[0]) is ready to be updated. Get the latest features and security fixes.")
                 : String(localized: "\(updates.count) apps are ready to be updated. Get the latest features and security fixes.")
-            out.append(Recommendation(id: "updates", title: String(localized: "Install application updates"),
+            out.append(Recommendation(id: "updates", title: String(localized: "\(updates.count) apps can be updated"),
                                       detail: detail,
                                       target: .applications, severe: false))
         }
         if let n = apps?.unusedCount, n > 0 {
-            out.append(Recommendation(id: "unused-apps", title: String(localized: "Uninstall unused apps"),
-                                      detail: String(localized: "You haven't used \(n) of your applications for a very long time. Remove them to free up space."),
+            out.append(Recommendation(id: "unused-apps", title: String(localized: "\(n) apps are no longer used"),
+                                      detail: String(localized: "Not opened for more than six months."),
                                       target: .uninstaller, severe: false))
         }
         // Same week-long cut-off as the menu's Uptime reading.
         if uptime > 7 * 86_400 {
-            out.append(Recommendation(id: "restart", title: String(localized: "Restart your Mac once in a while"),
-                                      detail: String(localized: "It's been \(Int(uptime / 86_400)) days since your last restart. A restart clears memory and finishes pending updates."),
+            out.append(Recommendation(id: "restart", title: String(localized: "Restart your Mac"),
+                                      detail: String(localized: "On for \(Int(uptime / 86_400)) days. A restart clears memory."),
                                       target: .restart, severe: false))
         }
         return out

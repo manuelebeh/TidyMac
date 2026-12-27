@@ -1,20 +1,14 @@
 import SwiftUI
 import TidyCore
 
-extension Color {
-    init(hex: UInt32) {
-        self.init(red: Double((hex >> 16) & 0xFF) / 255, green: Double((hex >> 8) & 0xFF) / 255, blue: Double(hex & 0xFF) / 255)
-    }
-}
-
-/// Sidebar modules, in display order, with each module's palette.
+/// The pages of the window, in the order their scans are listed.
 enum Module: String, CaseIterable, Identifiable {
     case smartCare, cleanup, protection, performance, applications, clutter, spaceLens, myTools, activity
     var id: String { rawValue }
 
     var name: String {
         switch self {
-        case .smartCare: String(localized: "Full Scan")
+        case .smartCare: String(localized: "Overview")
         case .cleanup: String(localized: "Cleanup")
         case .protection: String(localized: "Privacy & Security")
         case .performance: String(localized: "Startup & Maintenance")
@@ -26,111 +20,32 @@ enum Module: String, CaseIterable, Identifiable {
         }
     }
 
-
+    /// One line under the page's name before its first scan, and on hover in the sidebar.
     var tagline: String {
         switch self {
-        case .smartCare: String(localized: "Quick maintenance that takes care of the essentials.")
-        case .cleanup: String(localized: "Remove caches, logs and other junk to reclaim free space.")
-        case .protection: String(localized: "Check security settings, suspicious background items, privacy traces and app permissions.")
-        case .performance: String(localized: "Choose what opens with your Mac, and run maintenance when something is wrong.")
-        case .applications: String(localized: "Take control of your applications. Uninstall, update or remove old application leftovers.")
-        case .clutter: String(localized: "Large files, duplicates, similar photos and old downloads. You choose what goes.")
-        case .spaceLens: String(localized: "Visualize what's taking up the most disk space and clean up your storage quickly.")
-        case .myTools: String(localized: "Each check on its own. Star the ones you use most.")
-        case .activity: String(localized: "See how much space and time TidyMac has saved you.")
+        case .smartCare: String(localized: "Free space, and what TidyMac can give back.")
+        case .cleanup: String(localized: "Caches, logs and leftovers of tools.")
+        case .protection: String(localized: "Protections, traces and permissions")
+        case .performance: String(localized: "What opens with your Mac.")
+        case .applications: String(localized: "Your apps, with everything they keep on your Mac.")
+        case .clutter: String(localized: "You choose what goes.")
+        case .spaceLens: String(localized: "One click to understand, two to go in.")
+        case .myTools: String(localized: "Each check on its own.")
+        case .activity: String(localized: "What TidyMac removed, with a receipt to put it back.")
         }
-    }
-
-    /// What Storage Map shows, under its scan button. The other modules list their own tools on their intro instead.
-    var features: [(String, String)] {
-        guard self == .spaceLens else { return [] }
-        return [("circle.hexagongrid.fill", String(localized: "Visual Storage Map")), ("eye.fill", String(localized: "Hidden Files Uncovered")), ("folder.fill", String(localized: "Large Folders Overview"))]
     }
 
     var symbol: String {
         switch self {
-        case .smartCare: "house.fill"
-        case .cleanup: "trash.fill"
+        case .smartCare: "house"
+        case .cleanup: "bubbles.and.sparkles"
         case .protection: "shield.lefthalf.filled"
-        case .performance: "speedometer"
+        case .performance: "power"
         case .applications: "macwindow"
-        case .clutter: "tray.full.fill"
-        case .spaceLens: "circle.hexagongrid.fill"
-        case .myTools: "wrench.and.screwdriver.fill"
+        case .clutter: "doc.on.doc"
+        case .spaceLens: "chart.pie"
+        case .myTools: "wrench.and.screwdriver"
         case .activity: "clock.arrow.circlepath"
-        }
-    }
-
-    /// Shape of the large glass icon on the intro screen.
-    var iconShape: GlassShape.Kind {
-        switch self {
-        case .cleanup: .circle
-        case .protection: .polygon(8)
-        case .performance: .polygon(5)
-        case .applications: .polygon(6)
-        case .clutter: .clover
-        default: .squircle
-        }
-    }
-
-    var dark: Color {
-        switch self {
-        case .smartCare: Color(hex: 0x260C55)
-        case .cleanup: Color(hex: 0x0C2318)
-        case .protection: Color(hex: 0x521349)
-        case .performance: Color(hex: 0x3A1305)
-        case .applications: Color(hex: 0x1A1A5A)
-        case .clutter: Color(hex: 0x0B2D33)
-        case .spaceLens: Color(hex: 0x190A52)
-        case .myTools: Color(hex: 0x1E1530)
-        case .activity: Color(hex: 0x111C2B)
-        }
-    }
-
-    var light: Color {
-        switch self {
-        case .smartCare: Color(hex: 0x8E1FA2)
-        case .cleanup: Color(hex: 0x3F812D)
-        case .protection: Color(hex: 0xC33A86)
-        case .performance: Color(hex: 0xC4621D)
-        case .applications: Color(hex: 0x3D5BD8)
-        case .clutter: Color(hex: 0x2E7E78)
-        case .spaceLens: Color(hex: 0x5728CC)
-        case .myTools: Color(hex: 0x56406F)
-        case .activity: Color(hex: 0x305177)
-        }
-    }
-
-    var accent: Color {
-        switch self {
-        case .smartCare: Color(hex: 0xE352D3)
-        case .cleanup: Color(hex: 0x7BD65C)
-        case .protection: Color(hex: 0xFF79BA)
-        case .performance: Color(hex: 0xFFAA4E)
-        case .applications: Color(hex: 0x72A2FF)
-        case .clutter: Color(hex: 0x62D6C8)
-        case .spaceLens: Color(hex: 0xA27DFF)
-        case .myTools: Color(hex: 0xD58BF0)
-        case .activity: Color(hex: 0x7FB2E5)
-        }
-    }
-
-    var progressTitle: String {
-        switch self {
-        case .cleanup: String(localized: "Looking for junk...")
-        case .protection: String(localized: "Checking your Mac's protection...")
-        case .performance: String(localized: "Analyzing your Mac...")
-        case .applications: String(localized: "Looking at your apps...")
-        case .clutter: String(localized: "Sorting through your files...")
-        default: String(localized: "Scanning your Mac...")
-        }
-    }
-
-    var actionTitle: String {
-        switch self {
-        case .cleanup: String(localized: "Clean")
-        case .clutter, .applications, .protection: String(localized: "Remove")
-        default: String(localized: "Run")
         }
     }
 
@@ -141,16 +56,38 @@ enum Module: String, CaseIterable, Identifiable {
         case .performance: PerformanceEngine()
         case .applications: ApplicationsEngine()
         case .clutter: ClutterEngine(root: clutterRoot)
-        default: SmartCareEngine()
+        case .smartCare, .spaceLens, .myTools, .activity: SmartCareEngine()
         }
     }
 }
 
-/// Settings › General › Reduce Motion. Read on every use, so a change applies at the next redraw.
+/// Every curve of the window. Settings › General › Reduce Motion is read on each use, so a change applies at the next
+/// redraw, and everything then appears where it ends up.
 enum Motion {
     static var reduced: Bool { GeneralSettings.reducesMotion(system: NSWorkspace.shared.accessibilityDisplayShouldReduceMotion) }
     /// The animation, or none when motion is reduced.
     static func animation(_ a: Animation) -> Animation? { reduced ? nil : a }
+
+    /// What changes scale: the disk bar looking closer, a folder of the map filling it.
+    static let zoom = Animation.timingCurve(0.7, 0, 0.3, 1, duration: zoomTime)
+    static let zoomTime = 0.7
+    /// Sizes and totals rolling to their new value.
+    static let numbers = Animation.easeOut(duration: 0.4)
+    static let page = Animation.timingCurve(0.2, 0.9, 0.3, 1, duration: 0.42)
+    /// Rows folding, one after the other, as what they stood for leaves.
+    static let fold = Animation.spring(response: 0.38, dampingFraction: 0.92)
+    /// Ticks, switches and tabs.
+    static let toggle = Animation.spring(response: 0.34, dampingFraction: 0.86)
+    static let gauge = Animation.timingCurve(0.3, 1, 0.3, 1, duration: 0.6)
+    static let popover = Animation.timingCurve(0.2, 1.2, 0.4, 1, duration: 0.26)
+    static let push = Animation.timingCurve(0.2, 0.9, 0.3, 1, duration: 0.3)
+    static let hover = Animation.easeOut(duration: 0.15)
+    static let fade = Animation.easeOut(duration: 0.22)
+}
+
+/// Changes something with one of the curves above, or at once when motion is reduced.
+@MainActor func animate<Result>(_ curve: Animation, _ change: () throws -> Result) rethrows -> Result {
+    try withAnimation(Motion.animation(curve), change)
 }
 
 /// "Play sounds for main TidyMac actions": a system sound when a scan or a cleanup finishes.
@@ -160,88 +97,43 @@ enum Sounds {
     private static func play(_ name: String) { if GeneralSettings.playsSounds() { NSSound(named: name)?.play() } }
 }
 
-struct GlassShape: Shape {
-    enum Kind { case circle, squircle, polygon(Int), clover }
-    let kind: Kind
-
-    func path(in rect: CGRect) -> Path {
-        switch kind {
-        case .circle: return Circle().path(in: rect)
-        case .squircle: return RoundedRectangle(cornerRadius: rect.width * 0.26, style: .continuous).path(in: rect)
-        case .polygon(let n): return Self.roundedPolygon(n, in: rect, corner: rect.width * 0.12)
-        case .clover:
-            // Four overlapping rounded lobes.
-            var p = Path()
-            let s = rect.width * 0.62
-            for (dx, dy) in [(0.0, 0.0), (1.0, 0.0), (0.0, 1.0), (1.0, 1.0)] {
-                p.addRoundedRect(in: CGRect(x: rect.minX + dx * (rect.width - s), y: rect.minY + dy * (rect.height - s), width: s, height: s),
-                                 cornerSize: CGSize(width: s * 0.42, height: s * 0.42), style: .continuous)
-            }
-            p.addRect(rect.insetBy(dx: rect.width * 0.18, dy: rect.height * 0.18))
-            return p
-        }
-    }
-
-    static func roundedPolygon(_ n: Int, in rect: CGRect, corner: CGFloat) -> Path {
-        let c = CGPoint(x: rect.midX, y: rect.midY), r = min(rect.width, rect.height) / 2
-        let rotation = n % 2 == 0 ? Double.pi / Double(n) : -Double.pi / 2
-        let pts = (0..<n).map { i -> CGPoint in
-            let a = rotation + Double(i) * 2 * .pi / Double(n)
-            return CGPoint(x: c.x + r * cos(a), y: c.y + r * sin(a))
-        }
-        func lerp(_ a: CGPoint, _ b: CGPoint, _ d: CGFloat) -> CGPoint {
-            let len = hypot(b.x - a.x, b.y - a.y), t = min(d / len, 0.5)
-            return CGPoint(x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t)
-        }
-        var p = Path()
-        for i in 0..<n {
-            let prev = pts[(i + n - 1) % n], cur = pts[i], next = pts[(i + 1) % n]
-            let a = lerp(cur, prev, corner), b = lerp(cur, next, corner)
-            i == 0 ? p.move(to: a) : p.addLine(to: a)
-            p.addQuadCurve(to: b, control: cur)
-        }
-        p.closeSubpath()
-        return p
-    }
-}
-
 /// A loop driven by the clock instead of a repeating `withAnimation`. A repeating animation started in `onAppear`
 /// also animates every layout change in the same transaction, forever: the sidebar rows then drift up and down.
-/// `content` receives a wave that goes 0 → 1 → 0 once per `period`, and the raw phase (0..<1).
+/// `content` receives the phase (0..<1), which stays at 0 when motion is reduced.
 struct Cycle<Content: View>: View {
     var period: Double
-    var paused = false
-    @ViewBuilder let content: (_ wave: Double, _ phase: Double) -> Content
+    @ViewBuilder let content: (_ phase: Double) -> Content
 
     var body: some View {
-        TimelineView(.animation(paused: paused || Motion.reduced)) { timeline in
-            let phase = Motion.reduced ? 0 : timeline.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: period) / period
-            content((1 - cos(2 * .pi * phase)) / 2, phase)
+        TimelineView(.animation(paused: Motion.reduced)) { timeline in
+            content(Motion.reduced ? 0 : timeline.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: period) / period)
         }
     }
 }
 
 extension MacHealth.State {
-    /// The glow behind the Mac in the menu header.
-    var glow: Color {
+    var isGood: Bool {
         switch self {
-        case .excellent: Color(hex: 0x85E3F3)
-        case .good: Color(hex: 0xA2F6F2)
-        case .normal: Color(hex: 0x82FFB4)
-        case .requiresAttention: Color(hex: 0xFFEF62)
-        case .critical: Color(hex: 0xFFB662)
-        }
-    }
-
-    /// On the dark module backgrounds; the light-mode tray needs a darker green to stay readable.
-    func color(_ scheme: ColorScheme = .dark) -> Color {
-        switch self {
-        case .excellent, .good: scheme == .dark ? Color(hex: 0x7EE8C8) : Color(hex: 0x1E9E77)
-        case .normal: scheme == .dark ? .yellow : Color(hex: 0xB07D00)
-        case .requiresAttention: .orange
-        case .critical: .red
+        case .excellent, .good, .normal: true
+        case .requiresAttention, .critical: false
         }
     }
 }
 
-func formatSize(_ b: Int64) -> String { FileSize.format(b) }
+/// A size as the window writes it: one decimal in gigabytes, none below. The same number of digits everywhere keeps
+/// the columns still while the figures roll.
+func formatSize(_ bytes: Int64) -> String {
+    let (value, digits, unit): (Double, Int, UnitInformationStorage) = switch bytes {
+    case 999_950_000_000...: (Double(bytes) / 1e12, bytes % 1_000_000_000_000 == 0 ? 0 : 1, .terabytes)
+    case 999_500_000...: (Double(bytes) / 1e9, 1, .gigabytes)
+    case 1_000_000...: (Double(bytes) / 1e6, 0, .megabytes)
+    case 1...: (max(Double(bytes) / 1e3, 1), 0, .kilobytes)
+    default: (0, 0, .gigabytes)
+    }
+    return Measurement(value: value, unit: unit).formatted(.measurement(width: .abbreviated, usage: .asProvided, numberFormatStyle: .number.precision(.fractionLength(digits))))
+}
+
+/// "3 days ago", in the words of the person's language.
+func relative(_ date: Date, now: Date = Date()) -> String {
+    now.timeIntervalSince(date) < 60 ? String(localized: "just now") : RelativeDateTimeFormatter().localizedString(for: date, relativeTo: now)
+}

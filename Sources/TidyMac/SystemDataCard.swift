@@ -1,65 +1,86 @@
 import SwiftUI
 import TidyCore
 
-/// "Hidden in System Data": what the grey part of the disk bar holds that can be checked or freed, one row each,
-/// with the place in TidyMac (or System Settings) that deals with it. Opened from the System Data legend on the Overview.
-struct SystemDataPanel: View {
-    @ObservedObject var app: AppState
-    /// Closes the panel; called before any button takes the user elsewhere.
-    var close: () -> Void = {}
-    /// The last measurement, shown at once when the panel opens again while a new one runs.
-    @MainActor private static var last: [SystemData.Entry] = []
-    @State private var entries: [SystemData.Entry] = SystemDataPanel.last
-    @State private var measuring = true
+/// What System Data holds, measured part by part, and what can be done about each.
+@MainActor
+final class SystemDataModel: ObservableObject {
+    private let demo: Bool
+    /// The last measurement, shown at once when the page opens again while a new one runs.
+    private static var last: [SystemData.Entry] = []
+    @Published private(set) var entries: [SystemData.Entry]
+    @Published private(set) var measuring = false
 
-    /// Apple's Apple Intelligence & Siri settings.
-    static let appleIntelligenceSettings = URL(string: "x-apple.systempreferences:com.apple.Siri-Settings.extension")!
-
-    /// What macOS manages on its own first, then the largest.
-    private var sorted: [SystemData.Entry] {
-        let fixed: [SystemData.Kind] = [.snapshots, .appleIntelligence]
-        return entries.filter { fixed.contains($0.kind) }.sorted { fixed.firstIndex(of: $0.kind)! < fixed.firstIndex(of: $1.kind)! }
-            + entries.filter { !fixed.contains($0.kind) }.sorted { ($0.size ?? 0) > ($1.size ?? 0) }
+    init(demo: Bool) {
+        self.demo = demo
+        entries = demo ? Demo.systemData : Self.last
     }
 
-    var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            VStack(alignment: .leading, spacing: 4) {
-                HStack(spacing: 8) {
-                    Text("Hidden in System Data").font(.system(size: 15, weight: .semibold))
-                    if measuring { ProgressView().controlSize(.small) }
-                }
-                Text("What macOS counts as System Data that you can check or free.")
-                    .font(.system(size: 12.5)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-            }
-            .padding(.horizontal, DS.Space.card).padding(.top, 18).padding(.bottom, 6)
-            ForEach(Array(sorted.enumerated()), id: \.element.id) { i, entry in
-                if i > 0 { Divider().padding(.leading, 68) }
-                SystemDataRow(row: row(entry))
-            }
-            Divider()
-            Button { close(); app.openStorageMap(at: Paths.library) } label: {
-                HStack(spacing: 6) {
-                    Text("Explore the rest of your Library in Storage Map")
-                    Image(systemName: "arrow.right")
-                }
-                .font(.system(size: 12.5, weight: .medium))
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.horizontal, DS.Space.card).padding(.vertical, 14)
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain).foregroundStyle(Color.accentColor)
+    func measure() async {
+        guard !demo else { return }
+        measuring = true
+        for await measured in SystemData.measure() { animate(Motion.gauge) { entries = measured }; Self.last = measured }
+        measuring = false
+    }
+
+    struct Row: Identifiable {
+        let id: String
+        let title: String, short: String, detail: String
+        /// Nil when no size can be known.
+        let bytes: Int64?
+        let color: Color, text: Color
+        /// Names and sizes under the detail.
+        var parts: [(String, String)] = []
+        var button: String?
+        var action: () -> Void = {}
+    }
+
+    /// The parts with a size, the largest first, then those without one. What is left of `total` comes at the top: macOS, and
+    /// what apps keep in the Library.
+    func rows(total: Int64, found: [ResultItem], app: AppState) -> [Row] {
+        let known = SystemData.without(found, in: entries, home: demo ? SpaceLensDemo.home : Paths.home).filter { $0.size == nil || $0.size! >= SystemData.minimumSize }
+        var left = total
+        var out: [Row] = []
+        let colors: [(Color, Color)] = [(DS.s1, .white), (DS.s2, .white), (DS.s3, DS.onLight), (DS.s4, DS.onLight)]
+        for entry in known.sorted(by: { ($0.size ?? -1) > ($1.size ?? -1) }) {
+            // The parts cannot add up to more than the whole: files may be shared, or have changed between two readings.
+            let bytes = entry.size.map { min($0, left) }
+            left -= bytes ?? 0
+            out.append(row(entry, bytes: bytes, colors[out.count % colors.count], app))
         }
-        .frame(width: 500)
-        .animation(Motion.animation(.easeOut(duration: 0.25)), value: entries)
-        .task {
-            measuring = true
-            for await measured in SystemData.measure() { entries = measured; Self.last = measured }
-            measuring = false
+        out.insert(Row(id: "rest", title: String(localized: "macOS and data of your apps"), short: "macOS",
+                       detail: measuring ? String(localized: "Measuring…") : String(localized: "The system, its updates, and what apps file in your Library."), bytes: max(left, 0), color: DS.s5, text: .white,
+                       button: String(localized: "View in the Map")) { app.openStorageMap(at: Paths.library) }, at: 0)
+        return out
+    }
+
+    private func row(_ e: SystemData.Entry, bytes: Int64?, _ color: (Color, Color), _ app: AppState) -> Row {
+        func make(_ title: String, _ short: String, _ detail: String, parts: [(String, String)] = [], button: String? = nil, action: @escaping () -> Void = {}) -> Row {
+            Row(id: e.id, title: title, short: short, detail: bytes == nil && e.kind != .snapshots ? String(localized: "Size needs Full Disk Access") : detail, bytes: bytes,
+                color: color.0, text: color.1, parts: parts, button: button, action: action)
+        }
+        let review = String(localized: "Review")
+        switch e.kind {
+        case .snapshots:
+            return make(String(localized: "Time Machine snapshots"), String(localized: "Snapshots"),
+                        e.count == 0 ? String(localized: "None on this Mac right now") : String(localized: "\(e.count) local snapshots. macOS removes them when space runs low."),
+                        button: e.removable == 0 ? nil : String(localized: "Manage")) { app.openTool("timeMachineSnapshot") }
+        case .appleIntelligence:
+            return make("Apple Intelligence", "Apple Intelligence", String(localized: "Its models, by Apple's figures. macOS frees them when Apple Intelligence is turned off."),
+                        parts: e.models.filter { $0.bytes > 0 }.map { (Self.title($0.kind), formatSize($0.bytes)) }, button: String(localized: "Open System Settings")) { app.actions.open(SettingsPane.appleIntelligence) }
+        case .caches:
+            return make(String(localized: "Caches and logs"), String(localized: "Caches"), String(localized: "Apps make them again when needed."), button: review) { app.openTool("systemJunk") }
+        case .developer:
+            return make(String(localized: "Developer files"), String(localized: "Development"), String(localized: "Simulators, SDKs and Docker's disk."), button: review) { app.openTool("developerJunk") }
+        case .localModels:
+            return make(String(localized: "Downloaded AI models"), String(localized: "AI models"), String(localized: "Models downloaded with Ollama, LM Studio or Hugging Face tools."), button: review) { app.openTool("aiClutter") }
+        case .deviceFiles:
+            return make(String(localized: "iPhone and iPad files"), "iPhone", String(localized: "Local backups and update files of your devices."), button: review) { app.openTool("deviceFiles") }
+        case .swap:
+            return make(String(localized: "Swap and sleep image"), String(localized: "Swap"), String(localized: "Depends on the apps you have open. A restart gives part of it back."), button: String(localized: "Restart...")) { app.sheet = .restart }
         }
     }
 
-    private func modelTitle(_ kind: AppleModels.Kind) -> String {
+    private static func title(_ kind: AppleModels.Kind) -> String {
         switch kind {
         case .core: String(localized: "Core Apple Intelligence models")
         case .image: String(localized: "Image generation models")
@@ -68,99 +89,84 @@ struct SystemDataPanel: View {
         case .spatialPhotos: String(localized: "Spatial Photos models")
         }
     }
+}
 
-    private func row(_ e: SystemData.Entry) -> SystemDataRow.Model {
-        let review = String(localized: "Review")
-        func size(_ text: String = String(localized: "Size needs Full Disk Access")) -> String { e.size.map { formatSize($0) } ?? text }
-        switch e.kind {
-        case .snapshots:
-            return .init(symbol: "clock.arrow.circlepath", tint: Color(hex: 0x2FB5A5), title: String(localized: "Time Machine snapshots"),
-                         detail: e.count == 0 ? String(localized: "None on this Mac right now") : String(localized: "\(e.count) snapshots"),
-                         info: String(localized: "While your backup drive is away, Time Machine keeps snapshots on this disk. macOS removes them when space runs low. Removing them does not touch your backups."),
-                         button: e.removable == 0 ? nil : review) { close(); app.openTool("timeMachineSnapshot") }
-        case .appleIntelligence:
-            return .init(symbol: NSImage(systemSymbolName: "apple.intelligence", accessibilityDescription: nil) != nil ? "apple.intelligence" : "sparkles",
-                         tint: Color(hex: 0x8E6CE0), title: String(localized: "Apple Intelligence models"),
-                         detail: String(localized: "About \(size()) (Apple's figure)"),
-                         info: String(localized: "The models behind Apple Intelligence, as macOS records them. macOS protects them, so no app can remove them directly, and you may get back less than this: macOS already counts part of it as free space. macOS takes the space back when Apple Intelligence is turned off in System Settings."),
-                         breakdown: e.models.map { (modelTitle($0.kind), $0.bytes > 0 ? formatSize($0.bytes) : String(localized: "None")) }
-                             + [(String(localized: "Total"), size())],
-                         button: String(localized: "Manage")) { close(); NSWorkspace.shared.open(Self.appleIntelligenceSettings) }
-        case .caches:
-            return .init(symbol: "archivebox.fill", tint: Module.cleanup.tint, title: String(localized: "Caches and logs"), detail: size(),
-                         info: String(localized: "Data apps keep to load faster, and the logs they write. Apps rebuild what they need."),
-                         button: review) { close(); app.openTool("systemJunk") }
-        case .developer:
-            return .init(symbol: "hammer.fill", tint: Color(hex: 0x4F8EF7), title: String(localized: "Developer files"), detail: size(),
-                         info: String(localized: "Xcode build data, device support files, simulators and Docker's disk."),
-                         button: review) { close(); app.openTool("developerJunk") }
-        case .localModels:
-            return .init(symbol: "cpu", tint: Color(hex: 0xE0729B), title: String(localized: "Downloaded AI models"), detail: size(),
-                         info: String(localized: "Models downloaded with Ollama, LM Studio or Hugging Face tools."),
-                         button: review) { close(); app.openTool("aiClutter") }
-        case .deviceFiles:
-            return .init(symbol: "iphone", tint: Color(hex: 0x5B8DEF), title: String(localized: "iPhone and iPad files"), detail: size(),
-                         info: String(localized: "Local backups of your iPhone and iPad, and the update files your Mac downloaded for them."),
-                         button: review) { close(); app.openTool("deviceFiles") }
-        case .swap:
-            return .init(symbol: "memorychip", tint: Module.spaceLens.tint, title: String(localized: "Swap and sleep image"), detail: size(),
-                         info: String(localized: "Memory macOS moved to disk when RAM ran short, and the copy of memory it keeps for sleep. macOS manages both. Restarting gives back the swap space."),
-                         button: nil) {}
+/// System Data cut in its parts, in the bar.
+struct SystemDataBar: View {
+    let rows: [SystemDataModel.Row]
+    @Binding var hovered: String?
+
+    var body: some View {
+        GeometryReader { geo in
+            let sized = rows.filter { ($0.bytes ?? 0) > 0 }
+            let placed = DiskLayout.place(sized.map { .init(id: $0.id, bytes: $0.bytes ?? 0) })
+            ZStack(alignment: .topLeading) {
+                DS.window
+                ForEach(Array(zip(sized, placed)), id: \.0.id) { row, place in
+                    let width = max(place.width * geo.size.width - 2, 1)
+                    Rectangle().fill(row.color)
+                        .overlay(alignment: .bottomLeading) {
+                            VStack(alignment: .leading, spacing: 0) { Text(row.short).font(DS.Text.label); Text(formatSize(row.bytes ?? 0)).font(DS.Text.badge) }
+                                .foregroundStyle(row.text).fixedSize().padding(.leading, 8).padding(.bottom, 7)
+                                .opacity(width > max(56, CGFloat(row.short.count) * 6.4 + 14) ? 1 : 0)
+                        }
+                        .frame(width: width, height: DS.Size.bar).clipShape(RoundedRectangle(cornerRadius: 3))
+                        .opacity(hovered == nil || hovered == "system" || hovered == "sys:" + row.id ? 1 : 0.4)
+                        .offset(x: place.start * geo.size.width)
+                        .onHover { hovered = $0 ? "sys:" + row.id : nil }
+                        .accessibilityElement().accessibilityLabel(Text(verbatim: "\(row.title), \(formatSize(row.bytes ?? 0))"))
+                }
+            }
+            .clipShape(RoundedRectangle(cornerRadius: DS.Size.barRadius, style: .continuous))
+            .animation(Motion.animation(Motion.fade), value: hovered)
         }
     }
 }
 
-/// One line of the card: badge, name with an (i) that explains it, what was found, and what to do about it.
-struct SystemDataRow: View {
-    struct Model {
-        let symbol: String, tint: Color, title: String, detail: String, info: String
-        /// Lines shown under the explanation, name and value; the last one reads as the total.
-        var breakdown: [(String, String)] = []
-        let button: String?
-        let action: () -> Void
-    }
-
-    let row: Model
-    @State private var showInfo = false
+/// The same parts as rows: what each is, and where to deal with it.
+struct SystemDataList: View {
+    @ObservedObject var app: AppState
+    @ObservedObject var model: SystemDataModel
+    let rows: [SystemDataModel.Row]
+    @Binding var hovered: String?
 
     var body: some View {
-        HStack(spacing: DS.Space.item) {
-            IconChip(symbol: row.symbol, tint: row.tint, size: 34)
-            VStack(alignment: .leading, spacing: 2) {
-                HStack(spacing: 6) {
-                    Text(row.title).font(.system(size: 13.5, weight: .semibold))
-                    Button { showInfo = true } label: { Image(systemName: "info.circle").foregroundStyle(.secondary) }
-                        .buttonStyle(.plain).help(row.info)
-                        .popover(isPresented: $showInfo) { details }
-                }
-                Text(row.detail).font(.system(size: 12.5)).foregroundStyle(.secondary).monospacedDigit()
-            }
-            Spacer(minLength: 8)
-            if let button = row.button {
-                Button(button, action: row.action).buttonStyle(SecondaryButtonStyle()).fixedSize()
-            }
-        }
-        .padding(.horizontal, DS.Space.card).padding(.vertical, 12)
-    }
-
-    private var details: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text(row.info).fixedSize(horizontal: false, vertical: true)
-            if !row.breakdown.isEmpty {
-                VStack(spacing: 6) {
-                    ForEach(Array(row.breakdown.enumerated()), id: \.offset) { i, line in
-                        if i == row.breakdown.count - 1 { Divider() }
-                        HStack {
-                            Text(line.0)
-                            Spacer(minLength: 12)
-                            Text(line.1).foregroundStyle(i == row.breakdown.count - 1 ? .primary : .secondary).monospacedDigit()
-                        }
-                        .fontWeight(i == row.breakdown.count - 1 ? .semibold : .regular)
+        Scroller {
+            VStack(alignment: .leading, spacing: 0) {
+                VStack(spacing: 0) {
+                    ForEach(Array(rows.enumerated()), id: \.element.id) { i, row in
+                        if i > 0 { Hairline() }
+                        line(row)
                     }
                 }
-                .font(.system(size: 12.5))
+                .card()
+                if let space = app.disk.purgeable, space > 0 {
+                    Text("\(formatSize(space)) of the disk is purgeable: macOS clears it by itself when space runs low, and already counts it as free.")
+                        .font(DS.Text.small).foregroundStyle(DS.sub).lineSpacing(3).fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: 640, alignment: .leading).padding(.horizontal, 4).padding(.top, 10)
+                }
             }
+            .pageMargins(top: 2)
         }
-        .padding().frame(width: 320)
+    }
+
+    private func line(_ row: SystemDataModel.Row) -> some View {
+        HStack(spacing: 13) {
+            Swatch(kind: .color(row.color)).opacity(row.bytes == nil ? 0 : 1)
+            VStack(alignment: .leading, spacing: 0) {
+                Text(row.title).font(DS.Text.strong)
+                Text(row.parts.isEmpty ? row.detail : row.parts.map { "\($0.0) \($0.1)" }.joined(separator: ", ")).font(DS.Text.small).foregroundStyle(DS.sub).lineLimit(2)
+                    .help(row.detail)
+            }
+            Spacer(minLength: 8)
+            if let button = row.button { Button(button, action: row.action).buttonStyle(.small) }
+            Text(row.bytes.map(formatSize) ?? "").font(DS.Text.figure).rolls(row.bytes).frame(width: 74, alignment: .trailing)
+        }
+        .padding(.leading, 16).padding(.trailing, 14).padding(.vertical, 8).frame(minHeight: 54)
+        .hoverRow()
+        .opacity(hovered == nil || hovered == "sys:" + row.id ? 1 : 0.4)
+        .onHover { hovered = $0 ? "sys:" + row.id : nil }
+        .animation(Motion.animation(Motion.fade), value: hovered)
+        .accessibilityElement(children: .contain)
     }
 }

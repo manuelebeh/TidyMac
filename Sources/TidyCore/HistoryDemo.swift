@@ -40,3 +40,50 @@ public enum HistoryDemo {
         return rows.map { Receipt(id: UUID(), date: now.addingTimeInterval(-$0.0 * 86_400), moves: [], deleted: $0.1) }
     }
 }
+
+extension HistoryDemo {
+    /// Ten months of a made-up history, for the chart and the receipts of the History page.
+    public static func page(now: Date = Date(), calendar: Calendar = .current) -> (entries: [History.Entry], receipts: [Receipt]) {
+        // Days ago, hour, then what went: junk, apps and files in GB, and how many items.
+        let runs: [(Double, Int, Double, Double, Double, Int)] = [
+            (290, 10, 11.2, 3.1, 4.3, 140), (262, 9, 4.4, 1.8, 0, 61), (229, 18, 3.6, 0, 6.2, 42), (198, 12, 4.1, 0, 0, 77), (139, 20, 7.7, 2.5, 2.2, 95), (111, 8, 2.6, 4.7, 0, 38),
+            (81, 8, 2.8, 0, 0, 31), (66, 12, 1.9, 3.5, 0, 24), (59, 19, 0.7, 0, 2, 9), (42, 14, 6.2, 0, 0, 64), (30, 17, 0, 8.4, 0, 9), (22, 9, 11.5, 0, 0, 118), (10, 20, 0, 0, 3.6, 14),
+            (6, 11, 5.1, 0, 0, 88), (3, 15, 0, 1.8, 0, 5), (2, 18, 2.4, 0, 0, 52),
+        ]
+        func date(_ days: Double, _ hour: Int) -> Date { calendar.date(bySettingHour: hour, minute: 4, second: 0, of: now.addingTimeInterval(-days * 86_400)) ?? now }
+        var entries: [History.Entry] = [], receipts: [Receipt] = []
+        for (days, hour, junk, apps, files, items) in runs {
+            var categories: [String: History.Stat] = [:]
+            if junk > 0 { categories[ActivityCategory.systemJunk.rawValue] = .init(items: items, bytes: gb(junk)) }
+            if apps > 0 { categories[ActivityCategory.applicationsUninstalled.rawValue] = .init(items: max(items / 5, 1), bytes: gb(apps)) }
+            if files > 0 { categories[ActivityCategory.largeFiles.rawValue] = .init(items: max(items / 3, 1), bytes: gb(files)) }
+            let deleted = days == 2 ? 0.5 : days == 22 ? 1.4 : 0
+            var entry = History.Entry(date: date(days, hour), items: items, trashed: gb(junk + apps + files - deleted), deleted: gb(deleted), reclaimed: deleted > 0 ? gb(deleted) : nil, categories: categories)
+            let paths = apps > 0 && junk == 0 ? ["/Applications/Ancien Carnet.app", "~/Library/Application Support/Ancien Carnet"]
+                : files > 0 && junk == 0 ? ["~/Movies/anniversaire (1).mov", "~/Downloads/presentation-v2.zip"] : ["~/Library/Caches/com.partition.player", "~/Library/Logs/Studio Audio"]
+            let id = UUID()
+            // The two latest still wait in the Trash; it was emptied after the others.
+            let waits = days <= 3
+            receipts.append(Receipt(id: id, date: entry.date, moves: waits ? moves(paths, receipt: id, bytes: gb(junk + apps + files)) : [], deleted: waits ? [] : paths))
+            entry.receipt = id
+            if days == 6 { entry.source = "cli" }
+            entries.append(entry)
+        }
+        entries.append(History.Entry(date: now.addingTimeInterval(-3 * 3_600), items: 0, categories: [ActivityCategory.malwares.rawValue: .init(items: 0, bytes: 0)], scanned: 128, threats: 0))
+        return (entries, receipts.sorted { $0.date > $1.date })
+    }
+
+    private static func moves(_ paths: [String], receipt: UUID, bytes: Int64) -> [TrashMove] {
+        guard let identity = FileIdentity.read(URL(fileURLWithPath: "/")) else { return [] }
+        return paths.map { TrashMove(receipt: receipt, itemID: $0, title: ($0 as NSString).lastPathComponent, original: $0, trashed: "", identity: identity, folder: "demo", bytes: bytes / Int64(paths.count), category: nil) }
+    }
+}
+
+extension RemovalLog {
+    /// What the demo's Storage Map removed.
+    public static func demo(now: Date = Date()) -> [Entry] {
+        [("Installer.dmg", 1.8, 0.2), ("DerivedData", 4.2, 1), (Demo.text("birthday (1).mov", "anniversaire (1).mov"), 2.1, 10), ("node_modules", 0.9, 22)].map {
+            Entry(date: now.addingTimeInterval(-$0.2 * 86_400), path: "/Users/demo/\($0.0)", size: Demo.gigabytes($0.1), error: nil)
+        }
+    }
+}

@@ -90,7 +90,7 @@ final class TrayController: NSObject {
         monitors = []
         item.button?.highlight(false)
         panel.orderOut(nil)
-        // Ends TrayView, which stops the fast readings and closes the detail panel.
+        // Ends TrayView, which stops the fast readings.
         host.rootView = AnyView(EmptyView())
     }
 
@@ -105,7 +105,7 @@ final class TrayController: NSObject {
             let swallow = MainActor.assumeIsolated { () -> Bool in
                 guard let self else { return false }
                 if escape { self.close(); return true }
-                // Clicks in the panel, its detail panel or on the menu bar item (which toggles) keep it open.
+                // Clicks in the panel, in a menu it opened or on the menu bar item (which toggles) keep it open.
                 let mine = [self.panel] + (self.panel.childWindows ?? []) + [self.item.button?.window].compactMap { $0 }
                 if !mine.contains(where: { $0 === window }) { self.close() }
                 return false
@@ -119,13 +119,5 @@ final class TrayController: NSObject {
         guard needs != attention else { return }
         attention = needs
         item.button?.image = MenuBarIcon.image(attention: needs)
-    }
-
-    /// The Settings item of the app menu, which works without a SwiftUI scene around the caller.
-    static func openSettings() {
-        shared?.close()
-        guard let menu = NSApp.mainMenu?.items.first?.submenu, let i = menu.items.firstIndex(where: { $0.keyEquivalent == "," }) else { return }
-        NSApp.activate(ignoringOtherApps: true)
-        menu.performActionForItem(at: i)
     }
 }

@@ -107,6 +107,10 @@ public struct ResultItem: Identifiable, Hashable, Sendable {
     var costsNothing: Bool
     /// Only says how things are: the screen gives it no box and no safety level.
     public internal(set) var isInformation = false
+    /// A setting that could not be read, which is not the same as one that is off.
+    public internal(set) var isUnread = false
+    /// The file that stays because this one looks like it, to show the two together.
+    public internal(set) var kept: URL?
     /// The result group the item was found in (set by `ResultGroup`); History counts by it.
     public var category: String?
     /// Space that only goes when every item named in `users` is removed: a layer two Ollama models have in common.
@@ -270,6 +274,9 @@ public struct ActionReport: Sendable {
         let back = Set(restored.map(\.itemID)).subtracting(waiting)
         succeeded.removeAll { back.contains($0.id) }
     }
+
+    /// Forgets what was not done, once the person has seen it.
+    public mutating func clearFailures() { failed = []; needsAccess = []; busy = []; notStarted = [] }
 
     /// "2 GB moved to the Trash · 300 MB deleted", or nothing when no size is known.
     public var summary: String {

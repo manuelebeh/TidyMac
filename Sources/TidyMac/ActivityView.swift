@@ -2,223 +2,77 @@ import AppKit
 import SwiftUI
 import TidyCore
 
-/// History: what TidyMac has done for the Mac so far. Mac Health and recommendations live on the Overview.
-/// A scrolling page of cards in two rows: storage and time, security and recent runs.
+/// History: how much TidyMac removed, week by week or month by month, and a receipt for each run, from which what is still
+/// in the Trash can be put back.
 struct ActivityScreen: View {
     @ObservedObject var app: AppState
-    @State private var summary: ActivitySummary
-    @State private var recent: [History.Entry]
-    @State private var receipts: [Receipt]
-    @State private var putBackResult: PutBackReport?
+    @State private var entries: [History.Entry] = []
+    @State private var receipts: [UUID: Receipt] = [:]
+    /// Receipts whose files are no longer in the Trash.
+    @State private var emptied: Set<UUID> = []
+    @State private var loaded = false
+    @State private var period = HistoryChart.Period.week
+    /// The bar the receipts are limited to.
+    @State private var chosen: Date?
+    @State private var open: Date?
 
     init(app: AppState) {
         self.app = app
-        // `--demo`: a made-up History, already loaded so that a still picture has it.
-        let entries = app.demo ? HistoryDemo.entries() : nil
-        _summary = State(initialValue: entries.map { ActivitySummary($0) } ?? ActivitySummary())
-        _recent = State(initialValue: entries.map { Array($0.suffix(6).reversed()) } ?? [])
-        _receipts = State(initialValue: app.demo ? HistoryDemo.receipts() : [])
+        guard app.demo else { return }
+        // Already loaded, so that a still picture has it.
+        let page = app.stage.noHistory ? (entries: [], receipts: []) : HistoryDemo.page()
+        _entries = State(initialValue: page.entries); _loaded = State(initialValue: true)
+        _receipts = State(initialValue: Dictionary(uniqueKeysWithValues: page.receipts.map { ($0.id, $0) }))
+        _emptied = State(initialValue: Set(page.receipts.filter(\.waiting.isEmpty).map(\.id)))
+        _open = State(initialValue: page.entries.dropLast().last?.date)
     }
+
+    private var summary: ActivitySummary { ActivitySummary(entries) }
+    private var buckets: [HistoryChart.Bucket] { HistoryChart.buckets(entries, by: period) }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            ScreenHeader(title: String(localized: "History"),
-                         subtitle: summary.since.map { String(localized: "From \($0.formatted(date: .abbreviated, time: .omitted))") }) { EmptyView() }
-                .headerPadding()
-            // A still picture renders once and has no scrolling: it gets the cards as they are.
-            if app.demoSnapshot { cards } else { ScrollView { cards } }
-        }
-        .task { reload() }
-    }
-
-    private var cards: some View {
-        VStack(alignment: .leading, spacing: DS.Space.section) {
-            row { storageCard; timeCard }
-            row { malwareCard; recentCard }
-            if !receipts.isEmpty { receiptsCard }
-        }
-        .pagePadding()
-    }
-
-    /// Two cards side by side, the same height.
-    private func row<A: View>(@ViewBuilder _ content: () -> A) -> some View {
-        HStack(alignment: .top, spacing: DS.Space.section) { content() }.fixedSize(horizontal: false, vertical: true)
-    }
-
-    private func reload() {
-        guard !app.demo else { return }
-        summary = ActivitySummary()
-        recent = Array(History.entries.suffix(6).reversed())
-        receipts = Array(Receipts.all().prefix(6))
-    }
-
-    private var receiptsCard: some View {
-        HistoryCard(title: String(localized: "Receipts"), symbol: "doc.text",
-                    info: String(localized: "What your last 50 runs removed. What is still in the Trash can be put back; what was deleted cannot. Older runs stay in the history, without Put Back.")) {
-            VStack(spacing: 0) {
-                ForEach(Array(receipts.enumerated()), id: \.element.id) { i, receipt in
-                    receiptRow(receipt)
-                    if i < receipts.count - 1 { Divider().padding(.vertical, 10) }
-                }
-                if let putBackResult { PutBackSummary(result: putBackResult).padding(.top, 10) }
-            }
-        }
-    }
-
-    private func receiptRow(_ receipt: Receipt) -> some View {
-        let names = receipt.moves.map(\.title) + receipt.deleted.map { ($0 as NSString).lastPathComponent }
-        return HStack(spacing: 12) {
-            VStack(alignment: .leading, spacing: 1) {
-                Text(receipt.date.formatted(date: .abbreviated, time: .shortened)).font(.system(size: 13, weight: .medium))
-                Text(names.prefix(3).joined(separator: ", ")).font(.system(size: 11.5)).foregroundStyle(.secondary).lineLimit(1)
-            }
-            Spacer(minLength: 8)
-            if !receipt.waiting.isEmpty {
-                Button("Put Back") { putBack(receipt) }.help(receipt.waiting.map(\.original).prefix(10).joined(separator: "\n"))
-            }
-            // A still picture cannot draw a button, and a made-up receipt has nothing to export.
-            if !app.demo { Button("Export...") { export(receipt) } }
-        }
-    }
-
-    private func putBack(_ receipt: Receipt) {
-        let moves = receipt.waiting
-        Task {
-            putBackResult = await Task.detached { PutBack.run(moves) }.value
-            reload()
-        }
-    }
-
-    private func export(_ receipt: Receipt) {
-        let panel = NSSavePanel()
-        panel.nameFieldStringValue = "TidyMac-\(receipt.date.formatted(.iso8601.year().month().day())).json"
-        guard panel.runModal() == .OK, let url = panel.url else { return }
-        do { try Receipts.export(receipt, to: url) } catch { NSAlert(error: error).runModal() }
-    }
-
-    // MARK: Row 1: storage and time
-
-    private static func color(_ part: ActivityCategory.Storage) -> Color {
-        switch part {
-        case .systemJunk: Module.cleanup.tint
-        case .applications: Module.applications.tint
-        case .personalFiles: Module.clutter.tint
-        }
-    }
-
-    private var storageCard: some View {
-        HistoryCard(title: String(localized: "Removed with TidyMac"), symbol: "internaldrive.fill",
-                    info: String(localized: "The size of everything you remove with TidyMac, from junk files to uninstalled apps. What went to the Trash takes up space until you empty it. Freed space is what the disk was measured to gain after a deletion, so it can be lower.")) {
-            if summary.removed == 0 {
-                CardEmpty(message: String(localized: "Clean up storage and see what you removed add up."),
-                          action: String(localized: "Go to the Overview")) { app.module = .smartCare }
+        VStack(spacing: 0) {
+            PageHeader(title: Module.activity.name) { EmptyView() }
+            if entries.isEmpty {
+                if loaded || app.stillRender {
+                    EmptyState(art: .chart, symbol: "clock.arrow.circlepath", title: String(localized: "Nothing yet"),
+                               message: String(localized: "What you remove with TidyMac shows up here, with a receipt to put it all back."), actionTitle: String(localized: "Run a Full Scan"), primary: true) { app.scanEverything() }
+                        .padding(.bottom, 44).frame(maxHeight: .infinity)
+                } else { Spacer() }
             } else {
-                VStack(alignment: .leading, spacing: DS.Space.item) {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(formatSize(summary.removed)).font(.system(size: 30, weight: .semibold)).monospacedDigit()
-                        Delta(text: String(localized: "+\(formatSize(summary.removedThisMonth)) this month"))
+                Scroller {
+                    VStack(alignment: .leading, spacing: 0) {
+                        total.padding(.bottom, 12)
+                        WeekChart(buckets: buckets, period: period, since: entries.first?.date, chosen: $chosen).padding(.bottom, 8)
+                        Text(whereItWent.joined(separator: " · ")).font(DS.Text.small).foregroundStyle(DS.sub).fixedSize(horizontal: false, vertical: true).padding(.horizontal, 4).padding(.bottom, 18)
+                        list
                     }
-                    VStack(alignment: .leading, spacing: 2) {
-                        ForEach(whereItWent, id: \.self) { Text($0).font(.system(size: 12)).foregroundStyle(.secondary) }
-                    }
-                    let total = max(Double(summary.removed), 1)
-                    UsageBar(segments: summary.removedBy.filter { $0.1 > 0 }.map { .init(fraction: Double($0.1) / total, color: Self.color($0.0)) }, height: 8)
-                    VStack(spacing: 8) {
-                        ForEach(summary.removedBy, id: \.0) { part, bytes in
-                            HStack(spacing: 8) {
-                                Circle().fill(Self.color(part)).frame(width: 8, height: 8)
-                                Text(part.title).font(.system(size: 12.5))
-                                Spacer()
-                                Text(formatSize(bytes)).font(.system(size: 12.5, weight: .medium)).monospacedDigit()
-                            }
-                        }
-                    }
+                    .pageMargins(top: 0)
                 }
             }
         }
+        .task { await reload() }
+        .onChange(of: period) { _ in chosen = nil }
     }
 
-
-    private var timeCard: some View {
-        HistoryCard(title: String(localized: "Total Time Saved"), symbol: "stopwatch.fill",
-                    info: String(localized: "TidyMac estimates the time you’ve saved by skipping manual Mac maintenance: figuring out what to remove, where to find it, and removing it. Each cleanup, including Full Scan, adds to your total here.")) {
-            if summary.minutesSaved == 0 {
-                CardEmpty(message: String(localized: "Start using TidyMac to see your recent time saved."),
-                          action: String(localized: "Go to the Overview")) { app.module = .smartCare }
-            } else {
-                VStack(alignment: .leading, spacing: DS.Space.item) {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(ActivitySummary.format(minutes: summary.minutesSaved)).font(.system(size: 30, weight: .semibold))
-                        Delta(text: String(localized: "+\(ActivitySummary.format(minutes: summary.minutesThisMonth)) this month"))
-                    }
-                    Text(summary.timeSavedHint).font(.system(size: 12.5)).foregroundStyle(.secondary)
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text("Saved by Activity").font(.system(size: 11.5, weight: .semibold)).foregroundStyle(.secondary)
-                        ForEach(summary.savedBy.prefix(3), id: \.0) { c, m in
-                            HStack {
-                                Text(c.title).font(.system(size: 12.5)).lineLimit(1)
-                                Spacer()
-                                Text(ActivitySummary.format(minutes: m)).font(.system(size: 12.5, weight: .medium)).monospacedDigit()
-                            }
-                        }
-                    }
-                }
-            }
+    private var total: some View {
+        let summary = summary
+        return HStack(spacing: 10) {
+            Hero(figure: formatSize(summary.removed), detail: summary.since.map { since in
+                summary.removedThisMonth > 0 ? String(localized: "removed with TidyMac since \(Self.month(since)), \(formatSize(summary.removedThisMonth)) of it this month")
+                    : String(localized: "removed with TidyMac since \(Self.month(since))")
+            } ?? "")
+            SegmentedPills(label: String(localized: "Period"), choices: [.init(value: .week, title: String(localized: "Weeks")), .init(value: .month, title: String(localized: "Months"))], selection: $period, width: 84)
         }
     }
 
-    // MARK: Row 2: security and recent runs
-
-    private var malwareCard: some View {
-        HistoryCard(title: String(localized: "Background Item Checks"), symbol: "hand.raised.fill",
-                    info: String(localized: "TidyMac counts how many background items were checked and how many looked suspicious - whether through Full Scan, Privacy & Security or the Suspicious Background Items tool.")) {
-            if summary.malwareScans == 0 {
-                CardEmpty(message: String(localized: "No scans yet. It’s time to protect your Mac."),
-                          action: String(localized: "Go to Privacy & Security")) { app.module = .protection }
-            } else {
-                VStack(alignment: .leading, spacing: DS.Space.item) {
-                    Text("\(summary.itemsScanned) items").font(.system(size: 30, weight: .semibold))
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text("Check History").font(.system(size: 11.5, weight: .semibold)).foregroundStyle(.secondary)
-                        factRow("magnifyingglass", String(localized: "\(summary.malwareScans) scans run"))
-                        factRow(summary.threatsFound == 0 ? "checkmark.shield.fill" : "exclamationmark.triangle.fill",
-                                summary.threatsFound == 0 ? String(localized: "Nothing suspicious found") : String(localized: "\(summary.threatsFound) suspicious items found"),
-                                tint: summary.threatsFound == 0 ? DS.safe : DS.caution)
-                        if let d = summary.lastMalwareScan {
-                            factRow("clock", String(localized: "Last scan \(RelativeDateTimeFormatter().localizedString(for: d, relativeTo: Date()))"))
-                        }
-                    }
-                }
-            }
-        }
+    static func month(_ date: Date) -> String {
+        Calendar.current.isDate(date, equalTo: Date(), toGranularity: .year) ? date.formatted(.dateTime.month(.wide)) : date.formatted(.dateTime.month(.wide).year())
     }
 
-    private func factRow(_ symbol: String, _ text: String, tint: Color = .secondary) -> some View {
-        HStack(spacing: 8) {
-            Image(systemName: symbol).font(.system(size: 11.5, weight: .semibold)).foregroundStyle(tint).frame(width: 16)
-            Text(text).font(.system(size: 12.5))
-        }
-    }
-
-    private var recentCard: some View {
-        HistoryCard(title: String(localized: "Recent Activity"), symbol: "clock.arrow.circlepath",
-                    info: String(localized: "Your latest runs, with the time each one saved.")) {
-            if recent.isEmpty {
-                CardEmpty(message: String(localized: "What you do with TidyMac will show up here."),
-                          action: String(localized: "See All Tools")) { app.module = .myTools }
-            } else {
-                VStack(spacing: 0) {
-                    ForEach(Array(recent.enumerated()), id: \.offset) { i, e in
-                        entryRow(e)
-                        if i < recent.count - 1 { Divider().padding(.vertical, 13) }
-                    }
-                }
-            }
-        }
-    }
-
-    /// What became of the total, leaving out what did not happen.
+    /// What became of the total, leaving out what did not happen. Only a deletion can give space back.
     private var whereItWent: [String] {
+        let summary = summary
         var lines: [String] = []
         if summary.trashed > 0 { lines.append(String(localized: "\(formatSize(summary.trashed)) moved to the Trash")) }
         if summary.deleted > 0 { lines.append(String(localized: "\(formatSize(summary.deleted)) deleted")) }
@@ -228,89 +82,273 @@ struct ActivityScreen: View {
         return lines
     }
 
-    private func entryRow(_ e: History.Entry) -> some View {
-        let scan = e.scanned != nil
-        let parts = (e.categories ?? [:]).compactMap { k, v in ActivityCategory(rawValue: k).map { ($0, v.bytes) } }.sorted { $0.1 > $1.1 }
-        let title: String = scan ? ActivityCategory.malwares.title
-            : parts.first.map { parts.count > 1 ? "\($0.0.title) +\(parts.count - 1)" : $0.0.title } ?? String(localized: "\(e.items) items done")
-        let result: String = scan
-            ? ((e.threats ?? 0) == 0 ? String(localized: "Nothing suspicious found") : String(localized: "\(e.threats ?? 0) suspicious items found"))
-            : e.removed > 0 ? formatSize(e.removed) : String(localized: "\(e.items) items done")
-        return HStack(spacing: 12) {
-            IconChip(symbol: scan ? "hand.raised.fill" : "sparkles", tint: scan ? Module.protection.tint : Module.cleanup.tint, size: 30)
-            VStack(alignment: .leading, spacing: 1) {
-                Text(title).font(.system(size: 13, weight: .medium)).lineLimit(1)
-                Text(e.date.formatted(date: .abbreviated, time: .shortened) + (e.source == "cli" ? " · " + String(localized: "from the Terminal") : ""))
-                    .font(.system(size: 11.5)).foregroundStyle(.secondary)
-            }
-            Spacer(minLength: 8)
-            VStack(alignment: .trailing, spacing: 1) {
-                Text(result).font(.system(size: 12.5, weight: .medium)).monospacedDigit().lineLimit(1)
-                if !scan, e.minutesSaved > 0 {
-                    Text(ActivitySummary.format(minutes: e.minutesSaved)).font(.system(size: 11.5)).foregroundStyle(.secondary)
-                }
-            }
-        }
+    // MARK: Receipts
+
+    private var shown: [History.Entry] {
+        let newest = Array(entries.reversed())
+        guard let chosen, let bucket = buckets.first(where: { $0.start == chosen }) else { return Array(newest.prefix(60)) }
+        return newest.filter { bucket.contains($0.date) }
     }
-}
 
-/// One History card: a small icon and title on top (with an optional info popover), then its content.
-struct HistoryCard<Content: View>: View {
-    let title: String
-    let symbol: String
-    var tint: Color = DS.glyph
-    var info: String? = nil
-    var trailing: AnyView = AnyView(EmptyView())
-    @ViewBuilder var content: Content
-    @State private var showInfo = false
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: DS.Space.section) {
-            HStack(spacing: 10) {
-                Image(systemName: symbol).font(.system(size: 13, weight: .semibold)).foregroundStyle(.secondary).frame(width: 18)
-                Text(title).font(.system(size: 13.5, weight: .semibold)).lineLimit(1)
-                Spacer(minLength: 8)
-                trailing
-                if let info {
-                    Button { showInfo = true } label: { Image(systemName: "info.circle").foregroundStyle(.secondary) }
-                        .buttonStyle(.plain).help(info)
-                        .popover(isPresented: $showInfo) { Text(info).padding().frame(width: 280) }
-                }
-            }
-            content.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+    @ViewBuilder private var list: some View {
+        let shown = shown
+        HStack(spacing: 10) {
+            Text(chosen.map { String(localized: "Receipts, \(WeekChart.name($0, period))") } ?? String(localized: "Receipts")).font(DS.Text.smallStrong).foregroundStyle(DS.sub).accessibilityAddTraits(.isHeader)
+            Spacer()
+            if chosen != nil { Button("Show All") { animate(Motion.fold) { chosen = nil } }.buttonStyle(LinkButton(small: true)) }
+            if !receipts.isEmpty { Button("Export Receipts...") { exportAll() }.buttonStyle(LinkButton(small: true)) }
         }
-        .padding(DS.Space.card)
-        .frame(maxWidth: .infinity, minHeight: 210, alignment: .topLeading)
+        .padding(.horizontal, 4).padding(.bottom, 7)
+        VStack(spacing: 0) {
+            if shown.isEmpty { Text("Nothing removed in this period.").foregroundStyle(DS.sub).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 18).padding(.vertical, 16) }
+            ForEach(Array(shown.enumerated()), id: \.element.date) { i, entry in
+                if i > 0 { Hairline() }
+                row(entry)
+            }
+        }
         .card()
     }
-}
 
-/// What a card shows before there is anything to count: a sentence, and a way to start.
-struct CardEmpty: View {
-    var symbol: String? = nil
-    var tint: Color = DS.glyph
-    var title: String? = nil
-    let message: String
-    var action: String? = nil
-    var run: () -> Void = {}
-
-    var body: some View {
-        VStack(spacing: 10) {
-            if let symbol { IconChip(symbol: symbol, tint: tint, size: 40) }
-            if let title { Text(title).font(.system(size: 14, weight: .semibold)) }
-            Text(message).font(.system(size: 12.5)).foregroundStyle(.secondary).multilineTextAlignment(.center)
-                .fixedSize(horizontal: false, vertical: true)
-            if let action { Button(action, action: run).buttonStyle(SecondaryButtonStyle()).padding(.top, 4) }
+    private func row(_ entry: History.Entry) -> some View {
+        let receipt = entry.receipt.flatMap { receipts[$0] }, isOpen = open == entry.date
+        return VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 0) {
+                Button { animate(Motion.fold) { open = isOpen ? nil : entry.date } } label: {
+                    HStack(spacing: 12) {
+                        Image(systemName: "chevron.right").font(.system(size: 11, weight: .semibold)).foregroundStyle(DS.ter).rotationEffect(.degrees(isOpen ? 90 : 0)).frame(width: 14)
+                        VStack(alignment: .leading, spacing: 0) {
+                            Text(entry.date.formatted(.dateTime.day().month(.wide).hour().minute())).font(DS.Text.strong)
+                            Text(Self.what(entry)).font(DS.Text.small).foregroundStyle(DS.sub).lineLimit(1)
+                        }
+                        Spacer(minLength: 8)
+                        if entry.removed > 0 { Text(formatSize(entry.removed)).font(DS.Text.figure) }
+                    }
+                    .padding(.horizontal, 14).padding(.vertical, 10)
+                }
+                .buttonStyle(RowButton(radius: 0)).accessibilityElement(children: .combine).accessibilityValue(isOpen ? Text("Open") : Text("Folded"))
+                state(entry, receipt).frame(minWidth: 112).padding(.leading, 6)
+            }
+            .padding(.trailing, 14).hoverRow()
+            .contextMenu { if let receipt { Button("Export...") { export(receipt) } } }
+            if isOpen { details(entry, receipt).padding(.leading, 42).padding(.trailing, 14).padding(.bottom, 12).transition(.opacity) }
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .padding(.vertical, 8)
+    }
+
+    @ViewBuilder private func state(_ entry: History.Entry, _ receipt: Receipt?) -> some View {
+        if entry.scanned != nil {
+            let threats = entry.threats ?? 0
+            StatusTag(text: threats == 0 ? String(localized: "Nothing suspicious") : String(localized: "\(threats) to check"), kind: threats == 0 ? .safe : .caution)
+        } else if let receipt {
+            if receipt.moves.isEmpty, !app.demo { EmptyView() }
+            else if !receipt.moves.isEmpty, receipt.waiting.isEmpty { Text("Put back").font(DS.Text.smallStrong).foregroundStyle(DS.sub) }
+            else if emptied.contains(receipt.id) { Text("Trash emptied").font(DS.Text.smallStrong).foregroundStyle(DS.sub).padding(.horizontal, 11).frame(height: DS.Size.small).background(Capsule().fill(DS.fill)) }
+            else { Button { putBack(receipt) } label: { Text("Put Back").frame(minWidth: 90) }.buttonStyle(.small) }
+        }
+    }
+
+    /// "52 items, junk files", with where the run came from when it was not the app.
+    static func what(_ e: History.Entry) -> String {
+        if let scanned = e.scanned { return String(localized: "Background items, \(scanned) checked") }
+        let names = (e.categories ?? [:]).compactMap { k, v in ActivityCategory(rawValue: k).map { ($0, v.bytes) } }.sorted { ($0.1, $1.0.rawValue) > ($1.1, $0.0.rawValue) }.prefix(2).map(\.0.noun).joined(separator: ", ")
+        if e.source == "cli" { return names.isEmpty ? String(localized: "\(e.items) items, from the Terminal") : String(localized: "\(e.items) items, \(names), from the Terminal") }
+        return names.isEmpty ? String(localized: "\(e.items) items") : String(localized: "\(e.items) items, \(names)")
+    }
+
+    private func details(_ entry: History.Entry, _ receipt: Receipt?) -> some View {
+        let paths = (receipt.map { $0.moves.map(\.original) + $0.deleted } ?? []).map { Paths.abbreviate(URL(fileURLWithPath: $0.replacingOccurrences(of: "~", with: Paths.home.path))) }
+        var lines = Array(paths.prefix(12))
+        if paths.count > 12 { lines.append(String(localized: "And \(paths.count - 12) more")) }
+        if entry.scanned != nil { lines.append(String(localized: "Agents and daemons of your apps and of your account")) }
+        else if receipt == nil { lines.append(String(localized: "TidyMac keeps the receipts of the last 50 cleanups. This one was cleared, its total still counts.")) }
+        let parts = [entry.trashed > 0 ? String(localized: "\(formatSize(entry.trashed)) moved to the Trash") : nil, entry.deleted > 0 ? String(localized: "\(formatSize(entry.deleted)) deleted") : nil,
+                     entry.evicted > 0 ? String(localized: "\(formatSize(entry.evicted)) kept only in iCloud") : nil, entry.reclaimed.flatMap { $0 > 0 ? String(localized: "\(formatSize($0)) of disk space freed") : nil }].compactMap { $0 }
+        if !parts.isEmpty { lines.append(parts.joined(separator: " · ")) }
+        return VStack(alignment: .leading, spacing: 4) {
+            ForEach(Array(lines.enumerated()), id: \.offset) { Text($0.element).lineLimit(2).truncationMode(.middle).textSelection(.enabled) }
+        }
+        .font(DS.Text.code).foregroundStyle(DS.sub)
+    }
+
+    // MARK: Actions
+
+    private func reload() async {
+        guard !app.demo else { return }
+        entries = History.entries
+        if let found = await readInBackground({ () -> ([Receipt], Set<UUID>) in
+            let all = Receipts.all()
+            // Nothing of the run is left in a Trash: it was emptied since.
+            return (all, Set(all.filter { r in !r.waiting.isEmpty && !r.waiting.contains { Paths.exists(URL(fileURLWithPath: $0.trashed)) } }.map(\.id)))
+        }) {
+            receipts = Dictionary(found.0.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first }); emptied = found.1
+        }
+        loaded = true
+    }
+
+    private func putBack(_ receipt: Receipt) {
+        Task {
+            let result = await app.actions.putBack(receipt.waiting)
+            app.say(result)
+            if app.demo { animate(Motion.fold) { entries.removeAll { $0.receipt == receipt.id } } } else { await reload() }
+        }
+    }
+
+    private func export(_ receipt: Receipt) {
+        guard !app.demo else { return }
+        let panel = NSSavePanel()
+        panel.nameFieldStringValue = Self.fileName(receipt)
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        do { try Receipts.export(receipt, to: url) } catch { app.say(error.localizedDescription, caution: true) }
+    }
+
+    /// Every receipt shown, one file each, in the folder the person picks.
+    private func exportAll() {
+        guard !app.demo else { return }
+        let list = shown.compactMap { $0.receipt.flatMap { receipts[$0] } }
+        let panel = NSOpenPanel()
+        panel.canChooseDirectories = true; panel.canChooseFiles = false; panel.canCreateDirectories = true
+        panel.prompt = String(localized: "Export")
+        guard !list.isEmpty, panel.runModal() == .OK, let folder = panel.url else { return }
+        do {
+            for receipt in list { try Receipts.export(receipt, to: folder.appendingPathComponent(Self.fileName(receipt))) }
+            app.say(String(localized: "\(list.count) receipts saved in \(folder.lastPathComponent)"))
+        } catch { app.say(error.localizedDescription, caution: true) }
+    }
+
+    private static func fileName(_ receipt: Receipt) -> String {
+        "TidyMac-\(receipt.date.formatted(.iso8601.year().month().day()))-\(receipt.id.uuidString.prefix(4)).json"
     }
 }
 
-struct Delta: View {
-    let text: String
-    var body: some View {
-        Label(text, systemImage: "arrow.up.right").font(.system(size: 12, weight: .medium)).foregroundStyle(DS.safe)
-            .help("Monthly change")
+extension ActivityCategory {
+    /// What a run removed, inside a sentence.
+    var noun: String {
+        switch self {
+        case .systemJunk: String(localized: "junk files")
+        case .mailAttachments: String(localized: "mail attachments")
+        case .trashBin: String(localized: "the Trash")
+        case .privacyItems: String(localized: "privacy traces")
+        case .appPermissions: String(localized: "permissions")
+        case .backgroundItems: String(localized: "background items")
+        case .loginItems: String(localized: "login items")
+        case .maintenanceTasks: String(localized: "maintenance")
+        case .leftovers: String(localized: "leftovers")
+        case .installers: String(localized: "installers")
+        case .applicationsUpdated: String(localized: "app updates")
+        case .applicationsUninstalled: String(localized: "apps")
+        case .duplicates: String(localized: "duplicates")
+        case .largeFiles: String(localized: "large files")
+        case .similarImages: String(localized: "similar images")
+        case .downloads: String(localized: "downloads")
+        case .malwares: String(localized: "background items")
+        case .spaceLens: String(localized: "files from Storage Map")
+        }
     }
+}
+
+/// What was removed each week or month, in stacked bars. The pointer reads a bar, a click limits the receipts to it.
+struct WeekChart: View {
+    let buckets: [HistoryChart.Bucket]
+    let period: HistoryChart.Period
+    let since: Date?
+    @Binding var chosen: Date?
+    @State private var hovered: Date?
+
+    private var read: HistoryChart.Bucket? { (hovered ?? chosen).flatMap { date in buckets.first { $0.start == date } } }
+
+    private struct Part: Identifiable { let id: String; let title: String; let color: Color; let bytes: (HistoryChart.Bucket) -> Int64 }
+
+    private var parts: [Part] {
+        let all = [
+            Part(id: "junk", title: String(localized: "Junk files"), color: DS.accent, bytes: \.junk), Part(id: "apps", title: String(localized: "Applications"), color: DS.s2, bytes: \.applications),
+            Part(id: "files", title: String(localized: "Your files"), color: DS.s3, bytes: \.files), Part(id: "other", title: String(localized: "Other"), color: DS.s4, bytes: \.other),
+        ]
+        // Runs of old versions did not say what they removed: a part of their own, only when there are some.
+        return buckets.contains { $0.other > 0 } ? all : Array(all.prefix(3))
+    }
+
+    static func name(_ start: Date, _ period: HistoryChart.Period) -> String {
+        period == .month ? start.formatted(.dateTime.month(.wide).year()) : String(localized: "week of \(start.formatted(.dateTime.day().month(.wide)))")
+    }
+
+    private func label(_ b: HistoryChart.Bucket) -> String {
+        if period == .month { return b.start.formatted(.dateTime.month(.abbreviated)) }
+        return b.contains(Date()) ? String(localized: "This week") : b.start.formatted(.dateTime.day().month(.abbreviated))
+    }
+
+    var body: some View {
+        let read = read
+        VStack(spacing: 16) {
+            HStack(alignment: .top, spacing: 22) {
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(read.map { Self.name($0.start, period).capitalizedFirst } ?? (period == .week ? String(localized: "Last 12 weeks") : since.map { String(localized: "Since \(ActivityScreen.month(max($0, buckets.first?.start ?? $0)))") } ?? "")).font(DS.Text.small).foregroundStyle(DS.sub)
+                    let total = read?.total ?? buckets.reduce(0) { $0 + $1.total }
+                    Text(total == 0 ? String(localized: "Nothing removed") : formatSize(total)).font(.system(size: 17, weight: .semibold, design: .rounded).monospacedDigit()).rolls(total)
+                }
+                Spacer()
+                ForEach(parts) { part in
+                    let bytes = read.map(part.bytes) ?? buckets.reduce(0) { $0 + part.bytes($1) }
+                    VStack(alignment: .leading, spacing: 0) {
+                        HStack(spacing: 7) { Swatch(kind: .color(part.color), size: 8); Text(part.title).font(DS.Text.small).foregroundStyle(DS.sub) }
+                        Text(bytes == 0 ? String(localized: "None") : formatSize(bytes)).font(DS.Text.figure).foregroundStyle(bytes == 0 ? DS.sub : DS.ink).padding(.leading, 15).rolls(bytes)
+                    }
+                    .frame(minWidth: 104, alignment: .leading)
+                }
+            }
+            .frame(height: 38, alignment: .top)
+            chart.frame(height: 170)
+        }
+        .padding(.horizontal, 18).padding(.top, 15).padding(.bottom, 12)
+        .card()
+    }
+
+    private var chart: some View {
+        let scale = HistoryChart.scale(for: buckets.map(\.total).max() ?? 0), largest = buckets.max { $0.total < $1.total }?.start
+        let room: CGFloat = 126, foot: CGFloat = 26
+        func height(_ bytes: Int64) -> CGFloat { CGFloat(Double(bytes) / Double(scale.top)) * room }
+        return ZStack(alignment: .bottomLeading) {
+            ForEach([0] + scale.lines, id: \.self) { line in
+                Rectangle().fill(DS.line).frame(height: 1).overlay(alignment: .topTrailing) { if line > 0 { Text(formatSize(line)).font(DS.Text.small).foregroundStyle(DS.sub).fixedSize().offset(y: -17) } }
+                    .offset(y: -foot - height(line))
+            }
+            .accessibilityHidden(true)
+            HStack(spacing: 0) {
+                ForEach(buckets) { bucket in
+                    let on = read?.start == bucket.start, tall = bucket.total > 0 ? max(height(bucket.total), 4) : 0
+                    Button { animate(Motion.fold) { chosen = chosen == bucket.start ? nil : bucket.start } } label: {
+                        ZStack(alignment: .bottom) {
+                            RoundedRectangle(cornerRadius: 8, style: .continuous).fill(on ? DS.fill : .clear)
+                            VStack(spacing: 2) {
+                                ForEach(parts.reversed().filter { $0.bytes(bucket) > 0 }) { part in Rectangle().fill(part.color).frame(height: max(height(part.bytes(bucket)) - 1, 2)) }
+                            }
+                            .frame(width: 26, height: tall, alignment: .bottom).clipShape(UnevenCorners(left: 4, right: 4, topOnly: true)).padding(.bottom, foot).opacity(read == nil || on ? 1 : 0.4)
+                            if on || (read == nil && bucket.total > 0 && (bucket.start == largest || bucket.start == buckets.last?.start)) {
+                                Text(formatSize(bucket.total)).font(DS.Text.figureSmall).fixedSize().padding(.horizontal, 4).background(on ? .clear : DS.card).padding(.bottom, foot + tall + 4)
+                            }
+                            Text(label(bucket)).font(on ? DS.Text.smallStrong : DS.Text.small).foregroundStyle(on ? DS.ink : DS.sub).lineLimit(1).minimumScaleFactor(0.7).padding(.bottom, 4)
+                        }
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    }
+                    .buttonStyle(RowButton())
+                    .onHover { hovered = $0 ? bucket.start : (hovered == bucket.start ? nil : hovered) }
+                    .accessibilityLabel(Text(verbatim: spoken(bucket))).accessibilityAddTraits(chosen == bucket.start ? .isSelected : [])
+                }
+            }
+            .padding(.trailing, 56)
+            .animation(Motion.animation(Motion.gauge), value: buckets)
+            .animation(Motion.animation(Motion.hover), value: read?.start)
+        }
+        .frame(maxHeight: .infinity, alignment: .bottom)
+        .accessibilityElement(children: .contain).accessibilityLabel(Text("What was removed over time"))
+    }
+
+    private func spoken(_ b: HistoryChart.Bucket) -> String {
+        let name = Self.name(b.start, period)
+        guard b.total > 0 else { return "\(name): \(String(localized: "Nothing removed"))" }
+        return "\(name): \(formatSize(b.total)). " + parts.filter { $0.bytes(b) > 0 }.map { "\($0.title) \(formatSize($0.bytes(b)))" }.joined(separator: ", ")
+    }
+}
+
+extension String {
+    /// "week of 5 October" at the start of a line.
+    var capitalizedFirst: String { prefix(1).uppercased() + dropFirst() }
 }

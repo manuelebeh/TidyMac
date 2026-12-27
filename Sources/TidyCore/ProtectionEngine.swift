@@ -66,10 +66,12 @@ public struct ProtectionEngine: ScanEngine {
         var items = securityChecks.compactMap { check -> ResultItem? in
             let status = results[check.id].map { $0.status == 0 ? check.status($0.output) : .unknown } ?? .unknown
             guard status != .on else { return nil }
-            return ResultItem(id: "security:\(check.id)", title: check.title,
-                              subtitle: status == .off ? check.offAdvice : String(localized: "TidyMac could not read this setting."),
-                              action: .open(URL(string: check.settings)!), selectedByDefault: false,
-                              badge: status == .off ? String(localized: "Off") : String(localized: "Unknown"))
+            var item = ResultItem(id: "security:\(check.id)", title: check.title,
+                                  subtitle: status == .off ? check.offAdvice : String(localized: "TidyMac could not read this setting."),
+                                  action: .open(URL(string: check.settings)!), selectedByDefault: false,
+                                  badge: status == .off ? String(localized: "Off") : String(localized: "Unknown"))
+            item.isUnread = status == .unknown
+            return item
         }
         if !xprotect.isInstalled { items.append(xprotectItem(xprotect)) }
         return ResultGroup(id: "security-settings", title: String(localized: "Security Settings"),

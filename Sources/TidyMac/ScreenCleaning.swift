@@ -103,48 +103,32 @@ struct ScreenCleaningOverlay: View {
     @ObservedObject var session: ScreenCleaningSession
     let main: Bool
     @State private var sweep = false
-    @State private var introVisible = true
-    private let message = [
-        String(localized: "Thank you for this moment of care 🌱 Your Mac is in good hands - inside and out."),
-        String(localized: "Every swipe counts ✨ When you're done, let us help you find and remove duplicate files too."),
-        String(localized: "While you clean the outside, Storage Map can show you what's taking up space inside 🌱"),
-        String(localized: "Files unopened for over a year are most of the clutter 🥰 Large and Old Files can help you take care of them."),
-    ].randomElement()!
+
+    /// The session counts down once it runs; before, it says how long it will last.
+    private var remaining: Int { session.active ? session.secondsRemaining : ScreenCleaningSession.duration }
 
     var body: some View {
         GeometryReader { geo in
             ZStack {
                 Color.black
                 // One wiper pass across the screen when the session starts.
-                LinearGradient(colors: [.clear, .white.opacity(0.18), .clear], startPoint: .leading, endPoint: .trailing)
-                    .frame(width: geo.size.width * 0.35)
-                    .offset(x: sweep ? geo.size.width : -geo.size.width)
+                LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: Color(hex: 0x78AAFF).opacity(0.16), location: 0.7), .init(color: .white.opacity(0.5), location: 0.98), .init(color: .clear, location: 1)],
+                               startPoint: .leading, endPoint: .trailing)
+                    .frame(width: 300, height: geo.size.height * 1.3).rotationEffect(.degrees(8))
+                    .offset(x: sweep ? geo.size.width / 2 + 300 : -geo.size.width / 2 - 300)
                 if main {
                     VStack(spacing: 10) {
-                        Text("Screen Cleaning Mode").font(.system(size: 34, weight: .light))
-                        Text("Your screen is ready - wipe it clean and make it shine.").font(.system(size: 16))
+                        Text("Your screen is ready: wipe it.").font(.system(size: 26, weight: .semibold)).foregroundStyle(.white)
+                        Text("The keyboard is locked. It ends by itself in \(remaining / 60):\(String(format: "%02d", remaining % 60)).").font(DS.Text.body).monospacedDigit().foregroundStyle(Color(hex: 0xA7ADB8))
+                        // Clicks are swallowed while wiping: the keys are the way out.
+                        Text("Press ⌘ Esc to leave").font(DS.Text.strong).foregroundStyle(.white).padding(.horizontal, 14).frame(height: DS.Size.button)
+                            .background(Capsule().fill(.white.opacity(0.14))).padding(.top, 18)
                     }
-                    .foregroundStyle(.white.opacity(0.85))
-                    .opacity(introVisible ? 1 : 0)
-                    VStack(spacing: 8) {
-                        Spacer()
-                        Text(message).font(.system(size: 13)).foregroundStyle(.white.opacity(0.28))
-                        Text("Press ⌘ Esc to exit · ends on its own in \(session.secondsRemaining / 60):\(String(format: "%02d", session.secondsRemaining % 60))")
-                            .font(.system(size: 12, weight: .medium)).monospacedDigit().foregroundStyle(.white.opacity(0.22))
-                    }
-                    .padding(.bottom, 40)
                 }
             }
         }
         .ignoresSafeArea()
-        .onAppear {
-            withAnimation(Motion.animation(.easeInOut(duration: 1.6))) { sweep = true }
-            if Motion.reduced {
-                Task { try? await Task.sleep(for: .seconds(3)); introVisible = false }
-            } else {
-                withAnimation(.easeOut(duration: 1).delay(3)) { introVisible = false }
-            }
-        }
+        .onAppear { animate(.timingCurve(0.45, 0, 0.2, 1, duration: 2.2).delay(0.35)) { sweep = true } }
     }
 }
 
@@ -153,18 +137,10 @@ struct ScreenCleaningSuccess: View {
     @State private var remindersOn = false
 
     var body: some View {
-        VStack(spacing: 14) {
-            Image(systemName: "sparkles").font(.system(size: 44)).foregroundStyle(.yellow)
-            Text("Your screen is shining!").font(.title.weight(.semibold))
-            Text(remindersOn ? String(localized: "Great! We'll remind you in 2 weeks.")
-                 : String(localized: "A clean screen, a happy Mac. Give your screen a clean every couple of weeks - we can send you a gentle nudge when it's time."))
-                .multilineTextAlignment(.center).foregroundStyle(.secondary).frame(width: 360)
-            HStack {
-                if !remindersOn { Button("Turn On Reminders") { session.turnOnReminders(); remindersOn = true } }
-                Button("Done") { session.showSuccess = false }.keyboardShortcut(.defaultAction)
-            }
-            .padding(.top, 6)
+        SheetCard(symbol: "checkmark", tint: DS.safe, title: String(localized: "Your screen is clean"),
+                  message: remindersOn ? String(localized: "Noted. TidyMac will remind you in two weeks.") : String(localized: "Once every two weeks is enough. TidyMac can remind you."), width: 440) {
+            if !remindersOn { Button("Turn On Reminders") { session.turnOnReminders(); remindersOn = true }.buttonStyle(.secondary) }
+            Button("Done") { session.showSuccess = false }.buttonStyle(.primary).keyboardShortcut(.defaultAction)
         }
-        .padding(30)
     }
 }

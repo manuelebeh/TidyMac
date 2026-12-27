@@ -368,3 +368,20 @@ public enum Demo {
         return ParentFirstReport(report: run([parent] + files), parentRemoved: true)
     }
 }
+
+extension Demo {
+    /// `run`, with the moment a real one takes.
+    public static func pretend(_ items: [ResultItem]) async -> ActionReport {
+        try? await Task.sleep(nanoseconds: 400_000_000)
+        return run(items)
+    }
+}
+
+extension Demo {
+    public static func gigabytes(_ v: Double) -> Int64 { gb(v) }
+}
+
+extension SystemMonitor.Storage {
+    /// A made-up disk.
+    public static func made(name: String, total: Int64, available: Int64) -> SystemMonitor.Storage { .init(name: name, total: total, available: available) }
+}

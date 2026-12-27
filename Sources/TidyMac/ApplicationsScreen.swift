@@ -1,62 +1,40 @@
 import SwiftUI
 import TidyCore
 
-enum ApplicationsTab: Hashable { case apps, updates }
-
-/// Applications: opens on the list of installed apps, the thing people come here for. The second tab is the
-/// module's scan for updates, leftovers of removed apps and installers left behind.
+/// Applications: the list of installed apps, the thing people come here for, and behind one button the page of their
+/// updates, of what removed apps left behind, and of installers nobody needs any more.
 struct ApplicationsScreen: View {
     @ObservedObject var app: AppState
     @ObservedObject var controller: ModuleController
+    @ObservedObject private var network = NetworkWatcher.shared
+    @State private var focus: ResultsList.Focus?
+    @State private var hovered: String?
 
-    @Namespace private var tabNS
-
-    /// Two pages, one switch: the highlight slides from one to the other.
-    private var tabs: some View {
-        HStack(spacing: 2) {
-            tab(.apps, String(localized: "Apps"), symbol: "square.grid.2x2.fill")
-            tab(.updates, String(localized: "Updates & Leftovers"), symbol: "arrow.triangle.2.circlepath")
-        }
-        .padding(3)
-        .background(Capsule().fill(DS.track))
-    }
-
-    private func tab(_ value: ApplicationsTab, _ title: String, symbol: String) -> some View {
-        let on = app.applicationsTab == value
-        return Button {
-            withAnimation(Motion.animation(.spring(response: 0.38, dampingFraction: 0.82))) { app.applicationsTab = value }
-        } label: {
-            HStack(spacing: 6) {
-                Image(systemName: symbol).font(.system(size: 11.5, weight: .semibold))
-                Text(title).font(.system(size: 12.5, weight: on ? .semibold : .medium)).lineLimit(1)
-            }
-            .foregroundStyle(on ? Color.primary : Color.secondary)
-            .padding(.horizontal, 14).frame(height: 30)
-            .background {
-                if on {
-                    Capsule().fill(DS.card)
-                        .overlay(Capsule().strokeBorder(DS.border, lineWidth: 0.8))
-                        .matchedGeometryEffect(id: "applicationsTab", in: tabNS)
-                }
-            }
-            .contentShape(Capsule())
-        }
-        .buttonStyle(.plain)
+    /// Nothing answered: without a connection, "up to date" would be a guess.
+    private var isOffline: Bool {
+        if app.demo { return app.stage.offline }
+        return network.isOffline && controller.hasResults && !controller.groups.contains { $0.id == "updates" && !$0.isEmpty }
     }
 
     var body: some View {
-        Group {
-            switch app.applicationsTab {
-            case .apps:
-                VStack(alignment: .leading, spacing: 0) {
-                    ScreenHeader(title: Module.applications.name, subtitle: String(localized: "Select an app to see everything it leaves on your Mac.")) {
-                        tabs
+        switch app.applicationsTab {
+        case .apps:
+            UninstallerSheet(module: .applications, filter: app.showsUnusedApps ? .unused : .all, select: app.uninstallTarget, embedded: true, app: app)
+                // A link opened while the page shows starts it again on the new app.
+                .id("\(app.uninstallTarget?.path ?? "")\(app.showsUnusedApps)")
+        case .updates:
+            VStack(spacing: 0) {
+                if isOffline {
+                    PageHeader(title: Module.applications.name, subtitle: String(localized: "Updates and leftovers"), back: { app.openApplications(.apps) }, backLabel: String(localized: "Back to \(Module.applications.name)")) {
+                        Button { app.openApplications(.apps) } label: { Label("Uninstall an App", systemImage: "macwindow") }.buttonStyle(.secondary)
                     }
-                    .headerPadding()
-                    UninstallerSheet(module: .applications, embedded: true)
+                    EmptyState(art: .rows, symbol: "wifi.slash", title: String(localized: "No Internet connection"),
+                               message: String(localized: "TidyMac could not look for updates. Check your connection and try again."), actionTitle: String(localized: "Try Again")) { controller.scanAll() }
+                        .padding(.bottom, 44).frame(maxHeight: .infinity)
+                } else {
+                    ResultsHeader(app: app, controller: controller)
+                    ResultsPage(app: app, controller: controller, byName: false, focus: $focus, hovered: $hovered)
                 }
-            case .updates:
-                ModuleScreen(controller: controller, accessory: AnyView(tabs))
             }
         }
     }
