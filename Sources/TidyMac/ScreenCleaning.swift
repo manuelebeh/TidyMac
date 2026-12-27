@@ -142,5 +142,6 @@ struct ScreenCleaningSuccess: View {
             if !remindersOn { Button("Turn On Reminders") { session.turnOnReminders(); remindersOn = true }.buttonStyle(.secondary) }
             Button("Done") { session.showSuccess = false }.buttonStyle(.primary).keyboardShortcut(.defaultAction)
         }
+        .closesOnEscape { session.showSuccess = false }
     }
 }

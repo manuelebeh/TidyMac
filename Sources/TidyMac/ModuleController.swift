@@ -35,6 +35,7 @@ final class ModuleController: ObservableObject {
     @Published private(set) var busy: Set<String> = []
     /// Login items are only read when asked for: macOS may want a permission to list them.
     @Published private(set) var loginItems = LoginItems.unread
+    private var rereadsLoginItems = false
     enum LoginItems { case unread, reading, read }
 
     /// The whole page's results, kept while it shows one tool.
@@ -98,6 +99,8 @@ final class ModuleController: ObservableObject {
         task?.cancel()
         phase = .scanning; current = ""; report = nil; steps = 0; taken = []
         scannedWithoutAccess = !actions.isDemo && !Permissions.hasFullDiskAccess
+        // Read once, they are read again after the scan: macOS has already asked.
+        rereadsLoginItems = tool == nil && loginItems == .read
         if tool == nil { loginItems = .unread }
         let root = clutterRoot
         guard !actions.isDemo else { demoScan(); return }
@@ -123,6 +126,7 @@ final class ModuleController: ObservableObject {
         selected = Set(result.flatMap(\.items).filter(\.selectedByDefault).map(\.id))
         scannedAt = Date()
         phase = .results
+        if rereadsLoginItems { rereadsLoginItems = false; readLoginItems() }
     }
 
 

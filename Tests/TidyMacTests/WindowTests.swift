@@ -40,6 +40,33 @@ final class WindowTests: XCTestCase {
         XCTAssertEqual(SystemActions.reached, before)
     }
 
+    /// The whole way through, as someone trying the demo goes: scan, clean, empty the Trash.
+    func testTheDemoGoesFromAScanToAnEmptyTrashWithoutTouchingAnything() async throws {
+        func wait(_ what: String, until done: () -> Bool) async throws {
+            for _ in 0..<200 where !done() { try await Task.sleep(nanoseconds: 50_000_000) }
+            XCTAssertTrue(done(), what)
+        }
+        let app = AppState(demo: true), before = SystemActions.reached, free = app.disk.storage.available
+        app.scanEverything()
+        XCTAssertTrue(app.isScanning)
+        try await wait("the scan ends") { !app.isScanning }
+        XCTAssertFalse(app.safeItems.isEmpty)
+
+        app.askToCleanSafeItems()
+        let clean = try XCTUnwrap(app.confirmation, "nothing is cleaned without a question")
+        XCTAssertNil(app.overview.report)
+        clean.go()
+        try await wait("the cleanup ends") { app.overview.phase == .done }
+        XCTAssertGreaterThan(app.overview.report?.trashed ?? 0, 0)
+        XCTAssertEqual(app.disk.storage.available, free, "what is in the Trash still takes up space")
+
+        app.askToEmptyTrash()
+        try XCTUnwrap(app.confirmation).go()
+        try await wait("the Trash is emptied") { app.gain != nil }
+        XCTAssertGreaterThan(app.disk.storage.available, free)
+        XCTAssertEqual(SystemActions.reached, before)
+    }
+
     /// The one place that acts on the Mac also knows the demo, so nothing in the window may go around it. Rules that run on
     /// their own have no window, and no demo.
     func testNoViewRemovesOrQuitsByItself() throws {

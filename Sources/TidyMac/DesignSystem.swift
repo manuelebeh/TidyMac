@@ -292,6 +292,11 @@ private struct FocusRing: ViewModifier {
 }
 
 extension View {
+    /// Esc closes it, for what has no Cancel button to carry the key.
+    func closesOnEscape(_ close: @escaping () -> Void) -> some View {
+        background { Button("", action: close).keyboardShortcut(.cancelAction).opacity(0).accessibilityHidden(true) }
+    }
+
     func focusRing(_ radius: CGFloat = 8) -> some View { modifier(FocusRing(radius: radius)) }
 }
 

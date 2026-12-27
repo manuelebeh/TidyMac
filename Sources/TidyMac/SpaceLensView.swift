@@ -40,7 +40,7 @@ struct SpaceLensScreen: View {
         .overlay(alignment: .topTrailing) { review }
         .overlay { if !map.appsToQuit.isEmpty { SheetBackdrop { QuitAppsSheet(apps: map.appsToQuit, onContinue: map.continueAfterQuitting, onCancel: { map.appsToQuit = [] }) } } }
         .animation(Motion.animation(Motion.popover), value: reviewing?.count)
-        .onAppear { takeRequestedPath(); if map.path.isEmpty, wasOpened, app.storageMapPath == nil, !app.stillRender { map.start(at: map.home) }; app.chosen = map.markedSize }
+        .onAppear { takeRequestedPath(); if map.path.isEmpty, wasOpened || app.demo, app.storageMapPath == nil, !app.stillRender { map.start(at: map.home) }; app.chosen = map.markedSize }
         .onChange(of: app.storageMapPath) { _ in takeRequestedPath() }
         .onChange(of: map.marked) { _ in app.chosen = map.markedSize }
         .task { await map.readDrives() }
@@ -516,6 +516,7 @@ struct RemovalLogSheet: View {
         } buttons: {
             Button("Done", action: close).buttonStyle(.primary).keyboardShortcut(.defaultAction)
         }
+        .closesOnEscape(close)
         .task {
             guard app?.demo != true, let moves = await readInBackground({ Receipts.all().flatMap(\.waiting) }) else { return }
             waiting = Dictionary(moves.map { ($0.original, $0) }, uniquingKeysWith: { newest, _ in newest })
