@@ -130,12 +130,16 @@ enum SVGPath {
         let x = cosine * dx + sine * dy, y = -sine * dx + cosine * dy
         var rx = radii.width, ry = radii.height
         // Too small to reach the other end: grown until they do.
-        let reach = x * x / (rx * rx) + y * y / (ry * ry)
+        let across: CGFloat = x / rx, up: CGFloat = y / ry
+        let reach: CGFloat = across * across + up * up
         if reach > 1 { rx *= reach.squareRoot(); ry *= reach.squareRoot() }
-        let below = rx * rx * y * y + ry * ry * x * x
-        let factor = (max(rx * rx * ry * ry - below, 0) / below).squareRoot() * (large == sweep ? -1 : 1)
-        let cx = factor * rx * y / ry, cy = -factor * ry * x / rx
-        let center = CGPoint(x: cosine * cx - sine * cy + (a.x + b.x) / 2, y: sine * cx + cosine * cy + (a.y + b.y) / 2)
+        let rxy: CGFloat = rx * y, ryx: CGFloat = ry * x, area: CGFloat = rx * ry
+        let below: CGFloat = rxy * rxy + ryx * ryx
+        let sign: CGFloat = large == sweep ? -1 : 1
+        let factor: CGFloat = (max(area * area - below, 0) / below).squareRoot() * sign
+        let cx: CGFloat = factor * rxy / ry, cy: CGFloat = -factor * ryx / rx
+        let middle = CGPoint(x: (a.x + b.x) / 2, y: (a.y + b.y) / 2)
+        let center = CGPoint(x: cosine * cx - sine * cy + middle.x, y: sine * cx + cosine * cy + middle.y)
         let first = atan2((y - cy) / ry, (x - cx) / rx)
         var turn = atan2((-y - cy) / ry, (-x - cx) / rx) - first
         if sweep, turn < 0 { turn += 2 * .pi }
@@ -143,7 +147,8 @@ enum SVGPath {
         let pieces = max(Int((abs(turn) / (.pi / 2)).rounded(.up)), 1), step = turn / CGFloat(pieces)
         let pull = 4 / 3 * tan(step / 4)
         func place(_ px: CGFloat, _ py: CGFloat) -> CGPoint {
-            CGPoint(x: center.x + cosine * rx * px - sine * ry * py, y: center.y + sine * rx * px + cosine * ry * py)
+            let along: CGFloat = rx * px, aside: CGFloat = ry * py
+            return CGPoint(x: center.x + cosine * along - sine * aside, y: center.y + sine * along + cosine * aside)
         }
         for i in 0..<pieces {
             let t = first + CGFloat(i) * step, u = t + step

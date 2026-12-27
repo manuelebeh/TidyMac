@@ -25,7 +25,8 @@ public enum Treemap {
             // Adds to the row for as long as its worst rectangle gets closer to a square.
             for area in areas[i...] {
                 let next = sum + area, largest = max(row.max() ?? 0, area), smallest = min(row.min() ?? area, area)
-                let worst = max(side * side * largest / (next * next), next * next / (side * side * smallest))
+                let across: Double = side * side, along: Double = next * next
+                let worst = max(across * largest / along, along / (across * smallest))
                 if worst > best { break }
                 best = worst; sum = next; row.append(area)
             }

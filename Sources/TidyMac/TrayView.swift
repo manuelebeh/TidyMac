@@ -58,7 +58,14 @@ final class MonitorModel: ObservableObject {
         storage = Demo.storage; memory = Demo.memory(); cpu = Demo.cpu(); battery = Demo.battery()
         network = Demo.network; networkInfo = Demo.networkInfo; machine = "MacBook Pro"
         func wave(_ base: Double, _ swing: Double, _ shift: Double) -> [Double] {
-            (0..<Self.historyLength).map { i in max(0.01, base + swing * (sin(Double(i) * 0.55 + shift) * 0.5 + sin(Double(i) * 1.7 + shift * 2) * 0.3 + (i % 11 == Int(shift) % 11 ? 0.7 : 0))) }
+            let beat = Int(shift) % 11
+            return (0..<Self.historyLength).map { (i: Int) -> Double in
+                let t = Double(i)
+                let slow: Double = sin(t * 0.55 + shift) * 0.5
+                let fast: Double = sin(t * 1.7 + shift * 2) * 0.3
+                let peak: Double = i % 11 == beat ? 0.7 : 0
+                return max(0.01, base + swing * (slow + fast + peak))
+            }
         }
         cpuUserHistory = wave(0.13, 0.1, 3); cpuSystemHistory = wave(0.08, 0.03, 5); cpuHistory = zip(cpuUserHistory, cpuSystemHistory).map(+)
         downloadHistory = wave(1_800_000, 1_600_000, 2); uploadHistory = wave(200_000, 160_000, 7)

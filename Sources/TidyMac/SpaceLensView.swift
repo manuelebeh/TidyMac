@@ -158,13 +158,15 @@ struct SpaceLensScreen: View {
     /// Where a block of the opened folder is while that folder is still one block of its parent.
     private func inside(_ r: CGRect, _ zoom: Zoom, _ size: CGSize) -> CGRect {
         let f = zoom.from
-        return CGRect(x: f.minX + r.minX * f.width / size.width, y: f.minY + r.minY * f.height / size.height, width: r.width * f.width / size.width, height: r.height * f.height / size.height)
+        let sx: CGFloat = f.width / size.width, sy: CGFloat = f.height / size.height
+        return CGRect(x: f.minX + r.minX * sx, y: f.minY + r.minY * sy, width: r.width * sx, height: r.height * sy)
     }
 
     /// Where a block of the parent is once the opened folder fills the map.
     private func outside(_ r: CGRect, _ zoom: Zoom, _ size: CGSize) -> CGRect {
         let f = zoom.from
-        return CGRect(x: (r.minX - f.minX) * size.width / f.width, y: (r.minY - f.minY) * size.height / f.height, width: r.width * size.width / f.width, height: r.height * size.height / f.height)
+        let sx: CGFloat = size.width / f.width, sy: CGFloat = size.height / f.height
+        return CGRect(x: (r.minX - f.minX) * sx, y: (r.minY - f.minY) * sy, width: r.width * sx, height: r.height * sy)
     }
 
     private func waiting(_ size: CGSize) -> some View {
@@ -196,7 +198,10 @@ struct SpaceLensScreen: View {
 
     private var mapSize: CGSize {
         guard let window = NSApp.keyWindow?.contentView?.bounds.size else { return .zero }
-        return CGSize(width: window.width - DS.Size.sidebar - 1 - DS.Size.margin * 2 - 16 - 262, height: window.height - DS.Size.header - 34 - 28)
+        // The sidebar and its line, the margins, the panel and the gap before it; the header, the path and the bottom margin.
+        let aside: CGFloat = DS.Size.sidebar + 1 + DS.Size.margin * 2 + 278
+        let above: CGFloat = DS.Size.header + 62
+        return CGSize(width: window.width - aside, height: window.height - above)
     }
 
     // MARK: Review

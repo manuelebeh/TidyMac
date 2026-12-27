@@ -788,8 +788,9 @@ struct Thumbnail: View {
                 func point(_ x: CGFloat, _ y: CGFloat) -> CGPoint { CGPoint(x: x * sx, y: y * sy) }
                 func hills(_ points: [CGPoint]) -> Path { var p = Path(); p.addLines(points); p.closeSubpath(); return p }
                 context.fill(Path(CGRect(origin: .zero, size: size)), with: .color(Color(hex: sky[i])))
+                let disc: CGFloat = 11 * sx
                 let sun = point([84, 82, 80, 78, 86, 88][i], [24, 26, 40, 44, 22, 20][i])
-                context.fill(Path(ellipseIn: CGRect(x: sun.x - 11 * sx, y: sun.y - 11 * sx, width: 22 * sx, height: 22 * sx)), with: .color(Color(hex: 0xFFF3C9)))
+                context.fill(Path(ellipseIn: CGRect(x: sun.x - disc, y: sun.y - disc, width: disc * 2, height: disc * 2)), with: .color(Color(hex: 0xFFF3C9)))
                 context.fill(hills([point(0, 60), point(32, 34), point(54, 54), point(74, 40), point(120, 68), point(120, 84), point(0, 84)]), with: .color(Color(hex: 0x3C5B7A)))
                 context.fill(hills([point(0, 70), point(40, 67), point(80, 70), point(120, 64), point(120, 84), point(0, 84)]), with: .color(Color(hex: 0x23394F)))
             }

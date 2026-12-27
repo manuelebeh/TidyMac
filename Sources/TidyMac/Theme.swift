@@ -137,8 +137,9 @@ func formatSize(_ bytes: Int64) -> String {
 
 /// A size known in whole units, such as the memory of a Mac or a limit someone chose: "24 GB", not "24.0 GB".
 func formatWhole(_ bytes: Int64) -> String {
-    guard bytes >= 1_000_000_000, bytes < 999_950_000_000, abs(Double(bytes) / 1e9 - (Double(bytes) / 1e9).rounded()) < 0.05 else { return formatSize(bytes) }
-    return Measurement(value: (Double(bytes) / 1e9).rounded(), unit: UnitInformationStorage.gigabytes)
+    let gigabytes = Double(bytes) / 1e9, whole = gigabytes.rounded()
+    guard bytes >= 1_000_000_000, bytes < 999_950_000_000, abs(gigabytes - whole) < 0.05 else { return formatSize(bytes) }
+    return Measurement(value: whole, unit: UnitInformationStorage.gigabytes)
         .formatted(.measurement(width: .abbreviated, usage: .asProvided, numberFormatStyle: .number.precision(.fractionLength(0)))).replacingOccurrences(of: "\u{202F}", with: "\u{A0}")
 }
 

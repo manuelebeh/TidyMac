@@ -510,6 +510,10 @@ struct Sparkline: View {
 
     private func points(_ size: CGSize) -> [CGPoint] {
         let step = size.width / CGFloat(max(capacity - 1, 1)), start = CGFloat(capacity - values.count) * step
-        return values.enumerated().map { i, v in CGPoint(x: start + CGFloat(i) * step, y: 3 + (size.height - 6) * (1 - CGFloat(min(max(v / maxValue, 0), 1)))) }
+        return values.enumerated().map { (i, v) -> CGPoint in
+            let share: Double = min(max(v / maxValue, 0), 1)
+            let fall: CGFloat = (size.height - 6) * CGFloat(1 - share)
+            return CGPoint(x: start + CGFloat(i) * step, y: 3 + fall)
+        }
     }
 }

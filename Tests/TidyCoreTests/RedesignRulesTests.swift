@@ -103,8 +103,9 @@ final class RedesignRulesTests: XCTestCase {
         }
         for (i, a) in tiles.enumerated() {
             for b in tiles[(i + 1)...] {
-                let overlap = max(0, min(a.x + a.width, b.x + b.width) - max(a.x, b.x)) * max(0, min(a.y + a.height, b.y + b.height) - max(a.y, b.y))
-                XCTAssertLessThan(overlap, 0.01)
+                let across: Double = min(a.x + a.width, b.x + b.width) - max(a.x, b.x)
+                let down: Double = min(a.y + a.height, b.y + b.height) - max(a.y, b.y)
+                XCTAssertLessThan(max(0, across) * max(0, down), 0.01)
             }
         }
     }

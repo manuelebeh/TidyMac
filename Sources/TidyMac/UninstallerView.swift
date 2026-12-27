@@ -261,7 +261,8 @@ struct UninstallerSheet: View {
             if layout == .list {
                 skeletonRows(max(Int((geo.size.height - 24) / 48), 1))
             } else {
-                let columns = max(Int((geo.size.width + 4) / 132), 1), lines = max(Int((geo.size.height - 24) / 124), 1)
+                let across: CGFloat = (geo.size.width + 4) / 132, down: CGFloat = (geo.size.height - 24) / 124
+                let columns = max(Int(across), 1), lines = max(Int(down), 1)
                 LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 4), count: columns), spacing: 6) {
                     ForEach(0..<columns * lines, id: \.self) { i in
                         VStack(spacing: 8) { Skeleton(width: 52, height: 52, radius: 13); Skeleton(width: CGFloat(62 + (i * 37) % 40), height: 10); Skeleton(width: 40, height: 8) }
@@ -276,10 +277,11 @@ struct UninstallerSheet: View {
     private func skeletonRows(_ count: Int) -> some View {
         VStack(spacing: 0) {
             ForEach(0..<count, id: \.self) { i in
+                let name = CGFloat(76 + (i * 41) % 67), detail = CGFloat(62 + (i * 37) % 48)
                 if i > 0 { Hairline() }
                 HStack(spacing: 12) {
                     Skeleton(width: 30, height: 30, radius: 8)
-                    VStack(alignment: .leading, spacing: 6) { Skeleton(width: CGFloat(76 + (i * 41) % 67), height: 10); Skeleton(width: CGFloat(62 + (i * 37) % 48), height: 8) }
+                    VStack(alignment: .leading, spacing: 6) { Skeleton(width: name, height: 10); Skeleton(width: detail, height: 8) }
                     Spacer()
                     Skeleton(width: 46, height: 10)
                 }
