@@ -68,7 +68,7 @@ extension Metric {
     /// Warning from 40 °C (TidyMac's threshold).
     public static func batteryTemperature(_ celsius: Double) -> Metric {
         let hot = celsius >= 40
-        return Metric(title: String(localized: "Temperature"), value: String(format: "%.1f °C", celsius), severity: hot ? .warning : .normal,
+        return Metric(title: String(localized: "Temperature"), value: celsius.formatted(.number.precision(.fractionLength(0...1))) + "\u{A0}°C", severity: hot ? .warning : .normal,
                       detail: hot ? String(localized: "Your battery temperature is not optimal.") : String(localized: "Battery temperature is within its perfect working range."))
     }
 

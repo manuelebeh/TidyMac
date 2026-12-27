@@ -86,7 +86,7 @@
 "%lld min" = "%lld min";
 "%lld of %lld" = "%1$lld sur %2$lld";
 "%lld to check" = "%lld à vérifier";
-"%lld, %lld almost full" = "%1$lld, dont %2$lld presque plein";
+"%lld, %lld almost full" = "%1$lld, dont %2$lld plein";
 "%lld:%@ remaining" = "%1$lld:%2$@ restantes";
 "%lldd %lldh" = "%1$lld j %2$lld h";
 "%lldh %lldm" = "%1$lld h %2$lld min";
@@ -131,7 +131,7 @@
 "Agents and daemons are checked every 15 minutes while TidyMac or its menu is running." = "Agents et daemons vérifiés toutes les 15 minutes, tant que TidyMac ou son menu est ouvert.";
 "Agents and daemons of your apps and of your account" = "Agents et daemons de vos apps et de votre compte";
 "Agents and daemons that run without a window." = "Agents et daemons qui s’exécutent sans fenêtre.";
-"All" = "Tout";
+"All Apps" = "Toutes";
 "All Sources" = "Toutes les sources";
 "All Tools" = "Tous les outils";
 "All changes take effect after a new scan." = "Les modifications s’appliquent à la prochaine analyse.";
@@ -315,6 +315,7 @@
 "DNS, Spotlight, permissions" = "DNS, Spotlight, autorisations";
 "Dark" = "Sombre";
 "Data left over from user accounts that were removed." = "Données restantes de comptes d’utilisateur supprimés.";
+"Day" = "Le";
 "Debug symbols for a device: Xcode fetches them again" = "Symboles de débogage d’un appareil : Xcode les télécharge de nouveau";
 "Delete" = "Supprimer";
 "Delete %@ for good?" = "Supprimer définitivement %@ ?";
@@ -352,8 +353,9 @@
 "Documents Folder" = "Dossier Documents";
 "Does not report its charge" = "Ne communique pas sa charge";
 "Done" = "Terminé";
-"Download" = "Téléchargement";
+"Download" = "Réception";
 "Download update" = "Télécharger la mise à jour";
+"Download..." = "Télécharger...";
 "Downloaded AI models" = "Modèles d’IA téléchargés";
 "Downloaded again when needed." = "Téléchargés de nouveau au besoin.";
 "Downloaded more than a month ago." = "Téléchargés il y a plus d’un mois.";
@@ -471,9 +473,7 @@
 "Git worktrees" = "Worktrees Git";
 "Go" = "Lancer";
 "Go Up One Level" = "Remonter d’un niveau";
-"Going steady - let's save more time!" = "Bon rythme, continuons à gagner du temps !";
 "Good" = "Bon";
-"Good progress on time saved!" = "Beau progrès sur le temps gagné !";
 "Google Chrome uses %@ right now. Closing tabs will help your Mac." = "Google Chrome utilise %@ en ce moment. Fermer des onglets aidera votre Mac.";
 "Gradle's downloads and caches: fetched again when needed" = "Téléchargements et caches de Gradle : récupérés de nouveau au besoin";
 "Grid" = "Grille";
@@ -509,6 +509,7 @@
 "In progress" = "En cours";
 "In the Trash" = "Dans la Corbeille";
 "In the results of a scan, right-click an item and choose Add to Ignore List." = "Dans les résultats d’une analyse, faites un clic droit sur un élément et choisissez Ajouter à la liste d’exclusion.";
+"In use" = "Occupé";
 "In your home folder" = "Dans votre dossier de départ";
 "In your home folder or on a drive." = "Dans votre dossier de départ ou sur un disque.";
 "Incoming connections are not filtered. Turn it on in Network › Firewall." = "Les connexions entrantes ne sont pas filtrées. Activez cette protection dans Réseau › Coupe-feu.";
@@ -694,6 +695,7 @@
 "No automation" = "Aucune automatisation";
 "No large old file, no duplicate and no forgotten installer." = "Aucun gros fichier ancien, aucun doublon et aucun installeur oublié.";
 "No longer in the Trash" = "N’est plus dans la Corbeille";
+"No longer used" = "Inutilisé";
 "No matching app is installed." = "Aucune app correspondante n’est installée.";
 "No network connection. Check router and network cables and try reconnecting to Wi-Fi." = "Aucune connexion réseau. Vérifiez le routeur et les câbles réseau, et essayez de vous reconnecter au Wi-Fi.";
 "No page, tool or app matches. Try “cache”, “duplicates” or “docker”." = "Aucune page, aucun outil et aucune app ne correspond. Essayez « cache », « doublons » ou « docker ».";
@@ -796,7 +798,7 @@
 "Open at Login" = "Ouvrir à la connexion";
 "Open it to see them. macOS may ask for your permission." = "Ouvrez pour les voir. macOS peut demander votre autorisation.";
 "Opened" = "Ouverture";
-"Opened %@" = "Ouvert %@";
+"Opened %@" = "Ouverte %@";
 "Opened today" = "Ouverte aujourd’hui";
 "Opened yesterday" = "Ouverte hier";
 "Opens when you log in" = "S’ouvre à l’ouverture de session";
@@ -1038,8 +1040,8 @@
 "Suspicious Background Items" = "Éléments d’arrière-plan suspects";
 "Suspicious background items." = "Éléments d’arrière-plan suspects.";
 "Swap" = "Mémoire d’échange";
-"Swap File" = "Swap";
-"Swap and sleep image" = "Swap et image de veille";
+"Swap File" = "Fichier d’échange";
+"Swap and sleep image" = "Mémoire d’échange et fichier de veille";
 "Synced with iCloud Drive: what you remove here also goes from your other devices." = "Synchronisé avec iCloud Drive : ce que vous retirez ici disparaît aussi de vos autres appareils.";
 "System" = "Système";
 "System Cache Files" = "Fichiers de cache système";
@@ -1059,7 +1061,6 @@
 "Take off the list what you want to keep. The rest can be put back from the History." = "Retirez de la liste ce que vous voulez garder. Le reste pourra être remis depuis l’Historique.";
 "Temperature" = "Température";
 "Temporary data apps keep to load faster. Caches of open apps, browsers and developer tools are left for you to check." = "Données temporaires conservées par les apps pour se charger plus vite. Les caches des apps ouvertes, des navigateurs et des outils de développement sont à vérifier par vous.";
-"That’s a solid time-saving win!" = "Voilà un beau gain de temps !";
 "The Full Scan uses them too. All Tools always runs the tool you pick." = "L’Analyse complète les utilise aussi. Tous les outils lance toujours l’outil choisi.";
 "The Trash exceeds %@" = "La Corbeille dépasse %@";
 "The Trash is empty." = "La Corbeille est vide.";
@@ -1133,7 +1134,6 @@
 "Time Machine is backing up" = "Time Machine est en train de sauvegarder";
 "Time Machine snapshots" = "Instantanés Time Machine";
 "Time Machine's state could not be read" = "Impossible de lire l’état de Time Machine";
-"Time savings dipped. Easy to improve!" = "Le temps gagné a baissé. Facile à améliorer !";
 "To charge soon" = "À recharger bientôt";
 "To check" = "À vérifier";
 "To download from the project page." = "À télécharger depuis la page du projet.";
@@ -1181,7 +1181,7 @@
 "Updates and leftovers" = "Mises à jour et résidus";
 "Upload" = "Envoi";
 "Uptime" = "Temps d’activité";
-"Used" = "Utilisé";
+"Used" = "Occupé";
 "Used by a Service" = "Utilisé par un service";
 "Used by iCloud sync" = "Utilisé par la synchronisation iCloud";
 "Used by your apps" = "Utilisée par vos apps";

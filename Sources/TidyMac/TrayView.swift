@@ -379,7 +379,7 @@ struct TrayView: View {
         .background(DS.card)
         .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(DS.line, lineWidth: 0.5))
-        .background(WindowReader { window = $0; fitWindow() })
+        .background { if scrolls { WindowReader { window = $0; fitWindow() } } }
         .font(DS.Text.body).foregroundStyle(DS.ink)
         .environment(\.demo, app.demo)
         .onAppear { monitor.start() }
@@ -440,7 +440,7 @@ struct TrayView: View {
         let gauge = DiskLayout.gauge(total: s.total, free: s.available, found: foundSize, safe: safeSize, chosen: nil, trash: waiting)
         return VStack(alignment: .leading, spacing: 0) {
             Button { go(.storage) } label: {
-                VStack(alignment: .leading, spacing: 0) {
+                VStack(alignment: .leading, spacing: 2) {
                     Text(waiting > 0 ? String(localized: "\(formatSize(waiting)) in the Trash") : String(localized: "\(formatSize(s.available)) free")).font(DS.Text.trayHero).kerning(-0.4).rolls(s.available)
                     Text(status).font(DS.Text.small).foregroundStyle(DS.sub).lineLimit(1)
                     MiniBar(parts: [(gauge.used, .color(DS.s1)), (gauge.chosen, .solid), (gauge.review, .stripes), (gauge.trash, .trash)], total: gauge.total, height: 22, radius: 7).padding(.top, 11).padding(.bottom, 12)
@@ -628,7 +628,7 @@ struct AlertBox: View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .top, spacing: 10) {
                 Image(systemName: look.symbol).font(.system(size: 14, weight: .medium)).foregroundStyle(DS.caution).frame(width: 17)
-                VStack(alignment: .leading, spacing: 0) {
+                VStack(alignment: .leading, spacing: 2) {
                     Text(asking.map(question) ?? issue.title).font(DS.Text.strong)
                     Text(asking.map { $0.count == 1 ? String(localized: "What is not saved in it will be lost.") : String(localized: "What is not saved in them will be lost.") } ?? issue.detail).font(DS.Text.small).foregroundStyle(DS.sub)
                 }

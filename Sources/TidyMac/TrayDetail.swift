@@ -97,7 +97,7 @@ struct TrayDetail: View {
             (String(localized: "Compressed"), m.compressed, DS.s4, String(localized: "The amount of memory that was compressed to make more RAM available for active apps")),
         ]
         VStack(alignment: .leading, spacing: 0) {
-            TrayFigure(value: formatSize(m.available), line: String(localized: "available of \(formatSize(m.total))"))
+            TrayFigure(value: formatSize(m.available), line: String(localized: "available of \(formatWhole(m.total))"))
             MiniBar(parts: parts.map { ($0.bytes, .color($0.color)) }, total: m.total, height: 22, radius: 7).padding(.top, 11).padding(.bottom, 10)
                 .animation(Motion.animation(Motion.gauge), value: m.available)
             ForEach(parts, id: \.title) { TrayLegend(color: $0.color, title: $0.title, value: formatSize($0.bytes)).help($0.help) }
@@ -190,7 +190,7 @@ struct TrayDetail: View {
             TrayBox {
                 HStack(spacing: 11) {
                     Image(systemName: info?.kind == .wired ? "cable.connector" : "wifi").font(.system(size: 17, weight: .medium)).frame(width: 20)
-                    VStack(alignment: .leading, spacing: 0) {
+                    VStack(alignment: .leading, spacing: 2) {
                         Text(info?.name ?? info?.kind.title ?? String(localized: "Network")).font(DS.Text.strong).lineLimit(1)
                         Text(connection(info)).font(DS.Text.small).foregroundStyle((security?.severity ?? .normal) == .normal ? DS.sub : DS.caution).fixedSize(horizontal: false, vertical: true)
                     }
@@ -222,7 +222,7 @@ struct TrayDetail: View {
 
     private func traffic(_ title: String, _ speed: Double, _ total: Int64, _ history: [Double]) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            VStack(alignment: .leading, spacing: 0) {
+            VStack(alignment: .leading, spacing: 2) {
                 Text(title).font(DS.Text.small).foregroundStyle(DS.sub)
                 Text(TrayView.speed(speed)).font(.system(size: 16, weight: .semibold, design: .rounded).monospacedDigit()).lineLimit(1).rolls(speed)
                 Text("\(formatSize(total)) in all").font(DS.Text.small).foregroundStyle(DS.sub).lineLimit(1)
@@ -265,7 +265,7 @@ struct TrayDetail: View {
     }
 
     private func rate(_ title: String, _ bytesPerSecond: Double) -> some View {
-        VStack(alignment: .leading, spacing: 0) {
+        VStack(alignment: .leading, spacing: 2) {
             Text(title).font(DS.Text.small).foregroundStyle(DS.sub)
             Text("\(Int((bytesPerSecond * 8 / 1_000_000).rounded())) Mbit/s").font(.system(size: 20, weight: .semibold, design: .rounded).monospacedDigit())
         }
@@ -280,7 +280,7 @@ struct TrayDetail: View {
             VStack(spacing: 11) {
                 HStack(spacing: 11) {
                     Image(systemName: d.isDiskImage ? "opticaldiscdrive" : "externaldrive").font(.system(size: 14, weight: .medium)).foregroundStyle(DS.sub).frame(width: 17)
-                    VStack(alignment: .leading, spacing: 0) {
+                    VStack(alignment: .leading, spacing: 2) {
                         Text(d.name).font(DS.Text.strong).lineLimit(1)
                         Text(line(d)).font(DS.Text.small).foregroundStyle(d.almostFull ? DS.caution : DS.sub).lineLimit(1)
                     }
@@ -297,9 +297,9 @@ struct TrayDetail: View {
     }
 
     private func line(_ d: SystemMonitor.Drive) -> String {
-        if d.almostFull { return String(localized: "Almost full, \(formatSize(d.available)) free") }
+        if d.almostFull { return String(localized: "Almost full, \(formatWhole(d.available)) free") }
         let kind = d.isDiskImage ? String(localized: "Disk Image") : d.format
-        return kind.map { String(localized: "\($0), \(formatSize(d.available)) free of \(formatSize(d.total))") } ?? String(localized: "\(formatSize(d.available)) free of \(formatSize(d.total))")
+        return kind.map { String(localized: "\($0), \(formatWhole(d.available)) free of \(formatWhole(d.total))") } ?? String(localized: "\(formatWhole(d.available)) free of \(formatWhole(d.total))")
     }
 
     @ViewBuilder private var devices: some View {
@@ -325,7 +325,7 @@ struct TrayDetail: View {
         let parts = d.batteries.filter { !$0.label.isEmpty }.map { "\($0.title) \($0.percent) %" }.joined(separator: ", ")
         return HStack(spacing: 12) {
             Image(systemName: Self.symbol(d.kind)).font(.system(size: 14, weight: .medium)).foregroundStyle(DS.sub).frame(width: 18)
-            VStack(alignment: .leading, spacing: 0) {
+            VStack(alignment: .leading, spacing: 2) {
                 Text(d.name).font(DS.Text.medium).lineLimit(1)
                 Text(lowest == nil ? String(localized: "Does not report its charge") : low ? String(localized: "To charge soon") : parts.isEmpty ? "Bluetooth" : parts)
                     .font(DS.Text.small).foregroundStyle(low ? DS.caution : DS.sub).fixedSize(horizontal: false, vertical: true)
@@ -358,10 +358,10 @@ struct TrayDetail: View {
         let limit = HealthAlerts.Settings.load(Defaults.store(demo: app.demo)).trashLimit
         VStack(alignment: .leading, spacing: 0) {
             if let t = monitor.trash {
-                TrayFigure(value: t.size == 0 ? String(localized: "Empty") : formatSize(t.size), line: String(localized: "TidyMac warns you from \(formatSize(limit))."), warns: t.size > limit)
+                TrayFigure(value: t.size == 0 ? String(localized: "Empty") : formatSize(t.size), line: String(localized: "TidyMac warns you from \(formatWhole(limit))."), warns: t.size > limit)
                 Meter(fraction: Double(t.size) / Double(max(limit, 1)), color: t.size > limit ? DS.cautionMark : DS.s1, height: 8).padding(.vertical, 12)
                 if asksToEmpty {
-                    VStack(alignment: .leading, spacing: 0) {
+                    VStack(alignment: .leading, spacing: 2) {
                         Text("Empty the Trash?").font(DS.Text.strong)
                         Text("Items in the Trash are deleted permanently. This cannot be undone.").font(DS.Text.small).foregroundStyle(DS.sub).fixedSize(horizontal: false, vertical: true)
                         HStack(spacing: 7) {
@@ -420,7 +420,7 @@ private struct TrayFigure: View {
     let value: String, line: String
     var warns = false
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
+        VStack(alignment: .leading, spacing: 2) {
             Text(value).font(DS.Text.trayHero).kerning(-0.4).foregroundStyle(warns ? DS.caution : DS.ink).rolls(value)
             Text(line).font(DS.Text.small).foregroundStyle(DS.sub).fixedSize(horizontal: false, vertical: true)
         }
@@ -449,7 +449,7 @@ private struct TrayFact: View {
     var severity = Metric.Severity.normal
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 10) {
-            VStack(alignment: .leading, spacing: 0) {
+            VStack(alignment: .leading, spacing: 2) {
                 Text(title)
                 if !line.isEmpty { Text(line).font(DS.Text.small).foregroundStyle(DS.sub).fixedSize(horizontal: false, vertical: true) }
             }

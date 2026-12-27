@@ -27,7 +27,8 @@ struct DiskPages: View {
     private var page: Page { app.module == .cleanup ? .cleanup : app.showsSystemData ? .system : .home }
 
     /// What Cleanup found, as the bar draws it: the tool's own results while it shows one.
-    private var found: [ResultGroup] { page == .cleanup ? (cleanup.hasResults ? cleanup.groups : []) : cleanup.wholeGroups ?? [] }
+    private var found: [ResultGroup] { page == .cleanup ? (cleanup.hasResults ? cleanup.groups : []) : cleanup.wholeGroups ?? (scanning && app.demo ? Self.demoGroups : []) }
+    private static let demoGroups = Demo.cleanup()
     private var foundItems: [ResultItem] { found.flatMap(\.items) }
     private var foundSize: Int64 { found.reduce(0) { $0 + $1.totalSize } }
     private var scanning: Bool { overview.phase == .scanning }
@@ -133,12 +134,12 @@ struct DiskPages: View {
         }
     }
 
-    private var foundWhileScanning: Int64 { app.demo && foundSize == 0 ? Int64(Double(Demo.gigabytes(47.8)) * app.scanProgress) : foundSize }
+    private var foundWhileScanning: Int64 { app.demo ? Int64(Double(Demo.gigabytes(47.8)) * app.scanProgress) : foundSize }
 
     // MARK: Bar
 
     private var shares: DiskLayout.Shares {
-        DiskLayout.shares(storage: disk.storage, parts: disk.parts, recoverable: scanning ? [] : foundItems, trash: overview.phase == .done ? overview.report?.trashed ?? 0 : 0,
+        DiskLayout.shares(storage: disk.storage, parts: disk.parts, recoverable: foundItems, trash: overview.phase == .done ? overview.report?.trashed ?? 0 : 0,
                           home: app.demo ? SpaceLensDemo.home : Paths.home)
     }
     private var systemSize: Int64 { shares.system }
@@ -318,7 +319,7 @@ struct OverviewBody: View {
         return Button { if overview.phase != .scanning { app.go(area.module) } } label: {
             HStack(spacing: 12) {
                 AreaTile(symbol: area.module.symbol, color: area.color)
-                VStack(alignment: .leading, spacing: 0) {
+                VStack(alignment: .leading, spacing: 3) {
                     Text(area.module.name).font(DS.Text.strong)
                     Text(area.line).font(DS.Text.small).foregroundStyle(DS.sub).lineLimit(1).shimmers(area.working)
                 }
@@ -429,7 +430,7 @@ struct FailureCard: View {
             ForEach(entries.prefix(8)) { entry in
                 Hairline()
                 HStack(spacing: 12) {
-                    VStack(alignment: .leading, spacing: 0) {
+                    VStack(alignment: .leading, spacing: 2) {
                         Text(entry.item.title).font(DS.Text.strong).lineLimit(1).truncationMode(.middle)
                         Text(entry.reason).font(DS.Text.small).foregroundStyle(DS.sub).lineLimit(3).fixedSize(horizontal: false, vertical: true)
                     }

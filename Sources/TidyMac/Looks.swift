@@ -135,11 +135,24 @@ struct ItemIcon: View {
         switch Self.source(item, demo: demo) {
         case .app(let url): AppIcon(url: url, size: size)
         case .logo(let logo): LogoView(logo: logo).frame(width: size, height: size)
+        case .symbol(let name): Image(systemName: name).font(.system(size: size * 0.62, weight: .medium)).foregroundStyle(DS.sub).frame(width: size, height: size).accessibilityHidden(true)
         case nil: EmptyView()
         }
     }
 
-    enum Source { case app(URL), logo(BrandLogo) }
+    enum Source { case app(URL), logo(BrandLogo), symbol(String) }
+
+    /// The browsers whose traces are listed, by a part of the path they keep them in.
+    private static let browsers = [("/Google/Chrome/", "com.google.Chrome"), ("/Firefox/", "org.mozilla.firefox"), ("Safari", "com.apple.Safari"), ("/Cookies/Cookies.binarycookies", "com.apple.Safari")]
+
+    /// For a list where the other rows have an icon.
+    private static func symbol(_ item: ResultItem) -> Source? {
+        switch item.category {
+        case "privacy": .symbol(item.title.hasPrefix("Safari") ? "safari" : "doc.text")
+        case "updates": .symbol("shippingbox")
+        default: nil
+        }
+    }
 
     /// Read again on every redraw of a row, so what macOS answers is kept.
     @MainActor private static var known: [String: URL?] = [:]
@@ -148,16 +161,21 @@ struct ItemIcon: View {
         if let logo = BrandLogo.of(title: item.title, path: item.url?.path) { return .logo(logo) }
         if demo {
             let name = item.title.split(separator: ",").first.map(String.init) ?? item.title
-            return Demo.apps.first { $0.name == name || item.title == $0.bundleID }.map { .app($0.url) }
+            return Demo.apps.first { $0.name == name || item.title == $0.bundleID }.map { .app($0.url) } ?? symbol(item)
         }
         if let url = item.url, url.pathExtension == "app" { return .app(url) }
+        if item.category == "privacy" {
+            guard let id = browsers.first(where: { item.url?.path.contains($0.0) == true })?.1 else { return symbol(item) }
+            if known[id] == nil { known[id] = .some(NSWorkspace.shared.urlForApplication(withBundleIdentifier: id)) }
+            return known[id]?.map { .app($0) } ?? symbol(item)
+        }
         // Folders named after an app's identifier: its caches, its container.
         let name = item.url?.lastPathComponent ?? item.title
-        guard name.split(separator: ".").count >= 3, !name.hasPrefix(".") else { return nil }
-        if let answer = known[name] { return answer.map { .app($0) } }
+        guard name.split(separator: ".").count >= 3, !name.hasPrefix(".") else { return symbol(item) }
+        if let answer = known[name] { return answer.map { .app($0) } ?? symbol(item) }
         let app = NSWorkspace.shared.urlForApplication(withBundleIdentifier: name)
         known[name] = app
-        return app.map { .app($0) }
+        return app.map { .app($0) } ?? symbol(item)
     }
 }
 

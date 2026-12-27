@@ -148,7 +148,7 @@ struct Scroller<Content: View>: View {
 
     var body: some View {
         if still {
-            Color.clear.overlay(alignment: .top) { content }.clipped()
+            Color.clear.overlay(alignment: .top) { content.fixedSize(horizontal: false, vertical: true) }.clipped()
         } else {
             ScrollView { content.frame(maxWidth: .infinity, alignment: .top) }
         }
@@ -252,6 +252,8 @@ struct StripedFill: View {
             }
             context.fill(bands, with: .color(second))
         }
+        // A canvas draws past its own edges.
+        .clipped()
         .accessibilityHidden(true)
     }
 }
@@ -337,6 +339,7 @@ struct PillButton: ButtonStyle {
                 .foregroundStyle(foreground)
                 .lineLimit(1)
                 .padding(.horizontal, style.small ? 11 : 14)
+                .fixedSize(horizontal: !style.wide, vertical: false)
                 .frame(maxWidth: style.wide ? .infinity : nil).frame(height: height)
                 .background(Capsule().fill(background))
                 .opacity(hover && (style.kind == .primary || style.kind == .danger) && enabled ? 0.9 : 1)

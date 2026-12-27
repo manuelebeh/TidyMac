@@ -46,7 +46,7 @@ struct SettingsRow<Control: View>: View {
             if !first { Hairline() }
             HStack(spacing: 14) {
                 if let symbol { Image(systemName: symbol).font(.system(size: 14, weight: .medium)).foregroundStyle(tint).frame(width: 18).accessibilityHidden(true) }
-                VStack(alignment: .leading, spacing: 1) {
+                VStack(alignment: .leading, spacing: 2) {
                     Text(title)
                     if !detail.isEmpty { Text(detail).font(DS.Text.small).foregroundStyle(DS.sub).lineSpacing(2) }
                     if let problem { Text(problem).font(DS.Text.small).foregroundStyle(DS.dangerText) }

@@ -286,7 +286,6 @@ public struct ActivitySummary: Sendable {
     public let minutesSaved: Double
     public let minutesThisMonth: Double
     public let savedBy: [(ActivityCategory, Double)]
-    public let recentSaves: [(Date, Double)]
     public let malwareScans: Int
     public let itemsScanned: Int
     public let threatsFound: Int
@@ -314,7 +313,6 @@ public struct ActivitySummary: Sendable {
         minutesSaved = entries.reduce(0) { $0 + $1.minutesSaved }
         minutesThisMonth = entries.filter { $0.date >= monthStart }.reduce(0) { $0 + $1.minutesSaved }
         savedBy = minutes.sorted { $0.value > $1.value }.map { ($0.key, $0.value) }
-        recentSaves = entries.filter { $0.minutesSaved > 0 }.suffix(5).reversed().map { ($0.date, $0.minutesSaved) }
         let scans = entries.filter { $0.scanned != nil }
         malwareScans = scans.count
         itemsScanned = scans.reduce(0) { $0 + ($1.scanned ?? 0) }
@@ -322,16 +320,6 @@ public struct ActivitySummary: Sendable {
         lastMalwareScan = scans.last?.date
     }
     public typealias Entry = History.Entry
-
-    /// A line of encouragement, chosen by this month's total.
-    public var timeSavedHint: String {
-        switch minutesThisMonth {
-        case 0: String(localized: "Time savings dipped. Easy to improve!")
-        case ..<60: String(localized: "Going steady - let's save more time!")
-        case ..<420: String(localized: "Good progress on time saved!")
-        default: String(localized: "That’s a solid time-saving win!")
-        }
-    }
 
     public static func format(minutes: Double) -> String {
         let m = Int(minutes.rounded())

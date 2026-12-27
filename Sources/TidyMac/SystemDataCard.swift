@@ -153,7 +153,7 @@ struct SystemDataList: View {
     private func line(_ row: SystemDataModel.Row) -> some View {
         HStack(spacing: 13) {
             Swatch(kind: .color(row.color)).opacity(row.bytes == nil ? 0 : 1)
-            VStack(alignment: .leading, spacing: 0) {
+            VStack(alignment: .leading, spacing: 2) {
                 Text(row.title).font(DS.Text.strong)
                 Text(row.parts.isEmpty ? row.detail : row.parts.map { "\($0.0) \($0.1)" }.joined(separator: ", ")).font(DS.Text.small).foregroundStyle(DS.sub).lineLimit(2)
                     .help(row.detail)

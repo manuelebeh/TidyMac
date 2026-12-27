@@ -93,7 +93,7 @@ struct HealthCard: View {
     private var gauges: [Gauge] {
         let memory = model.memory, load = model.cpu.load
         var out = [
-            Gauge(id: "memory", title: String(localized: "Memory"), figure: Self.gigabytes(memory.used), unit: String(localized: "of \(formatSize(memory.total))"),
+            Gauge(id: "memory", title: String(localized: "Memory"), figure: Self.gigabytes(memory.used), unit: String(localized: "of \(formatWhole(memory.total))"),
                   fraction: Double(memory.used) / Double(max(memory.total, 1)), warns: memory.pressureLevel >= 2),
             Gauge(id: "cpu", title: String(localized: "Processor"), figure: "\(Int((load * 100).rounded()))", unit: "%", fraction: load, warns: load > 0.8),
         ]
@@ -218,7 +218,7 @@ struct RecommendationsCard: View {
         let look = Self.look(r)
         return HStack(spacing: 12) {
             Image(systemName: look.symbol).font(.system(size: 14, weight: .medium)).foregroundStyle(r.severe ? DS.cautionMark : DS.sub).frame(width: 28).accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 0) {
+            VStack(alignment: .leading, spacing: 2) {
                 Text(r.title).font(DS.Text.strong)
                 Text(look.line ?? r.detail).font(DS.Text.small).foregroundStyle(DS.sub)
             }

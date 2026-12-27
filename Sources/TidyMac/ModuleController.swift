@@ -125,8 +125,6 @@ final class ModuleController: ObservableObject {
         phase = .results
     }
 
-    /// Waits for the scan under way to end or to be stopped.
-    func waitForScan() async { await task?.value }
 
     func stop() {
         task?.cancel()
@@ -347,7 +345,6 @@ final class ModuleController: ObservableObject {
 
     /// A step of a scan, held for a picture.
     func demoHold(step: Int, at place: String) { groups = []; phase = .scanning; steps = step; current = place }
-    func demoBusy() { phase = .running }
 
     private func demoScan() {
         let count = max(demoGroups.count, 3)

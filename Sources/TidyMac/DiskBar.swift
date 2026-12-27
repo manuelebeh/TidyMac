@@ -56,11 +56,6 @@ struct DiskBar: View {
         .accessibilityElement(children: .contain).accessibilityLabel(Text("Disk"))
     }
 
-    private func isShown(_ block: Block, _ place: DiskLayout.Placed) -> Bool {
-        guard block.isRecoverable, let sweep else { return true }
-        return place.start < sweep
-    }
-
     @ViewBuilder private func segment(_ block: Block, _ place: DiskLayout.Placed, _ width: CGFloat) -> some View {
         let joined = joinsRecoverable && block.isRecoverable
         let last = blocks.last { $0.isRecoverable && $0.bytes > 0 }?.id == block.id
@@ -78,13 +73,17 @@ struct DiskBar: View {
                     .padding(.leading, 8).padding(.bottom, 7)
                     .opacity(named ? 1 : 0)
                 }
+                .overlay(alignment: .trailing) {
+                    // What the line has not reached yet still looks like the rest of the disk.
+                    if let sweep, block.isRecoverable { Rectangle().fill(DS.s5).frame(width: min(max((place.end - sweep) * width, 0), drawn)) }
+                }
                 .frame(width: drawn, height: DS.Size.bar)
                 .clipShape(RoundedRectangle(cornerRadius: joined ? 0 : 3))
         }
         .buttonStyle(RowButton(radius: 3))
         .disabled(block.action == nil)
         .onHover { hovered = $0 ? block.id : (hovered == block.id ? nil : hovered) }
-        .opacity(!isShown(block, place) ? 0 : hovered == nil || isLit(block) || sweep != nil ? 1 : 0.32)
+        .opacity(hovered == nil || isLit(block) || sweep != nil ? 1 : 0.32)
         .animation(Motion.animation(Motion.fade), value: hovered)
         .offset(x: place.start * width)
         .accessibilityLabel(Text(verbatim: "\(block.title), \(formatSize(block.bytes))" + (block.note.map { ", \($0)" } ?? "")))
@@ -212,6 +211,8 @@ struct DiskGauge: View {
     /// "Not scanned yet", "Incomplete scan"...
     var note: String?
     var working = false
+    /// Each part by name, when there is room.
+    var showsLegend = true
     let action: () -> Void
     @State private var hover = false
 
@@ -219,7 +220,7 @@ struct DiskGauge: View {
 
     private var parts: [Part] {
         [
-            Part(id: "used", title: String(localized: "Used"), bytes: gauge.used, swatch: .color(DS.s2)),
+            Part(id: "used", title: String(localized: "In use"), bytes: gauge.used, swatch: .color(DS.s2)),
             Part(id: "review", title: String(localized: "To check"), bytes: gauge.review, swatch: .stripes),
             Part(id: "trash", title: String(localized: "In the Trash"), bytes: gauge.trash, swatch: .trash),
             Part(id: "chosen", title: chosenIsSelection ? String(localized: "Your selection") : String(localized: "No risk"), bytes: gauge.chosen, swatch: .solid),
@@ -236,7 +237,7 @@ struct DiskGauge: View {
                 }
                 MiniBar(parts: parts.filter { $0.id != "free" }.map { ($0.bytes, $0.swatch) }, total: gauge.total, height: 16, radius: 5)
                 if let note { Text(note).font(DS.Text.small).foregroundStyle(DS.sub).shimmers(working) }
-                ForEach(parts.filter { $0.bytes > 5_000_000 }) { part in
+                ForEach(showsLegend ? parts.filter { $0.bytes > 5_000_000 } : []) { part in
                     HStack(spacing: 8) {
                         Swatch(kind: part.swatch, size: 8)
                         Text(part.title).font(DS.Text.small).foregroundStyle(DS.sub).lineLimit(1)

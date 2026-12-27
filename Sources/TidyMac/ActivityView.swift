@@ -116,7 +116,7 @@ struct ActivityScreen: View {
                 Button { animate(Motion.fold) { open = isOpen ? nil : entry.date } } label: {
                     HStack(spacing: 12) {
                         Image(systemName: "chevron.right").font(.system(size: 11, weight: .semibold)).foregroundStyle(DS.ter).rotationEffect(.degrees(isOpen ? 90 : 0)).frame(width: 14)
-                        VStack(alignment: .leading, spacing: 0) {
+                        VStack(alignment: .leading, spacing: 2) {
                             Text(entry.date.formatted(.dateTime.day().month(.wide).hour().minute())).font(DS.Text.strong)
                             Text(Self.what(entry)).font(DS.Text.small).foregroundStyle(DS.sub).lineLimit(1)
                         }
@@ -279,7 +279,7 @@ struct WeekChart: View {
         let read = read
         VStack(spacing: 16) {
             HStack(alignment: .top, spacing: 22) {
-                VStack(alignment: .leading, spacing: 0) {
+                VStack(alignment: .leading, spacing: 2) {
                     Text(read.map { Self.name($0.start, period).capitalizedFirst } ?? (period == .week ? String(localized: "Last 12 weeks") : since.map { String(localized: "Since \(ActivityScreen.month(max($0, buckets.first?.start ?? $0)))") } ?? "")).font(DS.Text.small).foregroundStyle(DS.sub)
                     let total = read?.total ?? buckets.reduce(0) { $0 + $1.total }
                     Text(total == 0 ? String(localized: "Nothing removed") : formatSize(total)).font(.system(size: 17, weight: .semibold, design: .rounded).monospacedDigit()).rolls(total)
@@ -307,7 +307,7 @@ struct WeekChart: View {
         func height(_ bytes: Int64) -> CGFloat { CGFloat(Double(bytes) / Double(scale.top)) * room }
         return ZStack(alignment: .bottomLeading) {
             ForEach([0] + scale.lines, id: \.self) { line in
-                Rectangle().fill(DS.line).frame(height: 1).overlay(alignment: .topTrailing) { if line > 0 { Text(formatSize(line)).font(DS.Text.small).foregroundStyle(DS.sub).fixedSize().offset(y: -17) } }
+                Rectangle().fill(DS.line).frame(height: 1).overlay(alignment: .topTrailing) { if line > 0 { Text(formatWhole(line)).font(DS.Text.small).foregroundStyle(DS.sub).fixedSize().offset(y: -17) } }
                     .offset(y: -foot - height(line))
             }
             .accessibilityHidden(true)

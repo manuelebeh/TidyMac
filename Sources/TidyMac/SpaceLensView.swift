@@ -109,7 +109,7 @@ struct SpaceLensScreen: View {
             Spacer(minLength: 12)
             HStack(spacing: 14) {
                 legend(.solid, String(localized: "Comes back"))
-                legend(.stripes, String(localized: "Unused"))
+                legend(.stripes, String(localized: "No longer used"))
                 legend(.color(DS.s2), String(localized: "Managed by a tool"))
                 legend(.color(DS.s4), String(localized: "Yours"))
                 legend(.color(DS.s5), String(localized: "System"))
@@ -250,7 +250,7 @@ struct MapBlock: View {
             ZStack(alignment: .topLeading) {
                 face(look.fill)
                 if tile.frame.width > 54, tile.frame.height > 36 {
-                    VStack(alignment: .leading, spacing: 0) {
+                    VStack(alignment: .leading, spacing: 2) {
                         Text(map.name(node.url)).font(.system(size: 12.5, weight: .semibold))
                         Text(size).font(DS.Text.smallMedium).monospacedDigit()
                     }
@@ -322,7 +322,7 @@ struct MapPanel: View {
             title(map.folder.map(map.name) ?? "")
             figure("\(Int(map.progress * 100)) %")
             Text("Measuring…")
-            Text(map.folder.map(Paths.abbreviate) ?? "").font(DS.Text.small).foregroundStyle(DS.sub).lineLimit(1).truncationMode(.middle).padding(.top, 8)
+            Text(map.folder.map(shortPath) ?? "").font(DS.Text.small).foregroundStyle(DS.sub).lineLimit(1).truncationMode(.middle).padding(.top, 8)
         }
     }
 
@@ -334,7 +334,7 @@ struct MapPanel: View {
         if dir == root, let drive = map.drives.first(where: { $0.url == root }) {
             return drive.format.map { String(localized: "External drive of \(formatSize(drive.total)), \($0) format.") } ?? String(localized: "External drive of \(formatSize(drive.total)).")
         }
-        return map.reasons[dir]?.text ?? Paths.abbreviate(dir)
+        return map.reasons[dir]?.text ?? shortPath(dir)
     }
 
     @ViewBuilder private var folder: some View {
@@ -349,7 +349,8 @@ struct MapPanel: View {
         .padding(.horizontal, -10).padding(.top, 14)
         if map.path.count == 1 {
             Hairline().padding(.top, 8)
-            HStack(spacing: 16) {
+            let links = map.isReadOnly ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8)) : AnyLayout(HStackLayout(spacing: 16))
+            links {
                 Button("Measure Again") { map.measureAgain() }.buttonStyle(LinkButton(small: true))
                 if map.isReadOnly { Button("Show in Finder") { if let root = map.root { app.actions.reveal(root) } }.buttonStyle(LinkButton(small: true)) }
                 else { Button("Log") { app.sheet = .removalLog }.buttonStyle(LinkButton(small: true)) }
@@ -527,11 +528,11 @@ struct RemovalLogSheet: View {
                 if i > 0 { Hairline() }
                 HStack(spacing: 12) {
                     Image(systemName: entry.error == nil ? "doc.text" : "exclamationmark.triangle").font(.system(size: 14, weight: .medium)).foregroundStyle(entry.error == nil ? DS.sub : DS.caution).frame(width: 17)
-                    VStack(alignment: .leading, spacing: 0) {
+                    VStack(alignment: .leading, spacing: 2) {
                         Text((entry.path as NSString).lastPathComponent).font(DS.Text.strong).lineLimit(1).truncationMode(.middle)
                         Text(line(entry)).font(DS.Text.small).foregroundStyle(entry.error == nil ? DS.sub : DS.caution).fixedSize(horizontal: false, vertical: true)
                     }
-                    .help(Paths.abbreviate(URL(fileURLWithPath: entry.path)))
+                    .help(shortPath(URL(fileURLWithPath: entry.path)))
                     Spacer(minLength: 8)
                     Text(formatSize(entry.size)).font(DS.Text.figure).foregroundStyle(DS.sub)
                     if entry.error == nil, let move = waiting[entry.path] { Button("Put Back") { putBack(move, entry) }.buttonStyle(.small) }
@@ -543,7 +544,7 @@ struct RemovalLogSheet: View {
 
     private func line(_ entry: RemovalLog.Entry) -> String {
         if let error = entry.error { return error }
-        let date = entry.date.formatted(date: .abbreviated, time: .shortened)
+        let date = dayAndTime(entry.date)
         return waiting[entry.path] == nil ? String(localized: "\(date), no longer in the Trash") : date
     }
 

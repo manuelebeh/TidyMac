@@ -96,14 +96,13 @@ struct Sidebar: View {
             }
             .padding(.leading, 7).padding(.top, 50).padding(.bottom, 14)
             searchButton.padding(.bottom, 10)
-            // The window can be shorter than the list with a notice under it.
+            // In a short window the disk loses its legend first; only then does the list scroll.
             ViewThatFits(in: .vertical) {
-                rows
-                Scroller { rows }
+                lower(scrolls: false, legend: true)
+                lower(scrolls: false, legend: false)
+                lower(scrolls: true, legend: false)
             }
             .frame(maxHeight: .infinity, alignment: .top)
-            notice
-            if showsGauge { gauge.transition(.opacity.combined(with: .offset(y: 14))) }
         }
         .padding(.horizontal, 10).padding(.bottom, 10)
         .frame(maxHeight: .infinity, alignment: .top)
@@ -116,6 +115,14 @@ struct Sidebar: View {
             Task { await disk.measure() }
         }
         .accessibilityElement(children: .contain).accessibilityLabel(Text("Navigation"))
+    }
+
+    private func lower(scrolls: Bool, legend: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            if scrolls { Scroller { rows } } else { rows; Spacer(minLength: 8) }
+            notice
+            if showsGauge { gauge(legend: legend).transition(.opacity.combined(with: .offset(y: 14))) }
+        }
     }
 
     private var searchButton: some View {
@@ -198,7 +205,7 @@ struct Sidebar: View {
     /// The Overview shows the disk itself.
     private var showsGauge: Bool { app.showSettings || app.module != .smartCare }
 
-    private var gauge: some View {
+    private func gauge(legend: Bool) -> some View {
         let groups = cleanup.wholeGroups, known = groups != nil && !overviewIsScanning
         let found = known ? (groups ?? []).reduce(0) { $0 + $1.totalSize } : 0
         let safe = known ? (groups ?? []).flatMap(\.items).filter { $0.level == .safe }.reduce(0) { $0 + ($1.size ?? 0) } : 0
@@ -212,7 +219,7 @@ struct Sidebar: View {
         }()
         return DiskGauge(gauge: state, chosenIsSelection: chosen != nil,
                          note: overviewIsScanning ? String(localized: "Scanning, \(Int(app.scanProgress * 100)) %") : isLimited ? String(localized: "Incomplete scan") : groups == nil ? String(localized: "Not scanned yet") : nil,
-                         working: overviewIsScanning) { app.go(.smartCare) }
+                         working: overviewIsScanning, showsLegend: legend) { app.go(.smartCare) }
     }
 
     private var overviewIsScanning: Bool { overview.phase == .scanning }
@@ -437,7 +444,7 @@ struct ConfirmationBubble: View {
             ForEach(confirmation.notes) { NoteBox(text: $0.text, caution: $0.caution).padding(.top, 8) }
             HStack(spacing: 8) {
                 if let review = confirmation.review { Button("Review First") { cancel(); review() }.buttonStyle(LinkButton()) }
-                Spacer(minLength: 8)
+                Spacer(minLength: 0)
                 Button("Cancel", action: cancel).buttonStyle(.secondary).keyboardShortcut(.cancelAction)
                 Button(confirmation.action) { if closesFirst { cancel() }; confirmation.go() }
                     .buttonStyle(PillButton(kind: confirmation.destructive ? .danger : .primary)).keyboardShortcut(confirmation.destructive ? nil : .defaultAction)
@@ -445,7 +452,7 @@ struct ConfirmationBubble: View {
             .padding(.top, 16)
         }
         .font(DS.Text.body).foregroundStyle(DS.ink)
-        .padding(18).frame(width: 404)
+        .padding(18).frame(width: 412)
         .floating()
         .accessibilityElement(children: .contain).accessibilityAddTraits(.isModal)
     }
@@ -534,7 +541,7 @@ struct Palette: View {
         let entries = all
         guard !query.trimmingCharacters(in: .whitespaces).isEmpty else {
             // Before anything is typed: three pages, the favorites, and two tools people look for by name.
-            let stars = favorites.split(separator: ",").map { "tool:\($0)" }
+            let stars = (favorites.isEmpty && app.demo ? "aiClutter,uninstaller" : favorites).split(separator: ",").map { "tool:\($0)" }
             let wanted = ["page:smartCare", "page:cleanup", "page:clutter"] + stars + ["tool:duplicateFinder", "tool:screenCleaning"]
             var seen = Set<String>()
             return wanted.filter { seen.insert($0).inserted }.compactMap { id in entries.first { $0.id == id } }.prefix(8).map { $0 }

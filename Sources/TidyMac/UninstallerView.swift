@@ -114,7 +114,6 @@ struct UninstallerSheet: View {
         }
     }
 
-    private var isPlain: Bool { source == .all && !unusedOnly && search.isEmpty }
 
     private var shown: [InstalledApp] {
         let list = apps.filter { a in
@@ -172,28 +171,56 @@ struct UninstallerSheet: View {
 
     // MARK: Controls
 
+    /// On one line, or on two beside the panel of an app in a narrow window.
     private var toolbar: some View {
-        let narrow = selected != nil, all = apps.filter { $0.kind == .app }
-        return HStack(spacing: 8) {
-            SearchField(prompt: narrow ? String(localized: "Search") : String(localized: "Search for an app"), text: $search).frame(minWidth: 90, maxWidth: narrow ? 116 : 200)
-            SegmentedPills(label: String(localized: "Filter"), choices: [
-                .init(value: false, title: String(localized: "All"), count: loaded || demo ? (demo && !loaded ? Demo.apps.count : all.count) : nil),
-                .init(value: true, title: String(localized: "Unused"), count: loaded ? all.filter { $0.isUnused() }.count : nil),
-            ], selection: $unusedOnly)
-            Spacer(minLength: 0)
-            PickButton(label: String(localized: "Source"), value: narrow && source == .all ? String(localized: "Sources") : source.title) {
-                Choices(values: [.all], title: \.title, selection: $source)
-                Section { Choices(values: InstalledApp.Store.allCases.map { .store($0) } + [.homebrew], title: \.title, selection: $source) }
-                Section("Publisher") { Choices(values: Vendor.allCases.map { .vendor($0) }, title: \.title, selection: $source) }
-                Section { Choices(values: [.audioPlugins], title: \.title, selection: $source) }
+        let narrow = selected != nil
+        return ViewThatFits(in: .horizontal) {
+            HStack(spacing: 8) {
+                searchField(narrow).frame(width: narrow ? 121 : 200)
+                usePicker
+                Spacer(minLength: 0)
+                sourcePicker(narrow); sortPicker(narrow); layoutPicker
             }
-            PickButton(label: String(localized: "Sort by"), value: narrow && sort == .lastOpened ? String(localized: "Opened") : sort.title) {
-                Choices(values: UninstallerSort.allCases, title: \.title, selection: $sort)
+            VStack(spacing: 8) {
+                HStack(spacing: 8) { searchField(narrow); layoutPicker }
+                HStack(spacing: 8) { usePicker; Spacer(minLength: 0); sourcePicker(true); sortPicker(true) }
             }
-            SegmentedPills(label: String(localized: "Layout"), choices: [
-                .init(value: AppsLayout.list, symbol: "list.bullet", label: String(localized: "List")), .init(value: AppsLayout.grid, symbol: "square.grid.2x2", label: String(localized: "Grid")),
-            ], selection: Binding(get: { layout }, set: { new in animate(Motion.page) { layout = new } }), width: 34)
         }
+    }
+
+    private func searchField(_ narrow: Bool) -> some View {
+        SearchField(prompt: narrow ? String(localized: "Search") : String(localized: "Search for an app"), text: $search)
+    }
+
+    private var usePicker: some View {
+        let all = apps.filter { $0.kind == .app }
+        return SegmentedPills(label: String(localized: "Filter"), choices: [
+            .init(value: false, title: String(localized: "All Apps"), count: loaded || demo ? (demo && !loaded ? Demo.apps.count : all.count) : nil),
+            .init(value: true, title: String(localized: "Unused"), count: loaded ? all.filter { $0.isUnused() }.count : nil),
+        ], selection: $unusedOnly).fixedSize()
+    }
+
+    private func sourcePicker(_ narrow: Bool) -> some View {
+        PickButton(label: String(localized: "Source"), value: narrow && source == .all ? String(localized: "Sources") : source.title) {
+            Choices(values: [.all], title: \.title, selection: $source)
+            Section { Choices(values: InstalledApp.Store.allCases.map { .store($0) } + [.homebrew], title: \.title, selection: $source) }
+            Section("Publisher") { Choices(values: Vendor.allCases.map { .vendor($0) }, title: \.title, selection: $source) }
+            Section { Choices(values: [.audioPlugins], title: \.title, selection: $source) }
+        }
+        .fixedSize()
+    }
+
+    private func sortPicker(_ narrow: Bool) -> some View {
+        PickButton(label: String(localized: "Sort by"), value: narrow && sort == .lastOpened ? String(localized: "Opened") : sort.title) {
+            Choices(values: UninstallerSort.allCases, title: \.title, selection: $sort)
+        }
+        .fixedSize()
+    }
+
+    private var layoutPicker: some View {
+        SegmentedPills(label: String(localized: "Layout"), choices: [
+            .init(value: AppsLayout.list, symbol: "list.bullet", label: String(localized: "List")), .init(value: AppsLayout.grid, symbol: "square.grid.2x2", label: String(localized: "Grid")),
+        ], selection: Binding(get: { layout }, set: { new in animate(Motion.page) { layout = new } }), width: 34).fixedSize()
     }
 
     // MARK: Apps
@@ -291,7 +318,7 @@ struct UninstallerSheet: View {
             .padding(.top, 14).padding(.bottom, 6)
             Scroller {
                 VStack(spacing: 0) {
-                    FileRow(title: a.kind == .audioPlugin ? String(localized: "Plugins") : String(localized: "Application"), line: Paths.abbreviate(a.removalURL.deletingLastPathComponent()), size: a.size, on: true, reveal: { actions.reveal(a.removalURL) })
+                    FileRow(title: a.kind == .audioPlugin ? String(localized: "Plugins") : String(localized: "Application"), line: shortPath(a.removalURL.deletingLastPathComponent()), size: a.size, on: true, reveal: { actions.reveal(a.removalURL) })
                     ForEach(Leftover.Kind.allCases, id: \.self) { kind in
                         LeftoverRows(kind: kind, files: leftovers.filter { $0.kind == kind }, kept: $kept) { actions.reveal($0) }
                     }
@@ -489,7 +516,7 @@ struct UninstallQuestion: View {
                 .frame(height: 30)
             }
             // Where it is, so that a link from elsewhere cannot pass a folder off as another app.
-            Text(Paths.abbreviate(app.url)).font(.system(size: 11, design: .monospaced)).foregroundStyle(DS.sub).lineLimit(1).truncationMode(.middle).padding(.top, 4)
+            Text(shortPath(app.url)).font(.system(size: 11, design: .monospaced)).foregroundStyle(DS.sub).lineLimit(1).truncationMode(.middle).padding(.top, 4)
             if cask != nil, usesHomebrew {
                 NoteBox(text: String(localized: "Homebrew deletes the app for good. Its files go to the Trash."), caution: true).padding(.top, 8)
             }
@@ -513,7 +540,7 @@ struct UninstallQuestion: View {
         Button { usesHomebrew = value } label: {
             HStack(alignment: .top, spacing: 11) {
                 Circle().strokeBorder(usesHomebrew == value ? DS.accent : DS.ter, lineWidth: usesHomebrew == value ? 5 : 1.4).frame(width: 16, height: 16).padding(.top, 1)
-                VStack(alignment: .leading, spacing: 0) {
+                VStack(alignment: .leading, spacing: 2) {
                     Text(title).font(DS.Text.strong)
                     Text(line).font(DS.Text.small).foregroundStyle(DS.sub).fixedSize(horizontal: false, vertical: true)
                 }
@@ -536,7 +563,7 @@ private struct LeftoverRows: View {
 
     var body: some View {
         if files.count == 1, let file = files.first {
-            FileRow(title: kind.title, line: file.note ?? Paths.abbreviate(file.url.deletingLastPathComponent()), warns: file.note != nil, size: file.size, on: !kept.contains(file.url), toggle: { flip(file.url) }, reveal: { reveal(file.url) })
+            FileRow(title: kind.title, line: file.note ?? shortPath(file.url.deletingLastPathComponent()), warns: file.note != nil, size: file.size, on: !kept.contains(file.url), toggle: { flip(file.url) }, reveal: { reveal(file.url) })
         } else if !files.isEmpty {
             let on = files.filter { !kept.contains($0.url) }.count
             HStack(spacing: 0) {
@@ -549,7 +576,7 @@ private struct LeftoverRows: View {
             }
             if open {
                 ForEach(files) { file in
-                    FileRow(title: file.url.lastPathComponent, line: file.note ?? Paths.abbreviate(file.url.deletingLastPathComponent()), warns: file.note != nil, size: file.size, on: !kept.contains(file.url), toggle: { flip(file.url) }, reveal: { reveal(file.url) })
+                    FileRow(title: file.url.lastPathComponent, line: file.note ?? shortPath(file.url.deletingLastPathComponent()), warns: file.note != nil, size: file.size, on: !kept.contains(file.url), toggle: { flip(file.url) }, reveal: { reveal(file.url) })
                         .padding(.leading, 18)
                 }
             }
@@ -572,7 +599,7 @@ private struct FileRow: View {
         Button { animate(Motion.toggle) { toggle?() } } label: {
             HStack(spacing: 10) {
                 CheckMark(state: on)
-                VStack(alignment: .leading, spacing: 0) {
+                VStack(alignment: .leading, spacing: 2) {
                     Text(title).font(DS.Text.medium).lineLimit(1).truncationMode(.middle)
                     Text(line).font(DS.Text.small).foregroundStyle(warns ? DS.caution : DS.sub).lineLimit(warns ? 3 : 1).truncationMode(.middle).fixedSize(horizontal: false, vertical: true)
                 }
@@ -607,12 +634,13 @@ struct AppListRow: View {
         Button(action: action) {
             HStack(spacing: 12) {
                 AppIcon(url: app.url, size: 30)
-                VStack(alignment: .leading, spacing: 0) {
+                VStack(alignment: .leading, spacing: 2) {
                     Text(app.name).font(DS.Text.strong).lineLimit(1)
                     Text(Self.opened(app)).font(DS.Text.small).foregroundStyle(app.isUnused() ? DS.caution : DS.sub).lineLimit(1)
                 }
+                .layoutPriority(1)
                 Spacer(minLength: 8)
-                Meter(fraction: Double(size) / Double(max(largest, 1)), height: 5).frame(width: narrow ? 90 : 240)
+                Meter(fraction: Double(size) / Double(max(largest, 1)), height: 5).frame(minWidth: 40, maxWidth: narrow ? 90 : 240)
                 Text(size > 0 ? formatSize(size) : "…").font(DS.Text.figure).frame(width: 62, alignment: .trailing)
             }
             .padding(.horizontal, 16).frame(height: 47)

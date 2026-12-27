@@ -114,7 +114,7 @@ struct ToolRow: View {
             Button(action: open) {
                 HStack(spacing: 12) {
                     Image(systemName: look.symbol).font(.system(size: 14, weight: .medium)).foregroundStyle(DS.sub).frame(width: 19).accessibilityHidden(true)
-                    VStack(alignment: .leading, spacing: 0) {
+                    VStack(alignment: .leading, spacing: 2) {
                         Text(tool.title).font(DS.Text.strong)
                         Text(look.line).font(DS.Text.small).foregroundStyle(DS.sub)
                     }

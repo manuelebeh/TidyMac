@@ -7,7 +7,7 @@ public enum GeneralSettings {
 
         public var title: String {
             switch self {
-            case .system: String(localized: "System")
+            case .system: String(localized: "Same as macOS")
             case .enabled: String(localized: "Enabled")
             case .disabled: String(localized: "Disabled")
             }
@@ -19,7 +19,7 @@ public enum GeneralSettings {
 
         public var title: String {
             switch self {
-            case .system: String(localized: "System")
+            case .system: String(localized: "Same as macOS")
             case .light: String(localized: "Light")
             case .dark: String(localized: "Dark")
             }

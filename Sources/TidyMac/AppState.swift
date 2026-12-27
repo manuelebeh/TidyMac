@@ -505,7 +505,6 @@ struct DemoStage {
     var mapPicked: String?
     var mapMarked: [String] = []
     var mapMeasuring = false
-    var mapPartial = false
     var mapDrive = false
     var app: String?
     var appBlocked = false

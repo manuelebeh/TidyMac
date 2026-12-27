@@ -130,10 +130,38 @@ func formatSize(_ bytes: Int64) -> String {
     case 1...: (max(Double(bytes) / 1e3, 1), 0, .kilobytes)
     default: (0, 0, .gigabytes)
     }
+    // The narrow space French puts before a unit closes up in some of the system's fonts.
     return Measurement(value: value, unit: unit).formatted(.measurement(width: .abbreviated, usage: .asProvided, numberFormatStyle: .number.precision(.fractionLength(digits))))
+        .replacingOccurrences(of: "\u{202F}", with: "\u{A0}")
+}
+
+/// A size known in whole units, such as the memory of a Mac or a limit someone chose: "24 GB", not "24.0 GB".
+func formatWhole(_ bytes: Int64) -> String {
+    guard bytes >= 1_000_000_000, bytes < 999_950_000_000, abs(Double(bytes) / 1e9 - (Double(bytes) / 1e9).rounded()) < 0.05 else { return formatSize(bytes) }
+    return Measurement(value: (Double(bytes) / 1e9).rounded(), unit: UnitInformationStorage.gigabytes)
+        .formatted(.measurement(width: .abbreviated, usage: .asProvided, numberFormatStyle: .number.precision(.fractionLength(0)))).replacingOccurrences(of: "\u{202F}", with: "\u{A0}")
+}
+
+/// Where something is, with `~` for the home folder, the demo's included.
+func shortPath(_ url: URL) -> String {
+    let path = Paths.abbreviate(url), made = SpaceLensDemo.home.path
+    return !demoHomeIsReal && (path + "/").hasPrefix(made + "/") ? "~" + path.dropFirst(made.count) : path
+}
+/// Someone's account can have the name of the demo's.
+private let demoHomeIsReal = FileManager.default.fileExists(atPath: SpaceLensDemo.home.path)
+
+/// "Today at 11:02", "17 December at 20:46".
+func dayAndTime(_ date: Date) -> String {
+    let format = DateFormatter()
+    format.dateStyle = .long; format.timeStyle = .short; format.doesRelativeDateFormatting = true
+    return format.string(from: date)
 }
 
 /// "3 days ago", in the words of the person's language.
 func relative(_ date: Date, now: Date = Date()) -> String {
-    now.timeIntervalSince(date) < 60 ? String(localized: "just now") : RelativeDateTimeFormatter().localizedString(for: date, relativeTo: now)
+    let age = now.timeIntervalSince(date)
+    guard age >= 60 else { return String(localized: "just now") }
+    let format = RelativeDateTimeFormatter()
+    format.unitsStyle = age < 3600 ? .short : .full
+    return format.localizedString(for: date, relativeTo: now)
 }

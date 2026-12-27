@@ -108,7 +108,7 @@ enum Snapshots {
         State(name: "home") { _ in },
         State(name: "first") { unscanned($0) },
         State(name: "scan") { app in
-            for page in [Module.cleanup, .performance] { app.controller(page).demoHold(step: 4, at: "") }
+            for page in [Module.cleanup, .performance, .protection] { app.controller(page).demoHold(step: 4, at: "") }
             app.overview.phase = .scanning
             app.demoScan(at: 0.64, place: "~/.ollama/models")
         },
@@ -139,14 +139,14 @@ enum Snapshots {
         State(name: "privacy") { $0.module = .protection },
         State(name: "map") { app in app.stage.mapPicked = ".ollama"; app.module = .spaceLens },
         State(name: "folder") { app in app.stage.mapPath = ["Developer"]; app.module = .spaceLens },
-        State(name: "map-review") { app in app.stage.mapMarked = ["Movies/wedding-2023.mov", "Developer/shop-web/node_modules", "Downloads/Installer.dmg", "Developer/experiments"]; app.module = .spaceLens },
+        State(name: "map-review") { app in app.stage.mapMarked = ["Movies/wedding-2023.mov", "Developer/shop-web/node_modules", "Downloads/Installer.dmg", "Developer/experiments"]; app.module = .spaceLens; app.chosen = Demo.gigabytes(28.6) },
         State(name: "map-log") { app in app.module = .spaceLens; app.sheet = .removalLog },
         State(name: "map-drive") { app in app.stage.mapDrive = true; app.module = .spaceLens },
         State(name: "map-measure") { app in app.stage.mapMeasuring = true; app.module = .spaceLens },
         State(name: "map-unreadable") { app in app.stage.mapPicked = "Library"; app.module = .spaceLens },
-        State(name: "apps") { app in app.stage.app = "Studio Audio"; app.module = .applications },
+        State(name: "apps") { app in app.stage.app = "Studio Audio"; app.module = .applications; app.chosen = Demo.gigabytes(4.9) },
         State(name: "apps-list") { $0.module = .applications },
-        State(name: "uninstall") { app in app.stage.app = "Studio Audio"; app.stage.confirmsApp = true; app.module = .applications },
+        State(name: "uninstall") { app in app.stage.app = "Studio Audio"; app.stage.confirmsApp = true; app.module = .applications; app.chosen = Demo.gigabytes(4.9) },
         State(name: "brew") { app in app.stage.app = "Conteneurs"; app.stage.confirmsApp = true; app.module = .applications },
         State(name: "blocked") { app in app.stage.app = "Planète"; app.stage.appBlocked = true; app.module = .applications },
         State(name: "loading") { app in app.stage.appsLoading = true; app.module = .applications },

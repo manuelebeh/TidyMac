@@ -208,7 +208,7 @@ struct UpdateSettingsView: View {
                     HStack(spacing: 8) {
                         if status == .checking || installing { Spinner() }
                         if case .finished(.available(let release)) = status {
-                            Button("Download") { actions.open(release.page) }.buttonStyle(.small)
+                            Button("Download...") { actions.open(release.page) }.buttonStyle(.small)
                             if release.archive != nil, canInstall == true { Button("Install and Restart") { Task { await install(release) } }.buttonStyle(.small).disabled(installing) }
                         } else {
                             Button("Check") { Task { await check() } }.buttonStyle(.small).disabled(status == .checking)

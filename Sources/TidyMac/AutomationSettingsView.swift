@@ -193,7 +193,7 @@ struct RuleEditor: View {
             let frequencies: [Automations.Frequency] = [.daily, .weekly, .monthly]
             pick(String(localized: "Repeat"), Self.name(schedule.wrappedValue.frequency), frequencies, Self.name, schedule.frequency)
             if schedule.wrappedValue.frequency == .weekly {
-                pick(String(localized: "On"), Calendar.current.weekdaySymbols[schedule.wrappedValue.weekday - 1], [2, 3, 4, 5, 6, 7, 1], { Calendar.current.weekdaySymbols[$0 - 1] }, schedule.weekday)
+                pick(String(localized: "Day"), Calendar.current.weekdaySymbols[schedule.wrappedValue.weekday - 1], [2, 3, 4, 5, 6, 7, 1], { Calendar.current.weekdaySymbols[$0 - 1] }, schedule.weekday)
             }
             if schedule.wrappedValue.frequency == .monthly { pick(String(localized: "On day"), "\(schedule.wrappedValue.day)", Array(1...28), { "\($0)" }, schedule.day) }
             pick(String(localized: "At"), Self.hour(schedule.wrappedValue.hour), Array(0..<24), Self.hour, schedule.hour)

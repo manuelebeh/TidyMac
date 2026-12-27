@@ -39,7 +39,7 @@ struct UpdateCard: View {
             VStack(alignment: .leading, spacing: 0) {
                 HStack(spacing: 12) {
                     Image(nsImage: NSApp.applicationIconImage).resizable().interpolation(.high).frame(width: 38, height: 38).accessibilityHidden(true)
-                    VStack(alignment: .leading, spacing: 0) {
+                    VStack(alignment: .leading, spacing: 2) {
                         Text(title).font(DS.Text.strong)
                         Text(line).font(DS.Text.small).foregroundStyle(isFailure ? DS.caution : DS.sub)
                     }
@@ -82,7 +82,7 @@ struct UpdateCard: View {
             if shown == .available { Button("What’s New") { showNews() }.buttonStyle(LinkButton(small: true)) }
             Spacer(minLength: 0)
             Button("Later") { if app.demo { dismissed = true } else { skipped = latest } }.buttonStyle(.small)
-            Button(isFailure ? String(localized: "Try Again") : canInstall || app.demo ? String(localized: "Install") : String(localized: "Download")) {
+            Button(isFailure ? String(localized: "Try Again") : canInstall || app.demo ? String(localized: "Install") : String(localized: "Download...")) {
                 if canInstall { Task { await install() } } else { app.actions.open(SelfUpdate.page(of: version)) }
             }
             .buttonStyle(PillButton(kind: .primary, small: true))
@@ -156,7 +156,7 @@ struct NewsSheet: View {
                 if i > 0 { Hairline() }
                 HStack(alignment: .top, spacing: 12) {
                     Image(systemName: "checkmark").font(.system(size: 13, weight: .medium)).foregroundStyle(DS.sub).frame(width: 17).padding(.top, 2)
-                    VStack(alignment: .leading, spacing: 0) {
+                    VStack(alignment: .leading, spacing: 2) {
                         Text(change.title).font(change.detail == nil ? DS.Text.body : DS.Text.strong)
                         if let detail = change.detail { Text(detail).font(DS.Text.small).foregroundStyle(DS.sub) }
                     }

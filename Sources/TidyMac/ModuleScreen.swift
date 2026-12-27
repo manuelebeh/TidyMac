@@ -286,7 +286,7 @@ struct ScanProgressList: View {
                         if i > 0 { Hairline() }
                         HStack(spacing: 12) {
                             Image(systemName: line.symbol).font(.system(size: 15, weight: .medium)).foregroundStyle(DS.sub).frame(width: 20)
-                            VStack(alignment: .leading, spacing: 0) {
+                            VStack(alignment: .leading, spacing: 2) {
                                 Text(line.title).font(DS.Text.strong)
                                 Text(line.state == 2 ? String(localized: "Checked") : line.state == 1 ? String(localized: "Scanning…") : String(localized: "Waiting"))
                                     .font(DS.Text.small).foregroundStyle(DS.sub).shimmers(line.state == 1)
@@ -318,8 +318,8 @@ enum RowKind: Equatable {
         if item.isInformation { return .information }
         switch item.action {
         case .open: return .button(item.category == "updates" ? String(localized: "Update") : String(localized: "Open"))
-        case .removeLoginItem: return .button(String(localized: "Remove"))
-        case .removeLaunchItem: return module == .cleanup || module == .applications ? .box : .button(String(localized: "Remove"))
+        case .removeLoginItem: return .button(String(localized: "Remove..."))
+        case .removeLaunchItem: return module == .cleanup || module == .applications ? .box : .button(String(localized: "Remove..."))
         case .deleteSnapshot: return .button(String(localized: "Delete"))
         case .evict: return .button(String(localized: "Remove from This Mac"))
         case .run:
@@ -391,7 +391,12 @@ struct ResultsList: View {
                     Section(id: "care", title: String(localized: "Maintenance"), line: String(localized: "For when something is wrong. Nothing is recommended by default."), groups: plain(rest))].filter { !$0.groups.isEmpty }
         case .protection:
             // The strip above says what is off.
-            return [Section(id: "all", groups: plain(groups.filter { !["security-settings", "xprotect"].contains($0.id) }))].filter { !$0.groups.isEmpty }
+            var listed = groups.filter { !["security-settings", "xprotect"].contains($0.id) }
+            // That nothing was found is worth saying too, once everything was looked at.
+            if controller.tool == nil, !listed.contains(where: { $0.id == "malware" }) {
+                listed.append(ResultGroup(id: "malware", title: String(localized: "Suspicious Background Items"), description: "", symbol: "ladybug", items: []))
+            }
+            return [Section(id: "all", groups: plain(listed))].filter { !$0.groups.isEmpty }
         case .applications:
             let updates = groups.filter { $0.id == "updates" }, rest = groups.filter { $0.id != "updates" }
             return [Section(id: "updates", title: String(localized: "Updates"), line: String(localized: "From the developer, the App Store or Homebrew."), groups: plain(updates)),
@@ -502,7 +507,7 @@ struct CategoryRow: View {
             Button(action: open) {
                 HStack(spacing: 12) {
                     Image(systemName: look.symbol).font(.system(size: 15, weight: .medium)).foregroundStyle(DS.sub).frame(width: 20).accessibilityHidden(true)
-                    VStack(alignment: .leading, spacing: 0) {
+                    VStack(alignment: .leading, spacing: 2) {
                         Text(group.title).font(DS.Text.strong)
                         Text(line(look)).font(DS.Text.small).foregroundStyle(DS.sub)
                     }
@@ -580,7 +585,7 @@ struct ItemRow: View {
     private var label: some View {
         HStack(spacing: 12) {
             if ItemIcon.source(item, demo: app.demo) != nil { ItemIcon(item: item) }
-            VStack(alignment: .leading, spacing: 0) {
+            VStack(alignment: .leading, spacing: 2) {
                 Text(item.title).font(DS.Text.medium).lineLimit(1).truncationMode(.middle)
                 if let line = item.subtitle, !line.isEmpty { Text(line).font(DS.Text.small).foregroundStyle(DS.sub).lineLimit(kind == .box ? 1 : 2) }
             }
@@ -829,7 +834,11 @@ struct ProtectionStrip: View {
             Text(guarded.title).font(DS.Text.smallStrong).padding(.top, 5)
             Text(problem == nil ? guarded.on : unknown ? String(localized: "TidyMac could not read this setting.") : guarded.off).font(DS.Text.small).foregroundStyle(DS.sub).fixedSize(horizontal: false, vertical: true)
             if let problem, case .open(let url) = problem.action {
-                Button("Open System Settings") { app.actions.open(url) }.buttonStyle(LinkButton(small: true)).minimumScaleFactor(0.8).padding(.top, 4)
+                ViewThatFits(in: .horizontal) {
+                    Button("Open System Settings") { app.actions.open(url) }.buttonStyle(LinkButton(small: true))
+                    Button("Open") { app.actions.open(url) }.buttonStyle(LinkButton(small: true)).accessibilityLabel(Text("Open System Settings"))
+                }
+                .padding(.top, 4)
             }
         }
         .padding(.horizontal, 14).padding(.vertical, 13)

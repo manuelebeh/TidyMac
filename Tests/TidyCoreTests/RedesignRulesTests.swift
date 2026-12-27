@@ -185,4 +185,45 @@ final class RedesignRulesTests: XCTestCase {
         XCTAssertEqual(ListOrder.part(of: mixed, level: .review)?.totalSize, gb(2))
         XCTAssertNil(ListOrder.part(of: group("x", [item("a", 1)]), level: .review))
     }
+
+    // MARK: System Data
+
+    func testWhatCleanupFoundIsNotCountedAgainInSystemData() {
+        let home = URL(fileURLWithPath: "/Users/someone")
+        let cache = ResultItem(title: "cache", size: gb(2), url: home.appendingPathComponent("Library/Caches/com.example.app"), action: .run(Command("/usr/bin/true"), admin: false))
+        let elsewhere = ResultItem(title: "film", size: gb(5), url: home.appendingPathComponent("Movies/film.mov"), action: .run(Command("/usr/bin/true"), admin: false))
+        let entries = [SystemData.Entry(kind: .caches, size: gb(6)), SystemData.Entry(kind: .swap, size: gb(3)), SystemData.Entry(kind: .snapshots, size: nil, count: 2)] as [SystemData.Entry]
+        let left = SystemData.without([cache, elsewhere], in: entries, home: home)
+        XCTAssertEqual(left.map(\.size), [gb(4), gb(3), nil])
+        XCTAssertEqual(left[2].count, 2)
+        XCTAssertEqual(SystemData.without([ResultItem(title: "all", size: gb(9), url: cache.url, action: .run(Command("/usr/bin/true"), admin: false))], in: entries, home: home)[0].size, 0)
+    }
+
+    // MARK: What is new
+
+    func testReleaseNotesAreReadAsAList() {
+        let notes = """
+        ## New
+        - **Storage Map reads drives**: pick one at the top of the page.
+        * Fixes a [crash](https://example.com/1)
+
+        ---
+        **Full Changelog**: https://example.com/compare
+        """
+        let changes = SelfUpdate.changes(notes)
+        XCTAssertEqual(changes.count, 2)
+        XCTAssertEqual(changes.first?.title, "Storage Map reads drives")
+        XCTAssertEqual(changes.last?.title, "Fixes a crash")
+        XCTAssertNil(SelfUpdate.notes(in: ["body": "<!-- for the maintainer -->\n"]))
+        XCTAssertEqual(SelfUpdate.notes(in: ["body": "<!-- a -->Text"]), "Text")
+    }
+
+    func testTheNotesOfAnotherVersionAreNotShown() throws {
+        let name = "TidyMacTests.\(UUID().uuidString)", store = try XCTUnwrap(UserDefaults(suiteName: name))
+        defer { store.removePersistentDomain(forName: name) }
+        let kept = SelfUpdate.Details(version: "2.0", notes: "Text", published: nil, size: 14_000_000)
+        store.set(try JSONEncoder().encode(kept), forKey: SelfUpdate.detailsKey)
+        XCTAssertEqual(SelfUpdate.details(of: "2.0", store), kept)
+        XCTAssertNil(SelfUpdate.details(of: "2.1", store))
+    }
 }

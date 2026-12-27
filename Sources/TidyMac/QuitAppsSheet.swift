@@ -96,7 +96,7 @@ struct QuitCard: View {
                         if let demo = row.demo { AppIcon(url: demo, size: 26) }
                         else if let icon = row.icon { Image(nsImage: icon).resizable().interpolation(.high).frame(width: 26, height: 26).accessibilityHidden(true) }
                         else { AreaTile(symbol: "globe", color: Color(hex: 0x7B8492), size: 26) }
-                        VStack(alignment: .leading, spacing: 0) {
+                        VStack(alignment: .leading, spacing: 2) {
                             Text(row.name).font(DS.Text.strong)
                             Text(line(row)).font(DS.Text.small).foregroundStyle(row.state == .stuck ? DS.caution : DS.sub).fixedSize(horizontal: false, vertical: true)
                         }
