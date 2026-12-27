@@ -555,7 +555,7 @@ public struct CleanupEngine: ScanEngine {
         }
         return group("incomplete-downloads", String(localized: "Incomplete Downloads"),
                      String(localized: "Downloads a browser did not finish. Those untouched for a week are selected; one still being downloaded is left alone."),
-                     "arrow.down.circle.dotted", items)
+                     "arrow.down.circle", items)
     }
 
     /// The latest change to a file, or to a package or its files. nil when it cannot be read.
