@@ -239,6 +239,16 @@ final class WindowTests: XCTestCase {
         XCTAssertTrue(apps.filter(UninstallerFilter.audioPlugins.includes).allSatisfy { $0.kind == .audioPlugin })
     }
 
+    /// Four at once took every processor of a small Mac for as long as its apps took to read.
+    func testMeasuringTheAppsLeavesRoomForTheRest() {
+        for processors in 1...32 {
+            let atOnce = UninstallerSheet.measuredAtOnce(processors: processors)
+            XCTAssertGreaterThanOrEqual(atOnce, 1)
+            XCTAssertLessThanOrEqual(atOnce, max(processors / 2, 1), "\(processors) processors")
+            XCTAssertLessThanOrEqual(atOnce, 4)
+        }
+    }
+
     // MARK: Figures
 
     func testSizesAreShort() {

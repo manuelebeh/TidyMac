@@ -427,6 +427,9 @@ struct UninstallerSheet: View {
         if let found = await readInBackground({ Set(urls.filter { HomebrewCask.owner(of: $0) != nil }) }) { casks = found }
     }
 
+    /// Half the processors at most: measuring an app reads every file in it, and the rest of the Mac has work to do too.
+    static func measuredAtOnce(processors: Int) -> Int { min(max(processors / 2, 1), 4) }
+
     private func loadSizes() async {
         // Iterate over a snapshot: `apps` shrinks when an app is uninstalled while sizes are still loading.
         var left = apps.makeIterator()
@@ -435,7 +438,7 @@ struct UninstallerSheet: View {
                 guard let a = left.next() else { return }
                 group.addTask { (a.url, await readInBackground { Uninstaller.size(of: a) }) }
             }
-            for _ in 0..<4 { measureNext() }
+            for _ in 0..<Self.measuredAtOnce(processors: ProcessInfo.processInfo.activeProcessorCount) { measureNext() }
             for await (url, size) in group {
                 // Nil once the screen is left: the other apps are not measured for nobody.
                 guard let size else { continue }
