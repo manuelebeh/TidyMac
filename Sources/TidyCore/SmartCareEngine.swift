@@ -21,7 +21,7 @@ public struct SmartCareEngine: ScanEngine {
         async let clutter = s.scansSmartCare("clutter") ? readInBackground { Self.clutter(progress: progress) } ?? [] : []
 
         // Only categories offered to run unattended are listed under Cleanup.
-        let junk = await cleanup.filter { CleanupEngine.unattended.contains($0.id) }.flatMap(\.items).filter(\.selectedByDefault)
+        let junk = SafeCleanup.listed(await cleanup)
         let tasks = await performance.first { $0.id == "maintenance" }?.items ?? []
 
         return [
@@ -44,7 +44,7 @@ public struct SmartCareEngine: ScanEngine {
 
     /// Full Scan runs with one click, so it only ticks what is safe; the rest is listed for the user to pick.
     static func oneClick(_ items: [ResultItem]) -> [ResultItem] {
-        items.map { $0.level == .safe ? $0 : $0.unticked() }
+        SafeCleanup.oneClick(items)
     }
 
     static func clutter(progress: @escaping @Sendable (String) -> Void) -> [ResultItem] {

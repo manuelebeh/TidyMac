@@ -202,40 +202,40 @@ public enum SystemMonitor {
                               drives: [Drive] = []) -> [Issue] {
         var out: [Issue] = []
         if storage.total > 0, storage.available < limits.freeSpaceLimit {
-            out.append(Issue(kind: .lowDiskSpace, title: String(localized: "You are running out of disk space!"),
-                             detail: String(localized: "Only \(FileSize.format(storage.available)) left. Remove unneeded items to reclaim space.")))
+            out.append(Issue(kind: .lowDiskSpace, title: String(localized: "The disk is almost full"),
+                             detail: String(localized: "\(FileSize.format(storage.available)) left. Remove what is no longer used.")))
         }
         if let t = trashSize, t > limits.trashLimit {
-            out.append(Issue(kind: .trashSize, title: String(localized: "It’s time to empty your Trash!"),
-                             detail: String(localized: "Your Trash holds \(FileSize.format(t)).")))
+            out.append(Issue(kind: .trashSize, title: String(localized: "The Trash exceeds \(FileSize.format(limits.trashLimit))"),
+                             detail: String(localized: "It holds \(FileSize.format(t)). Empty it to get that space back.")))
         }
         if trashedApps > 0 {
-            out.append(Issue(kind: .trashedApps, title: String(localized: "Uninstall applications correctly"),
-                             detail: String(localized: "\(trashedApps) apps in the Trash may have left files behind.")))
+            out.append(Issue(kind: .trashedApps, title: String(localized: "Removed apps may have left files"),
+                             detail: String(localized: "\(trashedApps) apps are in the Trash.")))
         }
         if memory.pressureLevel >= 2 {
-            out.append(Issue(kind: .heavyMemory, title: String(localized: "Heavy memory usage"),
-                             detail: String(localized: "Memory pressure is \(memory.pressure.lowercased()). Quitting unused apps can help.")))
+            out.append(Issue(kind: .heavyMemory, title: String(localized: "Memory is almost full"),
+                             detail: String(localized: "Quitting the apps you do not use helps right away.")))
         }
         if !hungApps.isEmpty {
-            out.append(Issue(kind: .hungApps, title: String(localized: "Non-responsive applications"),
+            out.append(Issue(kind: .hungApps, title: String(localized: "Not responding"),
                              detail: hungApps.count == 1
-                                 ? String(localized: "\(hungApps[0]) is not responding. Force quit or wait until it responds.")
-                                 : String(localized: "\(hungApps.joined(separator: ", ")) are not responding. Force quit or wait until they respond.")))
+                                 ? String(localized: "\(hungApps[0]) is not responding. Wait for it to come back, or force it to quit.")
+                                 : String(localized: "\(hungApps.joined(separator: ", ")) are not responding. Wait for them to come back, or force them to quit.")))
         }
         let low = bluetooth.filter { ($0.lowest ?? 100) <= HealthAlerts.bluetoothLowLevel }
         if !low.isEmpty {
-            out.append(Issue(kind: .bluetoothLow, title: String(localized: "Time to juice up!"),
-                             detail: String(localized: "Low on battery: \(low.map { "\($0.name) (\($0.lowest ?? 0)%)" }.joined(separator: ", ")). Connect to a charger before they shut down.")))
+            out.append(Issue(kind: .bluetoothLow, title: String(localized: "Devices almost out of battery"),
+                             detail: String(localized: "\(low.map { "\($0.name) (\($0.lowest ?? 0)%)" }.joined(separator: ", ")). Charge them before they turn off.")))
         }
         let full = drives.filter(\.almostFull)
         if !full.isEmpty {
-            out.append(Issue(kind: .externalFull, title: String(localized: "Connected disk is almost full"),
+            out.append(Issue(kind: .externalFull, title: String(localized: "An external drive is almost full"),
                              detail: full.map { String(localized: "\($0.name): \(FileSize.format($0.available)) available") }.joined(separator: ", ") + "."))
         }
         if screenCleaningDue {
-            out.append(Issue(kind: .screenCleaning, title: String(localized: "Your screen deserves some care"),
-                             detail: String(localized: "Keep your Mac clean inside and out with Screen Cleaning Mode.")))
+            out.append(Issue(kind: .screenCleaning, title: String(localized: "Your screen could use a wipe"),
+                             detail: String(localized: "Not cleaned for two weeks or more.")))
         }
         return out
     }

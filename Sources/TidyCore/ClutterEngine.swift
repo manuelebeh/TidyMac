@@ -304,7 +304,9 @@ public struct ClutterEngine: ScanEngine {
             let keep = prints[ordered[0]].0.url
             for k in ordered.dropFirst() {
                 let f = prints[k].0
-                items.append(.file(f.url, size: f.size, subtitle: String(localized: "Similar to \(keep.lastPathComponent)"), selected: false))
+                var item = ResultItem.file(f.url, size: f.size, subtitle: String(localized: "Similar to \(keep.lastPathComponent)"), selected: false)
+                item.kept = keep
+                items.append(item)
             }
         }
         return ResultGroup(id: "similar", title: String(localized: "Similar Images"),

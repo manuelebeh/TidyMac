@@ -2,22 +2,6 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-	<key>%lld apps</key>
-	<dict>
-		<key>NSStringLocalizedFormatKey</key>
-		<string>%#@n@</string>
-		<key>n</key>
-		<dict>
-			<key>NSStringFormatSpecTypeKey</key>
-			<string>NSStringPluralRuleType</string>
-			<key>NSStringFormatValueTypeKey</key>
-			<string>lld</string>
-			<key>one</key>
-			<string>%lld app</string>
-			<key>other</key>
-			<string>%lld apps</string>
-		</dict>
-	</dict>
 	<key> %lld items could not be removed.</key>
 	<dict>
 		<key>NSStringLocalizedFormatKey</key>
@@ -34,10 +18,10 @@
 			<string>%lld éléments n’ont pas pu être supprimés.</string>
 		</dict>
 	</dict>
-	<key>%lld Recommendations</key>
+	<key>%@ found in %lld categories</key>
 	<dict>
 		<key>NSStringLocalizedFormatKey</key>
-		<string>%#@n@</string>
+		<string>%1$@ trouvés dans %2$#@n@</string>
 		<key>n</key>
 		<dict>
 			<key>NSStringFormatSpecTypeKey</key>
@@ -45,15 +29,15 @@
 			<key>NSStringFormatValueTypeKey</key>
 			<string>lld</string>
 			<key>one</key>
-			<string>%lld recommandation</string>
+			<string>%lld catégorie</string>
 			<key>other</key>
-			<string>%lld recommandations</string>
+			<string>%lld catégories</string>
 		</dict>
 	</dict>
-	<key>%lld apps in the Trash may have left files behind.</key>
+	<key>%@ removed, but %lld items stayed</key>
 	<dict>
 		<key>NSStringLocalizedFormatKey</key>
-		<string>%#@n@</string>
+		<string>%1$@ supprimée, mais %2$#@n@</string>
 		<key>n</key>
 		<dict>
 			<key>NSStringFormatSpecTypeKey</key>
@@ -61,12 +45,28 @@
 			<key>NSStringFormatValueTypeKey</key>
 			<string>lld</string>
 			<key>one</key>
-			<string>%lld app dans la Corbeille a peut-être laissé des fichiers.</string>
+			<string>%lld élément est resté</string>
 			<key>other</key>
-			<string>%lld apps dans la Corbeille ont peut-être laissé des fichiers.</string>
+			<string>%lld éléments sont restés</string>
 		</dict>
 	</dict>
-	<key>%lld connected</key>
+	<key>%@, on for %lld days</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$@, allumé depuis %2$#@n@</string>
+		<key>n</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>%lld jour</string>
+			<key>other</key>
+			<string>%lld jours</string>
+		</dict>
+	</dict>
+	<key>%lld apps</key>
 	<dict>
 		<key>NSStringLocalizedFormatKey</key>
 		<string>%#@n@</string>
@@ -77,9 +77,121 @@
 			<key>NSStringFormatValueTypeKey</key>
 			<string>lld</string>
 			<key>one</key>
-			<string>%lld connecté</string>
+			<string>%lld app</string>
 			<key>other</key>
-			<string>%lld connectés</string>
+			<string>%lld apps</string>
+		</dict>
+	</dict>
+	<key>%lld apps are in the Trash.</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@n@</string>
+		<key>n</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>%lld app est dans la Corbeille.</string>
+			<key>other</key>
+			<string>%lld apps sont dans la Corbeille.</string>
+		</dict>
+	</dict>
+	<key>%lld apps are no longer used</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@n@</string>
+		<key>n</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>%lld app ne sert plus</string>
+			<key>other</key>
+			<string>%lld apps ne servent plus</string>
+		</dict>
+	</dict>
+	<key>%lld apps can be updated</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@n@</string>
+		<key>n</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>%lld app peut être mise à jour</string>
+			<key>other</key>
+			<string>%lld apps peuvent être mises à jour</string>
+		</dict>
+	</dict>
+	<key>%lld apps, %@</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@n@, %2$@</string>
+		<key>n</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>%lld app</string>
+			<key>other</key>
+			<string>%lld apps</string>
+		</dict>
+	</dict>
+	<key>%lld apps, %@ with their files</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@n@, %2$@ avec leurs fichiers</string>
+		<key>n</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>%lld app</string>
+			<key>other</key>
+			<string>%lld apps</string>
+		</dict>
+	</dict>
+	<key>%lld background items</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@n@</string>
+		<key>n</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>%lld élément d’arrière-plan</string>
+			<key>other</key>
+			<string>%lld éléments d’arrière-plan</string>
+		</dict>
+	</dict>
+	<key>%lld files, deleted for good</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@n@</string>
+		<key>n</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>%lld fichier, supprimé définitivement</string>
+			<key>other</key>
+			<string>%lld fichiers, supprimés définitivement</string>
 		</dict>
 	</dict>
 	<key>%lld items</key>
@@ -98,6 +210,22 @@
 			<string>%lld éléments</string>
 		</dict>
 	</dict>
+	<key>%lld items could not be put back. %@: %@</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@n@ %2$@ : %3$@</string>
+		<key>n</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>%lld élément n’a pas pu être remis.</string>
+			<key>other</key>
+			<string>%lld éléments n’ont pas pu être remis.</string>
+		</dict>
+	</dict>
 	<key>%lld items could not be removed</key>
 	<dict>
 		<key>NSStringLocalizedFormatKey</key>
@@ -112,6 +240,22 @@
 			<string>%lld élément n’a pas pu être supprimé</string>
 			<key>other</key>
 			<string>%lld éléments n’ont pas pu être supprimés</string>
+		</dict>
+	</dict>
+	<key>%lld items could not be removed. %@: %@</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@n@ %2$@ : %3$@</string>
+		<key>n</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>%lld élément n’a pas pu être retiré.</string>
+			<key>other</key>
+			<string>%lld éléments n’ont pas pu être retirés.</string>
 		</dict>
 	</dict>
 	<key>%lld items done</key>
@@ -130,86 +274,6 @@
 			<string>%lld éléments traités</string>
 		</dict>
 	</dict>
-	<key>%lld items put back</key>
-	<dict>
-		<key>NSStringLocalizedFormatKey</key>
-		<string>%#@n@</string>
-		<key>n</key>
-		<dict>
-			<key>NSStringFormatSpecTypeKey</key>
-			<string>NSStringPluralRuleType</string>
-			<key>NSStringFormatValueTypeKey</key>
-			<string>lld</string>
-			<key>one</key>
-			<string>%lld élément remis</string>
-			<key>other</key>
-			<string>%lld éléments remis</string>
-		</dict>
-	</dict>
-	<key>%lld results found</key>
-	<dict>
-		<key>NSStringLocalizedFormatKey</key>
-		<string>%#@n@</string>
-		<key>n</key>
-		<dict>
-			<key>NSStringFormatSpecTypeKey</key>
-			<string>NSStringPluralRuleType</string>
-			<key>NSStringFormatValueTypeKey</key>
-			<string>lld</string>
-			<key>one</key>
-			<string>%lld résultat trouvé</string>
-			<key>other</key>
-			<string>%lld résultats trouvés</string>
-		</dict>
-	</dict>
-	<key>%lld scans run</key>
-	<dict>
-		<key>NSStringLocalizedFormatKey</key>
-		<string>%#@n@</string>
-		<key>n</key>
-		<dict>
-			<key>NSStringFormatSpecTypeKey</key>
-			<string>NSStringPluralRuleType</string>
-			<key>NSStringFormatValueTypeKey</key>
-			<string>lld</string>
-			<key>one</key>
-			<string>%lld analyse effectuée</string>
-			<key>other</key>
-			<string>%lld analyses effectuées</string>
-		</dict>
-	</dict>
-	<key>%lld suspicious items found</key>
-	<dict>
-		<key>NSStringLocalizedFormatKey</key>
-		<string>%#@n@</string>
-		<key>n</key>
-		<dict>
-			<key>NSStringFormatSpecTypeKey</key>
-			<string>NSStringPluralRuleType</string>
-			<key>NSStringFormatValueTypeKey</key>
-			<string>lld</string>
-			<key>one</key>
-			<string>%lld élément suspect trouvé</string>
-			<key>other</key>
-			<string>%lld éléments suspects trouvés</string>
-		</dict>
-	</dict>
-	<key>Removal complete! %lld items successfully removed.</key>
-	<dict>
-		<key>NSStringLocalizedFormatKey</key>
-		<string>Suppression terminée ! %#@n@</string>
-		<key>n</key>
-		<dict>
-			<key>NSStringFormatSpecTypeKey</key>
-			<string>NSStringPluralRuleType</string>
-			<key>NSStringFormatValueTypeKey</key>
-			<string>lld</string>
-			<key>one</key>
-			<string>%lld élément supprimé.</string>
-			<key>other</key>
-			<string>%lld éléments supprimés.</string>
-		</dict>
-	</dict>
 	<key>%lld items found</key>
 	<dict>
 		<key>NSStringLocalizedFormatKey</key>
@@ -226,10 +290,42 @@
 			<string>%lld éléments trouvés</string>
 		</dict>
 	</dict>
-	<key>%lld items · %@ found</key>
+	<key>%lld items open with your Mac</key>
 	<dict>
 		<key>NSStringLocalizedFormatKey</key>
-		<string>%1$#@n@ · %2$@ trouvés</string>
+		<string>%#@n@</string>
+		<key>n</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>%lld élément s’ouvre avec votre Mac</string>
+			<key>other</key>
+			<string>%lld éléments s’ouvrent avec votre Mac</string>
+		</dict>
+	</dict>
+	<key>%lld items were not processed</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@n@</string>
+		<key>n</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>%lld élément n’a pas été traité</string>
+			<key>other</key>
+			<string>%lld éléments n’ont pas été traités</string>
+		</dict>
+	</dict>
+	<key>%lld items, %@</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@n@, %2$@</string>
 		<key>n</key>
 		<dict>
 			<key>NSStringFormatSpecTypeKey</key>
@@ -242,10 +338,10 @@
 			<string>%lld éléments</string>
 		</dict>
 	</dict>
-	<key>%lld selected</key>
+	<key>%lld items, %@, from the Terminal</key>
 	<dict>
 		<key>NSStringLocalizedFormatKey</key>
-		<string>%#@n@</string>
+		<string>%1$#@n@, %2$@, depuis le Terminal</string>
 		<key>n</key>
 		<dict>
 			<key>NSStringFormatSpecTypeKey</key>
@@ -253,15 +349,15 @@
 			<key>NSStringFormatValueTypeKey</key>
 			<string>lld</string>
 			<key>one</key>
-			<string>%lld sélectionné</string>
+			<string>%lld élément</string>
 			<key>other</key>
-			<string>%lld sélectionnés</string>
+			<string>%lld éléments</string>
 		</dict>
 	</dict>
-	<key>%lld snapshots</key>
+	<key>%lld items, from the Terminal</key>
 	<dict>
 		<key>NSStringLocalizedFormatKey</key>
-		<string>%#@n@</string>
+		<string>%#@n@, depuis le Terminal</string>
 		<key>n</key>
 		<dict>
 			<key>NSStringFormatSpecTypeKey</key>
@@ -269,12 +365,12 @@
 			<key>NSStringFormatValueTypeKey</key>
 			<string>lld</string>
 			<key>one</key>
-			<string>%lld instantané</string>
+			<string>%lld élément</string>
 			<key>other</key>
-			<string>%lld instantanés</string>
+			<string>%lld éléments</string>
 		</dict>
 	</dict>
-	<key>%lld files, deleted for good</key>
+	<key>%lld local snapshots. macOS removes them when space runs low.</key>
 	<dict>
 		<key>NSStringLocalizedFormatKey</key>
 		<string>%#@n@</string>
@@ -285,9 +381,153 @@
 			<key>NSStringFormatValueTypeKey</key>
 			<string>lld</string>
 			<key>one</key>
-			<string>%lld fichier, supprimé définitivement</string>
+			<string>%lld instantané local. macOS le supprime quand la place manque.</string>
 			<key>other</key>
-			<string>%lld fichiers, supprimés définitivement</string>
+			<string>%lld instantanés locaux. macOS les supprime quand la place manque.</string>
+		</dict>
+	</dict>
+	<key>%lld protections of macOS are off.</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@n@</string>
+		<key>n</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>%lld protection de macOS est désactivée.</string>
+			<key>other</key>
+			<string>%lld protections de macOS sont désactivées.</string>
+		</dict>
+	</dict>
+	<key>%lld protections of macOS could not be read.</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@n@</string>
+		<key>n</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>%lld protection de macOS n’a pas pu être lue.</string>
+			<key>other</key>
+			<string>%lld protections de macOS n’ont pas pu être lues.</string>
+		</dict>
+	</dict>
+	<key>%lld protections to check</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@n@</string>
+		<key>n</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>%lld protection à vérifier</string>
+			<key>other</key>
+			<string>%lld protections à vérifier</string>
+		</dict>
+	</dict>
+	<key>%lld receipts saved in %@</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@n@ dans %2$@</string>
+		<key>n</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>%lld reçu enregistré</string>
+			<key>other</key>
+			<string>%lld reçus enregistrés</string>
+		</dict>
+	</dict>
+	<key>%lld suspicious items to check</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@n@</string>
+		<key>n</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>%lld élément suspect à vérifier</string>
+			<key>other</key>
+			<string>%lld éléments suspects à vérifier</string>
+		</dict>
+	</dict>
+	<key>And %lld more</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>Et %#@n@</string>
+		<key>n</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>%lld autre</string>
+			<key>other</key>
+			<string>%lld autres</string>
+		</dict>
+	</dict>
+	<key>Background items, %lld checked</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>Éléments d’arrière-plan, %#@n@</string>
+		<key>n</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>%lld vérifié</string>
+			<key>other</key>
+			<string>%lld vérifiés</string>
+		</dict>
+	</dict>
+	<key>On for %lld days. A restart clears memory.</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>Allumé depuis %#@n@. Un redémarrage vide la mémoire.</string>
+		<key>n</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>%lld jour</string>
+			<key>other</key>
+			<string>%lld jours</string>
+		</dict>
+	</dict>
+	<key>Remove %lld items?</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>Supprimer %#@n@ ?</string>
+		<key>n</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>%lld élément</string>
+			<key>other</key>
+			<string>%lld éléments</string>
 		</dict>
 	</dict>
 </dict>

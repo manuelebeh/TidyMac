@@ -1,4 +1,5 @@
 import AppKit
+import SwiftUI
 import TidyCore
 
 /// The "Uninstall with TidyMac" service declared in Info.plist (`NSServices`). A service rather than a Finder Sync
@@ -18,43 +19,59 @@ final class FinderService: NSObject {
     }
 }
 
-/// "Move to Applications folder?" on launch when TidyMac runs from somewhere else, such as Downloads or a disk image.
+/// "Move TidyMac to Applications?" on launch when it runs from somewhere else, such as Downloads or a disk image.
 @MainActor
 enum MoveOffer {
-    static func offerIfNeeded() {
-        let bundle = Bundle.main.bundleURL
-        guard Bundle.main.bundleIdentifier != nil, MoveToApplications.shouldOffer(bundle: bundle) else { return }
-        let alert = NSAlert()
-        alert.messageText = String(localized: "Move to Applications folder?")
-        alert.informativeText = String(localized: "TidyMac works best from your Applications folder: Open at Login and the menu bar item expect to find it there.")
-        alert.addButton(withTitle: String(localized: "Move to Applications Folder"))
-        alert.addButton(withTitle: String(localized: "Do Not Move"))
+    static func offerIfNeeded(_ app: AppState) {
+        guard Bundle.main.bundleIdentifier != nil, MoveToApplications.shouldOffer(bundle: Bundle.main.bundleURL) else { return }
         NSApp.activate(ignoringOtherApps: true)
-        guard alert.runModal() == .alertFirstButtonReturn else {
-            UserDefaults.standard.set(true, forKey: MoveToApplications.declinedKey)
-            return
-        }
-        do {
-            relaunch(from: try MoveToApplications.move(bundle))
-        } catch MoveToApplications.Failure.needsAdministrator {
-            do { relaunch(from: try MoveToApplications.moveAsAdministrator(bundle)) } catch { fail(error.localizedDescription) }
-        } catch {
-            fail(error.localizedDescription)
+        app.sheet = .move
+    }
+}
+
+struct MoveSheet: View {
+    let close: () -> Void
+    @State private var problem: String?
+    @State private var moving = false
+    @Environment(\.demo) private var demo
+
+    private var folder: String { demo ? Demo.text("Downloads", "Téléchargements") : FileManager.default.displayName(atPath: Bundle.main.bundleURL.deletingLastPathComponent().path) }
+
+    var body: some View {
+        SheetCard(logo: true, title: String(localized: "Move TidyMac to Applications?"),
+                  message: String(localized: "The app is open from \(folder). In Applications, it can update itself and keep its permissions."), width: 440) {
+            if let problem { NoteBox(text: problem, caution: true).padding(.top, 12) }
+        } buttons: {
+            Button("Not Now") {
+                if !demo { UserDefaults.standard.set(true, forKey: MoveToApplications.declinedKey) }
+                close()
+            }
+            .buttonStyle(.secondary).keyboardShortcut(.cancelAction)
+            Button("Move and Reopen", action: move).buttonStyle(.primary).keyboardShortcut(.defaultAction).disabled(moving)
         }
     }
 
-    private static func relaunch(from app: URL) {
+    private func move() {
+        guard !demo else { close(); return }
+        let bundle = Bundle.main.bundleURL
+        moving = true
+        defer { moving = false }
+        do {
+            relaunch(from: try MoveToApplications.move(bundle))
+        } catch MoveToApplications.Failure.needsAdministrator {
+            do { relaunch(from: try MoveToApplications.moveAsAdministrator(bundle)) } catch { fail(error) }
+        } catch {
+            fail(error)
+        }
+    }
+
+    private func fail(_ error: Error) { problem = String(localized: "TidyMac could not be moved to Applications. \(error.localizedDescription)") }
+
+    private func relaunch(from app: URL) {
         let config = NSWorkspace.OpenConfiguration()
         config.createsNewApplicationInstance = true
         NSWorkspace.shared.openApplication(at: app, configuration: config) { @Sendable _, _ in
             DispatchQueue.main.async { NSApp.terminate(nil) }
         }
-    }
-
-    private static func fail(_ reason: String) {
-        let alert = NSAlert()
-        alert.messageText = String(localized: "TidyMac could not be moved to Applications.")
-        alert.informativeText = reason
-        alert.runModal()
     }
 }

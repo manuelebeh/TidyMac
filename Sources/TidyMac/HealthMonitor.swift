@@ -22,15 +22,15 @@ final class HealthMonitor: NSObject, ObservableObject, UNUserNotificationCenterD
         guard timer == nil else { return }
         if let center {
             center.delegate = self
-            let review = UNNotificationAction(identifier: "review", title: String(localized: "Review"), options: [.foreground])
-            let ignoreDay = UNNotificationAction(identifier: "ignoreDay", title: String(localized: "Ignore for a Day"))
+            let review = UNNotificationAction(identifier: "review", title: String(localized: "View"), options: [.foreground])
+            let ignoreDay = UNNotificationAction(identifier: "ignoreDay", title: String(localized: "Later"))
             let ignore = UNNotificationAction(identifier: "ignore", title: String(localized: "Ignore"))
             center.setNotificationCategories([
                 UNNotificationCategory(identifier: "issue", actions: [review, ignoreDay], intentIdentifiers: []),
                 UNNotificationCategory(identifier: "threat", actions: [review, ignore], intentIdentifiers: []),
-                UNNotificationCategory(identifier: "hung", actions: [UNNotificationAction(identifier: "forceQuit", title: String(localized: "Force Quit All")),
+                UNNotificationCategory(identifier: "hung", actions: [UNNotificationAction(identifier: "forceQuit", title: String(localized: "Force Quit")),
                                                                      UNNotificationAction(identifier: "ignoreDay", title: String(localized: "Wait"))], intentIdentifiers: []),
-                UNNotificationCategory(identifier: "drive", actions: [UNNotificationAction(identifier: "show", title: String(localized: "Show"))], intentIdentifiers: []),
+                UNNotificationCategory(identifier: "drive", actions: [UNNotificationAction(identifier: "show", title: String(localized: "Show in Finder"))], intentIdentifiers: []),
                 UNNotificationCategory(identifier: "automation", actions: [UNNotificationAction(identifier: "clean", title: String(localized: "Clean")),
                                                                            UNNotificationAction(identifier: "later", title: String(localized: "Later"))], intentIdentifiers: []),
             ])
@@ -169,8 +169,8 @@ final class HealthMonitor: NSObject, ObservableObject, UNUserNotificationCenterD
         for rule in Automations.onDriveConnected(Automations.load()) { Task { await AutomationRunner.shared.run(rule) } }
         guard HealthAlerts.Settings.load().driveConnected else { return }
         let content = UNMutableNotificationContent()
-        content.title = String(localized: "\"\(drive.name)\" connected")
-        content.body = String(localized: "\(FileSize.format(drive.available)) available of \(FileSize.format(drive.total)). Click to show the drive in Finder.")
+        content.title = String(localized: "\(drive.name) is connected")
+        content.body = String(localized: "\(FileSize.format(drive.available)) free of \(FileSize.format(drive.total)).")
         content.categoryIdentifier = "drive"
         content.userInfo = ["reveal": drive.url.path]
         guard let center else { Log.alerts.notice("alert: \(content.title, privacy: .private) - \(content.body, privacy: .private)"); return }

@@ -1,0 +1,28 @@
+import Foundation
+
+extension SystemData {
+    /// The measured parts without what Cleanup already found in the same folders, so that a file is not counted in System
+    /// Data and among what can be recovered.
+    public static func without(_ found: [ResultItem], in entries: [Entry], home: URL = Paths.home) -> [Entry] {
+        entries.map { entry in
+            guard let size = entry.size else { return entry }
+            let folders = folders(entry.kind, home: home).map { $0.standardizedFileURL.path }
+            let taken = found.reduce(Int64(0)) { sum, item in
+                guard let path = item.url?.standardizedFileURL.path, folders.contains(where: { path == $0 || path.hasPrefix($0 + "/") }) else { return sum }
+                return sum + (item.size ?? 0)
+            }
+            guard taken > 0 else { return entry }
+            return Entry(kind: entry.kind, size: max(size - taken, 0), count: entry.count, removable: entry.removable, models: entry.models)
+        }
+    }
+
+    private static func folders(_ kind: Kind, home: URL) -> [URL] {
+        switch kind {
+        case .caches: cacheFolders(home: home)
+        case .developer: developerFolders(home: home, fullDiskAccess: true)
+        case .localModels: modelFolders(home: home)
+        case .deviceFiles: [backupFolder(home: home)] + updateFolders(home: home)
+        case .snapshots, .appleIntelligence, .swap: []
+        }
+    }
+}

@@ -6,6 +6,8 @@ import TidyCore
 /// current while the menu is closed, and the cheap readings refresh every 2 s while it is open.
 @MainActor
 final class MonitorModel: ObservableObject {
+    let actions: SystemActions
+    private var demo: Bool { actions.isDemo }
     /// Samples kept for the CPU and network charts (2 minutes at one reading every 2 s).
     static let historyLength = 60
 
@@ -39,15 +41,40 @@ final class MonitorModel: ObservableObject {
     @Published var driveHealth: SystemMonitor.DriveHealth?
     @Published var ejecting: Set<String> = []
     @Published var ejectMessage: String?
+    @Published private(set) var ejectFailed = false
     /// Top Consumers are only read while the Memory or CPU details are open.
     var wantsConsumers = false
     private var fastTimer: Timer?
     private var following: AnyCancellable?
     private var ticks = 0
 
-    init(background: Bool = true) {
-        if background { startBackground() }
+    init(background: Bool = true, demo: Bool = false) {
+        actions = SystemActions(demo: demo)
+        if demo { loadDemo() } else if background { startBackground() }
     }
+
+    /// The readings of a made-up Mac. Nothing refreshes them.
+    func loadDemo(lowMouse: Bool = false, hung: Bool = false) {
+        storage = Demo.storage; memory = Demo.memory(); cpu = Demo.cpu(); battery = Demo.battery()
+        network = Demo.network; networkInfo = Demo.networkInfo; machine = "MacBook Pro"
+        func wave(_ base: Double, _ swing: Double, _ shift: Double) -> [Double] {
+            let beat = Int(shift) % 11
+            return (0..<Self.historyLength).map { (i: Int) -> Double in
+                let t = Double(i)
+                let slow: Double = sin(t * 0.55 + shift) * 0.5
+                let fast: Double = sin(t * 1.7 + shift * 2) * 0.3
+                let peak: Double = i % 11 == beat ? 0.7 : 0
+                return max(0.01, base + swing * (slow + fast + peak))
+            }
+        }
+        cpuUserHistory = wave(0.13, 0.1, 3); cpuSystemHistory = wave(0.08, 0.03, 5); cpuHistory = zip(cpuUserHistory, cpuSystemHistory).map(+)
+        downloadHistory = wave(1_800_000, 1_600_000, 2); uploadHistory = wave(200_000, 160_000, 7)
+        trash = Demo.trash; health = Demo.health(facts: false); drives = Demo.drives; bluetooth = Demo.bluetooth(low: lowMouse); driveHealth = .good; consumers = Demo.consumers
+        demoHung = hung ? ["Forge"] : []
+        updateIssues()
+    }
+    /// The app the demo shows as not responding: it has no process.
+    @Published private(set) var demoHung: [String] = []
 
     var visibleIssues: [SystemMonitor.Issue] { ignored.visible(issues) }
     /// The Screen Cleaning reminder is a suggestion, not something that needs attention.
@@ -60,6 +87,7 @@ final class MonitorModel: ObservableObject {
     }
 
     func start() {
+        guard !demo else { return }
         if machine == "Mac" { Task { if let name = await readInBackground({ SystemMonitor.machineName() }) { machine = name } } }
         refreshFast()
         refreshSlow()
@@ -105,6 +133,7 @@ final class MonitorModel: ObservableObject {
     /// One under way, or one less than half a minute old, is the answer.
     /// After something changed (a Trash emptied, an app quit) the answer has to be a new one: `fresh`.
     func refreshSlow(fresh: Bool = false) {
+        guard !demo else { return }
         Task { await HealthMonitor.shared.refresh(maxAge: fresh ? 0 : 30) }
     }
 
@@ -118,6 +147,11 @@ final class MonitorModel: ObservableObject {
     }
 
     func updateIssues() {
+        guard !demo else {
+            // The full drive is said in its own row; the demo shows one alert at a time.
+            issues = SystemMonitor.issues(storage: storage, memory: memory, trashSize: nil, trashedApps: 0, hungApps: demoHung, bluetooth: demoHung.isEmpty ? bluetooth : [])
+            return
+        }
         issues = SystemMonitor.issues(storage: storage, memory: memory, trashSize: trash?.size, trashedApps: trash?.apps ?? 0,
                                       screenCleaningDue: ScreenCleaningSession.reminderDue,
                                       limits: HealthAlerts.Settings.load(),
@@ -142,24 +176,27 @@ final class MonitorModel: ObservableObject {
 
     func ignore(_ kind: SystemMonitor.Issue.Kind, _ option: SystemMonitor.IgnoreOption) {
         ignored.ignore(kind, option)
-        ignored.save()
+        if !demo { ignored.save() }
     }
 
     func loadConsumers() {
+        guard !demo else { return }
         wantsConsumers = true
         Task { if let found = await readInBackground({ SystemMonitor.consumers() }) { consumers = found } }
     }
 
     /// Quit and Force Quit are offered for apps; plain processes are left alone.
     func quit(_ c: SystemMonitor.Consumer, force: Bool) {
+        guard !demo else { consumers.removeAll { $0.id == c.id }; return }
         guard let pid = c.pid, let app = NSRunningApplication(processIdentifier: pid) else { return }
-        _ = force ? app.forceTerminate() : app.terminate()
+        actions.quit(app, force: force)
         Task { try? await Task.sleep(for: .seconds(1.5)); loadConsumers() }
     }
 
     /// "Force Quit All" on the Non-responsive applications issue. `hungApps` can be a minute old, so it is read again
     /// and the apps still hung are named for confirmation.
     func askToForceQuitHungApps() {
+        guard !demo else { confirmingForceQuit = demoHung.map { ForceQuit.Target(pid: 0, name: $0, bundleID: nil, launched: nil) }; return }
         hungApps = HungApps.current()
         let targets = hungApps.compactMap(ForceQuit.Target.init)
         confirmingForceQuit = targets.isEmpty ? nil : targets
@@ -169,53 +206,53 @@ final class MonitorModel: ObservableObject {
     func forceQuitConfirmed() {
         guard let confirmed = confirmingForceQuit else { return }
         confirmingForceQuit = nil
-        HungApps.forceQuit(confirmed)
+        guard !demo else { demoHung = []; updateIssues(); return }
+        actions.forceQuit(confirmed)
         Task { try? await Task.sleep(for: .seconds(1.5)); refreshSlow(fresh: true) }
     }
 
     func eject(_ list: [SystemMonitor.Drive]) {
-        ejectMessage = nil
+        ejectMessage = nil; ejectFailed = false
         ejecting.formUnion(list.map(\.id))
-        let clean = GeneralSettings.cleansOnEject()
+        let clean = !demo && GeneralSettings.cleansOnEject()
         Task {
             var failed: [String] = []
             var cleaned: Int64 = 0
             for d in list {
-                // "Clean up junk automatically on ejection": the drive's own Trash, which would otherwise stay on it.
+                // "Clean a drive before ejecting it": the drive's own Trash, which would otherwise stay on it.
                 if clean, !d.isDiskImage {
                     let junk = await readInBackground { SystemMonitor.driveTrash(d) } ?? []
-                    if !junk.isEmpty { cleaned += await Task.detached { await Executor.run(junk, measure: false) }.value.deleted }
+                    if !junk.isEmpty { cleaned += await actions.run(junk, measure: false).deleted }
                 }
-                let ok = await Task.detached { (try? NSWorkspace.shared.unmountAndEjectDevice(at: d.url)) != nil }.value
-                if !ok { failed.append(d.name) }
+                if !(await actions.eject(d)) { failed.append(d.name) } else if demo { drives.removeAll { $0.id == d.id } }
                 ejecting.remove(d.id)
             }
-            ejectMessage = failed.isEmpty ? String(localized: "Successfully ejected!") : String(localized: "\(failed.joined(separator: ", ")) could not be ejected.")
-            if cleaned > 0 { ejectMessage! += String(localized: " \(FileSize.format(cleaned)) deleted from the drive’s Trash.") }
-            if let mounted = await readInBackground({ SystemMonitor.externalDrives() }) { drives = mounted }
+            ejectFailed = !failed.isEmpty
+            var message = failed.isEmpty ? (list.count > 1 ? String(localized: "Drives ejected. You can unplug them.") : String(localized: "Drive ejected. You can unplug it.")) : String(localized: "\(failed.joined(separator: ", ")) could not be ejected.")
+            if cleaned > 0 { message += String(localized: " \(FileSize.format(cleaned)) deleted from the drive’s Trash.") }
+            ejectMessage = message
+            if !demo, let mounted = await readInBackground({ SystemMonitor.externalDrives() }) { drives = mounted }
             updateIssues()
         }
     }
 
-    /// The Trash component's Free Up. Same rule as Cleanup's Trash Bins: what is already in the Trash is deleted for good.
+    /// Same rule as Cleanup's Trash Bins: what is already in the Trash is deleted for good.
     func emptyTrash() {
         emptyingTrash = true
         Task {
-            _ = await Task.detached {
-                let items = Paths.children(Paths.home(".Trash"), hidden: true).map { url -> ResultItem in
-                    var i = ResultItem.file(url, subtitle: String(localized: "Trash"), action: .delete(url)); i.category = "trash"; return i
-                }
-                return await Executor.run(items)
-            }.value
+            _ = await actions.emptyTrash()
             emptyingTrash = false
+            if demo { trash = TrashSize.Reading(size: 0, apps: 0) }
             refreshSlow(fresh: true)
         }
     }
 
     func runSpeedTest() {
+        guard !testingSpeed else { return }
         testingSpeed = true; speedTest = nil; speedTestFailed = false
         Task {
-            speedTest = await readInBackground { SystemMonitor.speedTest() } ?? nil
+            if demo { try? await Task.sleep(nanoseconds: 1_500_000_000) }
+            speedTest = await actions.speedTest()
             speedTestFailed = speedTest == nil
             testingSpeed = false
         }
@@ -304,20 +341,18 @@ enum MenuBarIcon {
     }
 }
 
+/// The panel under the menu bar item: free space, what can be cleaned, one alert at most, and a line for each reading.
+/// A line pushes its details in place of the list, with a way back.
 struct TrayView: View {
     @ObservedObject var app: AppState
     @ObservedObject var monitor: MonitorModel
+    @ObservedObject private var cleanup: ModuleController
+    @ObservedObject private var overview: ModuleController
+    @ObservedObject private var protection: ModuleController
     @State private var detail: Card?
-    @State private var contentHeight: CGFloat = 560
+    @State private var contentHeight: CGFloat = 0
     @State private var window: NSWindow?
-    @StateObject private var panel = TrayDetailPanel()
-    /// Screen height minus the menu bar, header, footer and padding.
-    static var maxScrollHeight: CGFloat { (NSScreen.main?.visibleFrame.height ?? 900) - 150 }
-    struct ContentHeight: PreferenceKey {
-        static let defaultValue: CGFloat = 0
-        static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = max(value, nextValue()) }
-    }
-    static let width: CGFloat = 420
+    static let width: CGFloat = 352
 
     /// ImageRenderer (`--snapshot-tray`) cannot draw scroll views or windows.
     var scrolls = true
@@ -325,38 +360,56 @@ struct TrayView: View {
     @MainActor init(app: AppState, monitor: MonitorModel, detail: Card? = nil, scrolls: Bool = true) {
         self.app = app; self.monitor = monitor; self.scrolls = scrolls
         _detail = State(initialValue: detail)
+        _cleanup = ObservedObject(wrappedValue: app.cleanup)
+        _overview = ObservedObject(wrappedValue: app.overview)
+        _protection = ObservedObject(wrappedValue: app.controller(.protection))
     }
-    @Environment(\.colorScheme) private var scheme
 
-    enum Card: String { case storage, memory, battery, cpu, network, drives, devices }
+    enum Card: String { case storage, memory, battery, cpu, network, drives, devices, trash, security }
+
+    private struct ContentHeight: PreferenceKey {
+        static let defaultValue: CGFloat = 0
+        static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = max(value, nextValue()) }
+    }
+    /// Screen height minus the menu bar and the margins.
+    private static var maxHeight: CGFloat { (NSScreen.main?.visibleFrame.height ?? 900) - 40 }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            header.padding(.horizontal, 20).padding(.top, 18).padding(.bottom, 16)
-            // Scrolls only when the cards and recommendations no longer fit on screen.
-            Group {
-                if scrolls {
-                    ScrollView(showsIndicators: false) {
-                        content.background(GeometryReader { Color.clear.preference(key: ContentHeight.self, value: $0.size.height) })
-                    }
-                    .frame(height: min(contentHeight, Self.maxScrollHeight))
-                    .onPreferenceChange(ContentHeight.self) { contentHeight = $0 }
-                } else {
-                    content
-                }
-            }
-            footer
+        Group {
+            if scrolls {
+                ScrollView(showsIndicators: false) { pages.background(GeometryReader { Color.clear.preference(key: ContentHeight.self, value: $0.size.height) }) }
+                    .frame(height: contentHeight > 0 ? min(contentHeight, Self.maxHeight) : nil)
+                    .onPreferenceChange(ContentHeight.self) { height in Task { @MainActor in contentHeight = height } }
+            } else { pages }
         }
         .frame(width: Self.width)
-        .background(TrayBackground())
-        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(DS.border))
-        .background(WindowReader { window = $0; fitWindow() })
-        .onAppear { monitor.start() }
-        .onDisappear { monitor.stop(); detail = nil; panel.hide() }
-        .onChange(of: detail) { _ in updatePanel() }
+        .background(DS.card)
+        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(DS.line, lineWidth: 0.5))
+        .background { if scrolls { WindowReader { window = $0; fitWindow() } } }
+        .font(DS.Text.body).foregroundStyle(DS.ink)
+        .environment(\.demo, app.demo)
+        .onAppear { monitor.start(); Task { await app.checkTrash() } }
+        .onDisappear { monitor.stop(); detail = nil }
+        .onChange(of: detail) { card in
+            monitor.wantsConsumers = card == .memory || card == .cpu
+            if monitor.wantsConsumers { monitor.loadConsumers() }
+        }
         .onChange(of: contentHeight) { _ in fitWindow() }
     }
+
+    @ViewBuilder private var pages: some View {
+        ZStack(alignment: .top) {
+            if let detail {
+                TrayDetail(card: detail, app: app, monitor: monitor, open: open, back: { go(nil) }).transition(Motion.reduced ? .identity : .move(edge: .trailing).combined(with: .opacity))
+            } else {
+                main.transition(Motion.reduced ? .identity : .move(edge: .leading).combined(with: .opacity))
+            }
+        }
+        .frame(width: Self.width).fixedSize(horizontal: false, vertical: true)
+    }
+
+    private func go(_ card: Card?) { animate(Motion.push) { detail = card } }
 
     /// Fits the panel to the content as it grows or shrinks, keeping its top under the menu bar.
     func fitWindow() {
@@ -368,499 +421,256 @@ struct TrayView: View {
         }
     }
 
-    var content: some View {
-        VStack(alignment: .leading, spacing: DS.Space.item) {
-            protectionCard
-            LazyVGrid(columns: [GridItem(.flexible(), spacing: DS.Space.item, alignment: .top), GridItem(.flexible(), spacing: DS.Space.item, alignment: .top)],
-                      alignment: .leading, spacing: DS.Space.item) {
-                storageCard
-                memoryCard
-                if let b = monitor.battery { batteryCard(b) }
-                cpuCard
-                networkCard
-                devicesCard
-                if !monitor.drives.isEmpty { drivesCard }
+    // MARK: The list
+
+    private var main: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            top.padding(.horizontal, 10)
+            // One at a time: the list below says the rest.
+            if let issue = monitor.visibleIssues.first { AlertBox(issue: issue, monitor: monitor) { fix($0) }.padding(.horizontal, 6).padding(.top, 12).transition(.opacity) }
+            Hairline().padding(.horizontal, 10).padding(.top, 14).padding(.bottom, 6)
+            ForEach(lines) { line in
+                TrayRow(symbol: line.symbol, title: line.title, value: line.value, warns: line.warns) { go(line.id) }
             }
-            if !monitor.visibleIssues.isEmpty { recommendations.transition(.opacity.combined(with: .offset(y: 8))) }
+            Hairline().padding(.horizontal, 10).padding(.vertical, 6)
+            footer
         }
-        .padding(.horizontal, 10)
-        .padding(.bottom, DS.Space.item)
+        .padding(.horizontal, 8).padding(.top, 16).padding(.bottom, 8)
+        .animation(Motion.animation(Motion.push), value: monitor.visibleIssues.map(\.id))
     }
 
-    // MARK: Header
+    private var safeSize: Int64 { ResultItem.jointSize(app.safeItems) }
+    private var foundSize: Int64 { (cleanup.wholeGroups ?? []).reduce(0) { $0 + $1.totalSize } }
 
-    /// Mac Health with the Mac on a glow in the colour of its state; a click opens the Overview.
-    var header: some View {
-        let state = monitor.health?.state
-        return HStack(spacing: 12) {
-            VStack(alignment: .leading, spacing: 3) {
-                HStack(spacing: 5) {
-                    Text("Mac Health:")
-                    Text(state?.title ?? "...").foregroundStyle(state?.color(scheme) ?? .secondary)
-                }
-                .font(.system(size: 18, weight: .semibold))
-                Text(monitor.machine).font(.system(size: 11)).foregroundStyle(.secondary)
-            }
-            Spacer()
-            HealthGlow(color: state?.color(scheme) ?? .secondary)
-        }
-        .contentShape(Rectangle())
-        .onTapGesture { open(.smartCare) }
-        .help((monitor.health?.description ?? "") + String(localized: "\nClick to open the Overview."))
-    }
-
-    // MARK: Cards
-
-    /// TidyMac watches for no malware in real time; the card shows the last on-demand check of background items.
-    var protectionCard: some View {
-        let last = History.entries.last { $0.scanned != nil }
-        let threats = last?.threats ?? 0
-        let shield: Color = last == nil ? .secondary : threats > 0 ? TrayStyle.warning : DS.safe
+    private var top: some View {
+        let s = monitor.storage, waiting = overview.phase == .done ? overview.report?.trashed ?? 0 : 0
+        let gauge = DiskLayout.gauge(total: s.total, free: s.available, found: foundSize, safe: safeSize, chosen: nil, trash: waiting)
         return VStack(alignment: .leading, spacing: 0) {
-            HStack(spacing: 10) {
-                IconChip(symbol: threats > 0 ? "exclamationmark.shield.fill" : "checkmark.shield.fill", tint: last == nil ? Module.protection.tint : shield, size: 26)
-                Text("Privacy & Security").font(.system(size: 15, weight: .semibold))
-                Spacer()
-                if last == nil {
-                    Button("Scan") { open(.protection) }.buttonStyle(TrayLinkStyle())
-                } else {
-                    Label(threats > 0 ? String(localized: "\(threats) to review") : String(localized: "Nothing suspicious"), systemImage: threats > 0 ? "exclamationmark.triangle" : "checkmark")
-                        .font(.system(size: 12, weight: .medium))
-                        .foregroundStyle(threats > 0 ? TrayStyle.warning : .primary)
+            Button { go(.storage) } label: {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(waiting > 0 ? String(localized: "\(formatSize(waiting)) in the Trash") : String(localized: "\(formatSize(s.available)) free")).font(DS.Text.trayHero).kerning(-0.4).rolls(s.available)
+                    Text(status).font(DS.Text.small).foregroundStyle(DS.sub).lineLimit(1)
+                    MiniBar(parts: [(gauge.used, .color(DS.s1)), (gauge.chosen, .solid), (gauge.review, .stripes), (gauge.trash, .trash)], total: gauge.total, height: 22, radius: 7).padding(.top, 11).padding(.bottom, 12)
                 }
             }
-            Text("On-demand check of background items").font(.system(size: 13, weight: .medium)).padding(.top, 16)
-            Text(last.map { String(localized: "Last scan: \(RelativeDateTimeFormatter().localizedString(for: $0.date, relativeTo: Date()))") } ?? String(localized: "No scan yet"))
-                .font(.system(size: 11)).foregroundStyle(.secondary).padding(.top, 4)
-        }
-        .padding(DS.Space.rowH)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .trayCard(radius: 12)
-        .contentShape(Rectangle())
-        .onTapGesture { open(.protection) }
-        .help("Open Privacy & Security")
-    }
-
-    var storageCard: some View {
-        let s = monitor.storage
-        let low = monitor.issues.contains { $0.kind == .lowDiskSpace } || (s.total > 0 && s.available < s.total / 50)
-        return TrayTile(title: s.name, symbol: "internaldrive.fill", subtitle: String(localized: "Available: \(formatSize(s.available))"),
-                        subtitleColor: low ? TrayStyle.warning : .secondary, selected: detail == .storage, hint: String(localized: "Click for Storage details"),
-                        action: (String(localized: "Free Up"), false, { open(.cleanup) })) { toggle(.storage) }
-    }
-
-    var memoryCard: some View {
-        let m = monitor.memory
-        let tight = Metric.memoryPressure(m).severity > .normal
-        return TrayTile(title: String(localized: "Memory"), symbol: "memorychip", subtitle: String(localized: "Pressure: \(m.pressure)"),
-                        subtitleColor: tight ? TrayStyle.warning : .secondary, selected: detail == .memory, hint: String(localized: "Click for Memory details")) { toggle(.memory) }
-    }
-
-    func batteryCard(_ b: SystemMonitor.Battery) -> some View {
-        TrayTile(title: String(localized: "Battery"), symbol: b.isCharging ? "battery.100percent.bolt" : "battery.50percent", trailing: "\(b.percent)%",
-                 trailingColor: b.percent <= 20 && !b.isPluggedIn ? TrayStyle.warning : .primary,
-                 subtitle: Self.batteryLine(b), selected: detail == .battery, hint: String(localized: "Click for Battery details")) { toggle(.battery) }
-    }
-
-    /// "4h 3m remaining", like the menu's other durations.
-    static func batteryLine(_ b: SystemMonitor.Battery) -> String {
-        guard !b.isCharging, !b.isPluggedIn, let m = b.minutesRemaining else { return b.status }
-        return String(localized: "\(m / 60)h \(m % 60)m remaining")
-    }
-
-    var cpuCard: some View {
-        TrayTile(title: "CPU", symbol: "cpu", subtitle: String(localized: "Load: \(Int(monitor.cpu.load * 100))%"),
-                 subtitleColor: monitor.cpu.load > 0.8 ? TrayStyle.warning : .secondary,
-                 selected: detail == .cpu, hint: String(localized: "Click for CPU details")) { toggle(.cpu) }
-    }
-
-    var networkCard: some View {
-        let n = monitor.network
-        let wired = monitor.networkInfo?.kind == .wired
-        return TrayTile(title: n.connected ? monitor.networkInfo?.name ?? String(localized: "Network") : String(localized: "Network"), symbol: wired ? "cable.connector" : "wifi",
-                        subtitle: n.connected ? nil : String(localized: "Internet connection is missing"), subtitleColor: TrayStyle.warning,
-                        selected: detail == .network, hint: String(localized: "Click for Network details"),
-                        action: (monitor.testingSpeed ? "Testing..." : String(localized: "Test Speed"), monitor.testingSpeed, { monitor.runSpeedTest(); detail = .network })) {
-            toggle(.network)
-        } extra: {
-            if n.connected {
-                VStack(alignment: .leading, spacing: 8) {
-                    Label(Self.speed(n.upload), systemImage: "arrow.up")
-                    Label(Self.speed(n.download), systemImage: "arrow.down")
-                }
-                .font(.system(size: 11).monospacedDigit())
-                .labelStyle(TrayStyle.TightLabel())
-                .padding(.top, 8)
-            }
+            .buttonStyle(RowButton()).help(String(localized: "What fills the disk, and how it is doing"))
+            .accessibilityElement(children: .combine).accessibilityHint(Text("Shows the details of the disk"))
+            mainButton
         }
     }
 
-    var devicesCard: some View {
-        let b = monitor.bluetooth
-        let value = b.isEmpty ? String(localized: "No devices connected")
-            : b.count == 1 ? "\(b[0].name)\(b[0].lowest.map { " · \($0)%" } ?? "")" : String(localized: "\(b.count) connected")
-        let low = b.contains { ($0.lowest ?? 100) <= HealthAlerts.bluetoothLowLevel }
-        return TrayTile(title: String(localized: "Connected Devices"), symbol: "headphones", subtitle: value, subtitleColor: low ? TrayStyle.warning : .secondary,
-                        selected: detail == .devices, hint: String(localized: "Click for Connected Devices details")) { toggle(.devices) }
+    private var status: String {
+        let hung = monitor.issues.contains { $0.kind == .hungApps }
+        let good = monitor.health?.state.isGood ?? true
+        let health = hung ? String(localized: "Mac Health: an app is not responding.") : good ? String(localized: "Mac Health: good.") : String(localized: "Mac Health: to watch.")
+        guard !hung, let date = cleanup.wholeGroups == nil ? nil : cleanup.scannedAt else { return health }
+        return health + " " + String(localized: "Scanned \(relative(date)).")
     }
 
-    var drivesCard: some View {
-        let d = monitor.drives
-        return TrayTile(title: String(localized: "External Drives"), symbol: "externaldrive.fill",
-                        subtitle: d.count == 1 ? String(localized: "\(d[0].name) · \(formatSize(d[0].available)) free") : String(localized: "\(d.count) connected"),
-                        subtitleColor: d.contains(where: \.almostFull) ? TrayStyle.warning : .secondary,
-                        selected: detail == .drives, hint: String(localized: "Click for External Drives details"),
-                        action: (monitor.ejecting.isEmpty ? String(localized: "Eject All") : "Ejecting...", !monitor.ejecting.isEmpty, { monitor.eject(d) })) { toggle(.drives) }
-    }
-
-    func toggle(_ c: Card) { detail = detail == c ? nil : c }
-
-    /// Details open in their own panel on the left of the menu.
-    func updatePanel() {
-        monitor.wantsConsumers = detail == .memory || detail == .cpu
-        if monitor.wantsConsumers { monitor.loadConsumers() }
-        guard scrolls, let window else { return }
-        if let detail {
-            panel.show(AnyView(TrayDetail(card: detail, app: app, monitor: monitor, open: open).environment(\.colorScheme, scheme)), beside: window)
+    /// Cleaning is asked for here and confirmed in the window: the panel never removes anything on its own.
+    @ViewBuilder private var mainButton: some View {
+        if overview.phase == .scanning {
+            Button { open(.smartCare) } label: { Text("Scanning, \(Int(app.scanProgress * 100)) %") }.buttonStyle(PillButton(kind: .secondary, wide: true))
+        } else if overview.phase == .done, (overview.report?.trashed ?? 0) > 0 {
+            Button("Empty the Trash...") { open(.smartCare); app.askToEmptyTrash() }.buttonStyle(PillButton(kind: .secondary, wide: true))
+        } else if safeSize > 0 {
+            Button { open(.smartCare); app.askToCleanSafeItems() } label: { Text("Clean \(formatSize(safeSize)) of safe items") }.buttonStyle(PillButton(kind: .primary, wide: true)).disabled(cleanup.isBusy)
         } else {
-            panel.hide()
+            Button(cleanup.wholeGroups == nil ? String(localized: "Run a Full Scan") : String(localized: "Scan Again")) { open(.smartCare); app.scanEverything() }.buttonStyle(PillButton(kind: cleanup.wholeGroups == nil ? .primary : .secondary, wide: true))
         }
     }
 
-    // MARK: Recommendations & footer
+    private struct Line: Identifiable { let id: Card; let symbol: String; let title: String; let value: String; var warns = false }
 
-    var recommendations: some View {
-        VStack(alignment: .leading, spacing: 11) {
-            Text("Today's Recommendation").font(.system(size: 15, weight: .semibold)).foregroundStyle(.primary.opacity(0.85))
-                .padding(.leading, 11).padding(.top, 8)
-            ForEach(monitor.visibleIssues) { issue in
-                let look = Self.look(issue.kind)
-                HStack(alignment: .top, spacing: 14) {
-                    IconChip(symbol: look.symbol, tint: look.module.tint, size: 32)
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(issue.title).font(.system(size: 13, weight: .semibold))
-                        Text(issue.detail).font(.system(size: 13)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-                        if issue.kind == .hungApps, let targets = monitor.confirmingForceQuit {
-                            forceQuitConfirmation(targets)
-                        } else {
-                            HStack(spacing: 14) {
-                                Spacer()
-                                Menu(String(localized: "Ignore")) {
-                                    ForEach(SystemMonitor.IgnoreOption.allCases, id: \.self) { o in
-                                        Button(o.title) { monitor.ignore(issue.kind, o) }
-                                    }
-                                }
-                                .menuStyle(.borderlessButton).fixedSize().font(.system(size: 12))
-                                Button(look.action) { fix(issue) }.buttonStyle(TrayButtonStyle())
-                            }
-                            .padding(.top, 8)
-                        }
-                    }
-                }
-                .padding(16)
-                .trayCard(radius: 12)
-            }
+    private var lines: [Line] {
+        let memory = monitor.memory
+        var out = [
+            Line(id: .memory, symbol: "memorychip", title: String(localized: "Memory"), value: "\(Int((Double(memory.used) / Double(max(memory.total, 1)) * 100).rounded())) %", warns: Metric.memoryPressure(memory).severity > .normal),
+            Line(id: .cpu, symbol: "cpu", title: String(localized: "Processor"), value: "\(Int((monitor.cpu.load * 100).rounded())) %", warns: monitor.cpu.load > 0.8),
+        ]
+        if let b = monitor.battery {
+            out.append(Line(id: .battery, symbol: b.isCharging ? "battery.100.bolt" : "battery.75", title: String(localized: "Battery"), value: "\(b.percent) %", warns: (b.percent <= 20 && !b.isPluggedIn) || (b.healthPercent ?? 100) < 70))
         }
+        let n = monitor.network
+        out.append(Line(id: .network, symbol: monitor.networkInfo?.kind == .wired ? "cable.connector" : n.connected ? "wifi" : "wifi.slash", title: String(localized: "Network"), value: n.connected ? Self.speed(n.download) : String(localized: "Offline"), warns: !n.connected))
+        let devices = monitor.bluetooth, low = devices.first { ($0.lowest ?? 100) <= HealthAlerts.bluetoothLowLevel }
+        out.append(Line(id: .devices, symbol: "computermouse", title: String(localized: "Connected Devices"), value: low.map { "\($0.name) \($0.lowest ?? 0) %" } ?? (devices.isEmpty ? String(localized: "None") : "\(devices.count)"), warns: low != nil))
+        let drives = monitor.drives, full = drives.filter(\.almostFull).count
+        out.append(Line(id: .drives, symbol: "externaldrive", title: String(localized: "External Drives"),
+                        value: drives.isEmpty ? String(localized: "None") : full > 0 ? String(localized: "\(drives.count), \(full) almost full") : "\(drives.count)"))
+        let trash = monitor.trash
+        out.append(Line(id: .trash, symbol: "trash", title: String(localized: "Trash"), value: trash.map { $0.size == 0 ? String(localized: "Empty") : formatSize($0.size) } ?? String(localized: "Not readable")))
+        let security = SecuritySummary(app: app, protection: protection)
+        out.append(Line(id: .security, symbol: "shield.lefthalf.filled", title: Module.protection.name, value: security.word, warns: security.warns))
+        return out
     }
 
-    /// Asked inside the card: an alert would take the focus and close the menu.
-    @ViewBuilder
-    func forceQuitConfirmation(_ targets: [ForceQuit.Target]) -> some View {
-        let names = targets.map(\.name).joined(separator: ", ")
-        Text(targets.count == 1
-             ? String(localized: "Force quit \(names)? Unsaved changes in it will be lost.")
-             : String(localized: "Force quit \(names)? Unsaved changes in them will be lost."))
-            .font(.system(size: 13, weight: .semibold)).foregroundStyle(TrayStyle.warning)
-            .fixedSize(horizontal: false, vertical: true).padding(.top, 8)
-        HStack(spacing: 14) {
-            Spacer()
-            Button("Cancel", role: .cancel) { monitor.confirmingForceQuit = nil }.buttonStyle(TrayButtonStyle())
-            Button("Force Quit", role: .destructive) { monitor.forceQuitConfirmed() }.buttonStyle(TrayButtonStyle())
-        }
-        .padding(.top, 8)
-    }
+    // MARK: Actions
 
-    /// Icon, module colour and button for each issue.
-    static func look(_ kind: SystemMonitor.Issue.Kind) -> (symbol: String, module: Module, action: String) {
-        switch kind {
-        case .lowDiskSpace: ("internaldrive.fill", .cleanup, String(localized: "Free Up"))
-        case .trashSize: ("trash.fill", .cleanup, String(localized: "Review Trash"))
-        case .trashedApps: ("app.badge.checkmark", .applications, String(localized: "Uninstall..."))
-        case .heavyMemory: ("memorychip.fill", .performance, String(localized: "Review"))
-        case .hungApps: ("hourglass", .performance, String(localized: "Force Quit All"))
-        case .bluetoothLow: ("battery.25", .myTools, String(localized: "See All Devices"))
-        case .externalFull: ("externaldrive.fill", .spaceLens, String(localized: "Free Up"))
-        case .screenCleaning: ("sparkles.tv", .protection, String(localized: "Try Screen Cleaning Mode"))
-        }
-    }
-
-    func fix(_ issue: SystemMonitor.Issue) {
+    private func fix(_ issue: SystemMonitor.Issue) {
         switch issue.kind {
         case .lowDiskSpace: open(.cleanup)
-        case .trashSize: detail = .storage
-        case .trashedApps: open(.applications)
-        case .heavyMemory: detail = .memory
+        case .trashSize: go(.trash)
+        case .trashedApps: open(.applications); app.openApplications(.updates)
+        case .heavyMemory: go(.memory)
         case .hungApps: monitor.askToForceQuitHungApps()
-        case .bluetoothLow: detail = .devices
-        case .externalFull: open(.spaceLens)
-        case .screenCleaning: TrayController.shared?.close(); app.screenCleaning.start()
+        case .bluetoothLow: go(.devices)
+        case .externalFull: go(.drives)
+        case .screenCleaning: TrayController.shared?.close(); app.startScreenCleaning()
         }
     }
 
-    var footer: some View {
-        VStack(spacing: 0) {
-            Rectangle().fill(DS.border).frame(height: 1)
-            ZStack {
-                Button("Show TidyMac") { open(nil) }.buttonStyle(TrayTextStyle())
-                HStack(spacing: 6) {
-                    Button { TrayController.shared?.close(); app.screenCleaning.start() } label: { Image(systemName: "sparkles.tv") }
-                        .buttonStyle(TraySquareStyle()).help("Screen Cleaning Mode")
-                    Spacer()
-                    Button { TrayController.openSettings() } label: { Image(systemName: "gearshape.fill") }
-                        .buttonStyle(TraySquareStyle()).help("Settings")
-                    Menu {
-                        Button("About TidyMac") { NSApp.orderFrontStandardAboutPanel(nil); NSApp.activate(ignoringOtherApps: true) }
-                        Button("Provide Feedback...") { NSWorkspace.shared.open(URL(string: "https://github.com/manuelebeh/TidyMac/issues")!) }
-                        Divider()
-                        Button("Quit") { NSApp.terminate(nil) }
-                    } label: { Image(systemName: "ellipsis") }
-                        .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
-                        .frame(width: 26, height: 26)
-                        .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(DS.selection))
-                        .help("More")
-                }
-            }
-            .padding(.horizontal, 12).padding(.vertical, 11)
+    private var footer: some View {
+        HStack(spacing: 2) {
+            Button { open(nil) } label: { Text("Open TidyMac").font(DS.Text.strong).padding(.horizontal, 6).padding(.vertical, 5).frame(maxWidth: .infinity, alignment: .leading) }.buttonStyle(RowButton())
+            TrayIconButton(symbol: "display", label: String(localized: "Clean the Screen")) { TrayController.shared?.close(); app.startScreenCleaning() }
+            TrayIconButton(symbol: "gearshape", label: String(localized: "Settings")) { TrayController.shared?.close(); app.openSettings() }
+            if scrolls {
+                Menu {
+                    Button("About TidyMac") { NSApp.orderFrontStandardAboutPanel(nil); NSApp.activate(ignoringOtherApps: true) }
+                    Button("Provide Feedback...") { app.actions.open(SelfUpdate.issuesPage) }
+                    Divider()
+                    Button("Quit TidyMac") { NSApp.terminate(nil) }.keyboardShortcut("q")
+                } label: { TrayIconButton.face("ellipsis", hover: false) }
+                    .menuStyle(.button).buttonStyle(RowButton()).menuIndicator(.hidden).fixedSize().accessibilityLabel(Text("More")).help(String(localized: "More"))
+            } else { TrayIconButton.face("ellipsis", hover: false) }
         }
+        .padding(.horizontal, 4)
     }
 
     func open(_ module: Module?) {
-        if let module { app.module = module }
+        if let module { app.go(module) }
         TrayController.shared?.close()
         if let openMain = app.openMain {
             openMain()
-        } else if let url = URL(string: "tidymac://open/\(app.module.rawValue)") {
+        } else if !app.demo, let url = URL(string: "tidymac://open/\(app.module.rawValue)") {
             NSWorkspace.shared.open(url)
         }
         NSApp.activate(ignoringOtherApps: true)
     }
 
     static func speed(_ bytesPerSecond: Double) -> String {
-        bytesPerSecond < 1_000 ? String(localized: "0 KB/sec") : String(localized: "\(formatSize(Int64(bytesPerSecond)))/sec")
+        bytesPerSecond < 1_000 ? String(localized: "0 KB/s") : String(localized: "\(formatSize(Int64(bytesPerSecond)))/s")
     }
 }
 
-/// Colours and small pieces shared by the menu and its detail panel.
-enum TrayStyle {
-    static let link = DS.accent
-    static let selected = DS.accent
-    static let warning = DS.caution
+/// What the last checks said about protections and background items, in one word for the list.
+@MainActor
+struct SecuritySummary {
+    let problem: String?
+    let lastCheck: History.Entry?
+    /// Nil when nothing was ever checked.
+    let word: String
+    let warns: Bool
 
-    static func color(_ s: Metric.Severity) -> Color {
-        switch s {
-        case .normal: .primary
-        case .warning: warning
-        case .critical: Color(hex: 0xFF6B6B)
+    init(app: AppState, protection: ModuleController) {
+        problem = protection.wholeGroups.flatMap(Security.problem)
+        lastCheck = app.demo ? HistoryDemo.page().entries.last { $0.scanned != nil } : History.entries.last { $0.scanned != nil }
+        let threats = lastCheck?.threats ?? 0
+        warns = problem != nil || threats > 0
+        word = warns ? String(localized: "To check") : protection.wholeGroups != nil ? String(localized: "Good")
+            // The protections themselves were not looked at since TidyMac started.
+            : lastCheck == nil ? String(localized: "Never checked") : String(localized: "Nothing suspicious")
+    }
+}
+
+/// One reading of the list.
+struct TrayRow: View {
+    let symbol: String, title: String, value: String
+    var warns = false
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 11) {
+                Image(systemName: symbol).font(.system(size: 14, weight: .medium)).foregroundStyle(DS.sub).frame(width: 18)
+                Text(title).lineLimit(1)
+                Spacer(minLength: 8)
+                Text(value).font(DS.Text.figure).foregroundStyle(warns ? DS.caution : DS.ink).lineLimit(1).rolls(value)
+                Image(systemName: "chevron.right").font(.system(size: 9, weight: .semibold)).foregroundStyle(DS.ter).frame(width: 11)
+            }
+            .padding(.horizontal, 10).frame(height: 36).hoverRow(9)
         }
-    }
-
-    /// Badge colour of a monitor tile, as the icons in System Settings: one hue per kind of reading.
-    static func tint(for symbol: String) -> Color {
-        switch symbol {
-        case "internaldrive.fill": Module.smartCare.tint
-        case "memorychip": Module.spaceLens.tint
-        case "cpu": Module.performance.tint
-        case "wifi", "cable.connector": Module.applications.tint
-        case "headphones": Module.clutter.tint
-        case let s where s.hasPrefix("battery"): Module.cleanup.tint
-        default: DS.glyph
-        }
-    }
-
-    /// Icon and text closer together than the system label.
-    struct TightLabel: LabelStyle {
-        func makeBody(configuration: Configuration) -> some View {
-            HStack(spacing: 6) { configuration.icon.fontWeight(.semibold); configuration.title }
-        }
+        .buttonStyle(RowButton(radius: 9))
+        .accessibilityElement(children: .combine)
     }
 }
 
-/// Card surface of the menu: same neutral card as the main window, an accent edge when selected.
-struct TrayCard: ViewModifier {
-    var radius: CGFloat = 10
-    var selected = false
-    var hover = false
-
-    func body(content: Content) -> some View {
-        let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
-        content
-            .background(shape.fill(hover ? DS.cardHover : DS.card))
-            .clipShape(shape)
-            .overlay(shape.strokeBorder(selected ? TrayStyle.selected : DS.border, lineWidth: selected ? 2 : 1))
-    }
-}
-
-extension View {
-    func trayCard(radius: CGFloat = 10, selected: Bool = false, hover: Bool = false) -> some View {
-        modifier(TrayCard(radius: radius, selected: selected, hover: hover))
-    }
-}
-
-/// One monitor tile: glyph, title with an optional value on the right, a status line and a link at the bottom right.
-struct TrayTile<Extra: View>: View {
-    let title: String
-    let symbol: String?
-    var trailing: String? = nil
-    var trailingColor: Color = .primary
-    var subtitle: String? = nil
-    var subtitleColor: Color = .secondary
-    let selected: Bool
-    let hint: String
-    var action: (title: String, busy: Bool, run: () -> Void)? = nil
-    let onTap: () -> Void
-    @ViewBuilder var extra: Extra
+struct TrayIconButton: View {
+    let symbol: String, label: String
+    let action: () -> Void
     @State private var hover = false
 
-    var body: some View {
-        HStack(alignment: .top, spacing: 12) {
-            if let symbol {
-                IconChip(symbol: symbol, tint: TrayStyle.tint(for: symbol), size: 26)
-            }
-            VStack(alignment: .leading, spacing: 3) {
-                HStack(alignment: .firstTextBaseline, spacing: 4) {
-                    Text(title).font(.system(size: 13, weight: .semibold)).lineLimit(1)
-                    Spacer(minLength: 0)
-                    if let trailing {
-                        Text(trailing).font(.system(size: 12, weight: .semibold)).monospacedDigit().foregroundStyle(trailingColor)
-                    }
-                }
-                if let subtitle {
-                    Text(subtitle).font(.system(size: 11)).foregroundStyle(subtitleColor).lineLimit(1).minimumScaleFactor(0.85)
-                }
-                extra
-                if let action {
-                    HStack {
-                        Spacer()
-                        Button(action.title, action: action.run).buttonStyle(TrayLinkStyle()).disabled(action.busy)
-                    }
-                    .padding(.top, 6)
-                }
-            }
-        }
-        .padding(.horizontal, DS.Space.rowH).padding(.vertical, DS.Space.item)
-        .frame(maxWidth: .infinity, alignment: .topLeading)
-        .trayCard(selected: selected, hover: hover)
-        .contentShape(Rectangle())
-        .onTapGesture(perform: onTap)
-        .onHover { hover = $0 }
-        .animation(Motion.animation(.easeOut(duration: 0.15)), value: hover)
-        .animation(Motion.animation(.easeInOut(duration: 0.2)), value: selected)
-        .help(hint)
+    static func face(_ symbol: String, hover: Bool) -> some View {
+        Image(systemName: symbol).font(.system(size: 14, weight: .medium)).foregroundStyle(DS.sub).frame(width: 30, height: 28)
+            .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(hover ? DS.fill : .clear)).contentShape(Rectangle())
     }
-}
-
-extension TrayTile where Extra == EmptyView {
-    init(title: String, symbol: String?, trailing: String? = nil, trailingColor: Color = .primary, subtitle: String? = nil,
-         subtitleColor: Color = .secondary, selected: Bool, hint: String, action: (title: String, busy: Bool, run: () -> Void)? = nil,
-         onTap: @escaping () -> Void) {
-        self.init(title: title, symbol: symbol, trailing: trailing, trailingColor: trailingColor, subtitle: subtitle, subtitleColor: subtitleColor,
-                  selected: selected, hint: hint, action: action, onTap: onTap) { EmptyView() }
-    }
-}
-
-/// Blue text links: "Free Up", "Test Speed", "Quit".
-struct TrayLinkStyle: ButtonStyle {
-    func makeBody(configuration: Configuration) -> some View { Link(label: configuration.label, pressed: configuration.isPressed) }
-
-    private struct Link<Label: View>: View {
-        let label: Label
-        let pressed: Bool
-        @State private var hover = false
-        @Environment(\.isEnabled) private var enabled
-        var body: some View {
-            label
-                .font(.system(size: 13, weight: .semibold))
-                .foregroundStyle(TrayStyle.link.opacity(!enabled ? 0.5 : pressed ? 0.6 : hover ? 0.8 : 1))
-                .contentShape(Rectangle())
-                .onHover { hover = $0 }
-        }
-    }
-}
-
-/// The bordered button of a recommendation.
-struct TrayButtonStyle: ButtonStyle {
-    func makeBody(configuration: Configuration) -> some View { Body(label: configuration.label, pressed: configuration.isPressed) }
-
-    private struct Body<Label: View>: View {
-        let label: Label
-        let pressed: Bool
-        @State private var hover = false
-        var body: some View {
-            label
-                .font(.system(size: 13, weight: .semibold))
-                .padding(.horizontal, 16).padding(.vertical, 8)
-                .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(pressed ? DS.selection : hover ? DS.cardHover : DS.card))
-                .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(DS.border))
-                .onHover { hover = $0 }
-                .animation(Motion.animation(.easeOut(duration: 0.12)), value: hover)
-        }
-    }
-}
-
-/// Square footer buttons.
-struct TraySquareStyle: ButtonStyle {
-    func makeBody(configuration: Configuration) -> some View { Square(label: configuration.label, pressed: configuration.isPressed) }
-
-    private struct Square<Label: View>: View {
-        let label: Label
-        let pressed: Bool
-        @State private var hover = false
-        var body: some View {
-            label
-                .font(.system(size: 13, weight: .medium))
-                .foregroundStyle(.primary)
-                .frame(width: 26, height: 26)
-                .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(pressed ? DS.border : hover ? DS.selection : DS.card))
-                .overlay(RoundedRectangle(cornerRadius: 6, style: .continuous).strokeBorder(DS.border))
-                .contentShape(Rectangle())
-                .onHover { hover = $0 }
-                .animation(Motion.animation(.easeOut(duration: 0.12)), value: hover)
-        }
-    }
-}
-
-/// "Show TidyMac": plain text that brightens under the pointer.
-struct TrayTextStyle: ButtonStyle {
-    func makeBody(configuration: Configuration) -> some View { Body(label: configuration.label, pressed: configuration.isPressed) }
-
-    private struct Body<Label: View>: View {
-        let label: Label
-        let pressed: Bool
-        @State private var hover = false
-        var body: some View {
-            label
-                .font(.system(size: 13, weight: .medium))
-                .foregroundStyle(.primary.opacity(pressed ? 0.6 : hover ? 1 : 0.88))
-                .padding(.horizontal, 10).padding(.vertical, 5)
-                .contentShape(Rectangle())
-                .onHover { hover = $0 }
-        }
-    }
-}
-
-/// The same calm surface as the main window.
-struct TrayBackground: View {
-    var body: some View { DS.window.ignoresSafeArea() }
-}
-
-/// The Mac in the menu header, on a chip tinted by its Mac Health state.
-struct HealthGlow: View {
-    let color: Color
 
     var body: some View {
-        IconChip(symbol: "laptopcomputer", tint: color, size: 46)
-            .animation(Motion.animation(.easeInOut(duration: 0.4)), value: color)
+        Button(action: action) { Self.face(symbol, hover: hover) }.buttonStyle(RowButton()).onHover { hover = $0 }.accessibilityLabel(Text(verbatim: label)).help(label)
     }
+}
+
+/// What needs attention now, with a way to deal with it or to hear about it later.
+struct AlertBox: View {
+    let issue: SystemMonitor.Issue
+    @ObservedObject var monitor: MonitorModel
+    let fix: (SystemMonitor.Issue) -> Void
+    @Environment(\.demo) private var demo
+
+    /// The symbol and the button of each alert.
+    static func look(_ kind: SystemMonitor.Issue.Kind) -> (symbol: String, action: String) {
+        switch kind {
+        case .lowDiskSpace: ("internaldrive", String(localized: "Free Up Space"))
+        case .trashSize: ("trash", String(localized: "View the Trash"))
+        case .trashedApps: ("puzzlepiece.extension", String(localized: "View the Leftovers"))
+        case .heavyMemory: ("memorychip", String(localized: "View the Apps"))
+        case .hungApps: ("exclamationmark.triangle", String(localized: "Force Quit..."))
+        case .bluetoothLow: ("computermouse", String(localized: "View the Devices"))
+        case .externalFull: ("externaldrive", String(localized: "View the Drives"))
+        case .screenCleaning: ("display", String(localized: "Clean the Screen"))
+        }
+    }
+
+    var body: some View {
+        let look = Self.look(issue.kind), asking = issue.kind == .hungApps ? monitor.confirmingForceQuit : nil
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .top, spacing: 10) {
+                Image(systemName: look.symbol).font(.system(size: 14, weight: .medium)).foregroundStyle(DS.caution).frame(width: 17)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(asking.map(question) ?? issue.title).font(DS.Text.strong)
+                    Text(asking.map { $0.count == 1 ? String(localized: "What is not saved in it will be lost.") : String(localized: "What is not saved in them will be lost.") } ?? issue.detail).font(DS.Text.small).foregroundStyle(DS.sub)
+                }
+                .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 0)
+            }
+            HStack(spacing: 7) {
+                Spacer()
+                // Asked inside the card: an alert would take the focus and close the menu.
+                if asking != nil {
+                    Button("Cancel") { monitor.confirmingForceQuit = nil }.buttonStyle(.small)
+                    Button("Force Quit") { monitor.forceQuitConfirmed() }.buttonStyle(PillButton(kind: .danger, small: true))
+                } else {
+                    ignore
+                    Button(look.action) { fix(issue) }.buttonStyle(.small)
+                }
+            }
+        }
+        .padding(.horizontal, 14).padding(.vertical, 12)
+        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(DS.cautionWash))
+        .accessibilityElement(children: .contain)
+    }
+
+    @ViewBuilder private var ignore: some View {
+        let title = issue.kind == .hungApps ? String(localized: "Wait") : String(localized: "Ignore")
+        if demo { Button(title) {}.buttonStyle(.small) } else {
+            MenuPill(title: title) {
+                ForEach(SystemMonitor.IgnoreOption.allCases, id: \.self) { option in Button(option.title) { monitor.ignore(issue.kind, option) } }
+            }
+        }
+    }
+
+    private func question(_ targets: [ForceQuit.Target]) -> String { String(localized: "Force \(targets.map(\.name).joined(separator: ", ")) to quit?") }
 }
 
 /// Hands back the window a view is in (the menu bar panel), once it is in one.

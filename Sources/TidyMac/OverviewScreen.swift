@@ -2,444 +2,473 @@ import Combine
 import SwiftUI
 import TidyCore
 
-/// Home: how the Mac is doing and what to do about it, how full the disk is, and live readings (memory, processor, battery, uptime).
-/// Starting the Full Scan hands the window over to the regular module screens until it is dismissed.
-struct OverviewScreen: View {
+/// The three pages about the disk itself: the Overview, System Data and Cleanup. They share one header and one bar, which
+/// looks closer when going from one to the other.
+struct DiskPages: View {
+    enum Page { case home, system, cleanup }
+
     @ObservedObject var app: AppState
-    @ObservedObject var controller: ModuleController
-    @State private var storage = SystemMonitor.storage()
-    @State private var parts: [StorageBreakdown.Part] = []
-    /// The groups this Mac lets us measure; known once Full Disk Access has been checked.
-    @State private var expectedKinds = StorageBreakdown.Kind.allCases
-    @State private var hoveredSlice: String?
-    /// The "Hidden in System Data" panel, opened from the System Data legend or its slice of the bar.
-    @State private var showsSystemData = false
+    @ObservedObject private var disk: DiskModel
+    @ObservedObject private var overview: ModuleController
+    @ObservedObject private var cleanup: ModuleController
+    @StateObject private var system: SystemDataModel
+    @State private var hovered: String?
+    @State private var focus: ResultsList.Focus?
+    @AppStorage("TidyMac.resultsByName") private var byName = false
 
-    @State private var memory = SystemMonitor.memory()
-    @State private var cpu = SystemMonitor.cpu()
-    @State private var battery = SystemMonitor.battery()
-    @State private var trash = TrashSize.shared.latest
-    /// Until the first reading, a nil `trash` does not mean Full Disk Access is missing.
-    @State private var trashWasRead = TrashSize.shared.latest != nil
-    @State private var readingTrash = false
-    @State private var purgeable = SpaceLens.purgeableSpace()
-    @State private var consumers: [SystemMonitor.Consumer] = []
-    @State private var health: MacHealth?
-    @State private var machine = "Mac"
-    @AppStorage(GeneralSettings.assistantKey) private var showsRecommendations = true
-    private let refresh = Timer.publish(every: 3, tolerance: 0.6, on: .main, in: .common).autoconnect()
-
-    /// Whether a titled window of the app is on screen, not minimized, hidden or fully covered.
-    private static var windowIsSeen: Bool {
-        NSApp.windows.contains { $0.styleMask.contains(.titled) && $0.isVisible && $0.occlusionState.contains(.visible) }
+    init(app: AppState) {
+        self.app = app
+        _disk = ObservedObject(wrappedValue: app.disk)
+        _overview = ObservedObject(wrappedValue: app.overview)
+        _cleanup = ObservedObject(wrappedValue: app.cleanup)
+        _system = StateObject(wrappedValue: SystemDataModel(demo: app.demo))
     }
+
+    private var page: Page { app.module == .cleanup ? .cleanup : app.showsSystemData ? .system : .home }
+
+    /// What Cleanup found, as the bar draws it: the tool's own results while it shows one.
+    private var found: [ResultGroup] { page == .cleanup ? (cleanup.hasResults ? cleanup.groups : []) : cleanup.wholeGroups ?? (scanning && app.demo ? Self.demoGroups : []) }
+    private static let demoGroups = Demo.cleanup()
+    private var foundItems: [ResultItem] { found.flatMap(\.items) }
+    private var foundSize: Int64 { found.reduce(0) { $0 + $1.totalSize } }
+    private var scanning: Bool { overview.phase == .scanning }
+    private var wasScanned: Bool { overview.phase == .results || overview.phase == .done || cleanup.wholeGroups != nil }
+    private var showsBar: Bool { page != .cleanup || (foundSize > 0 && cleanup.hasResults) }
 
     var body: some View {
-        if controller.phase == .intro {
-            overview
-        } else {
-            ModuleScreen(controller: controller)
-        }
-    }
-
-    private var used: Int64 { max(storage.total - storage.available, 0) }
-    private var usedFraction: Double { storage.total > 0 ? Double(used) / Double(storage.total) : 0 }
-
-    private var overview: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            ScreenHeader(title: String(localized: "Overview"), subtitle: Module.smartCare.tagline) {
-                Button("Run a Full Scan") { controller.scan() }.buttonStyle(PrimaryButtonStyle())
-            }
-            .headerPadding()
-
-            ScrollView {
-                VStack(alignment: .leading, spacing: DS.Space.section) {
-                    healthSection
-                    diskCard
-                    systemSection
-                    actionsSection
-                    consumersCard
+        VStack(spacing: 0) {
+            header
+            if showsBar {
+                VStack(spacing: 0) {
+                    hero
+                    bar.padding(.top, 8).zIndex(1)
+                    underBar.frame(height: 34)
                 }
-                .pagePadding()
-                .frame(maxWidth: .infinity, alignment: .topLeading)
+                .padding(.horizontal, DS.Size.margin).padding(.top, 10)
+                .zIndex(1)
+                .transition(Motion.reduced ? .identity : .opacity.combined(with: .move(edge: .top)))
             }
-        }
-        .onAppear { storage = SystemMonitor.storage() }
-        .onReceive(refresh) { _ in
-            // Nobody sees the figures while the window is minimized, hidden or covered: no readings then.
-            guard Self.windowIsSeen else { return }
-            memory = SystemMonitor.memory(); cpu = SystemMonitor.cpu(); battery = SystemMonitor.battery()
-            Task { await readTrash() }
-            Task { await readConsumers() }
-        }
-        .task {
-            await loadHealth()
-            if let name = await readInBackground({ SystemMonitor.machineName() }) { machine = name }
-            // Left in the meantime: the check would be stopped as soon as it starts.
-            guard !Task.isCancelled else { return }
-            // The update check behind "Install application updates" runs once a day, or again if it was left before its end.
-            await AppFacts.refreshIfStale()
-            await loadHealth()
-        }
-        .task { await readConsumers() }
-        .task { await readTrash() }
-        .task {
-            guard let access = await readInBackground({ Permissions.hasFullDiskAccess }) else { return }
-            let kinds = StorageBreakdown.kinds(fullDiskAccess: access)
-            expectedKinds = kinds
-            for await measured in StorageBreakdown.measure(kinds: kinds) { parts = measured }
-        }
-    }
-
-    /// Off the main thread: the first reading of a large Trash takes a while.
-    private func readTrash() async {
-        guard !readingTrash else { return }
-        readingTrash = true
-        let reading = await readInBackground { TrashSize.shared.read() }
-        readingTrash = false
-        // Stopped, which is not the same as read without Full Disk Access.
-        guard let reading else { return }
-        trash = reading
-        trashWasRead = true
-    }
-
-    private func readConsumers() async {
-        if let found = await readInBackground({ SystemMonitor.consumers() }) { consumers = found }
-    }
-
-    private func loadHealth() async {
-        let due = ScreenCleaningSession.reminderDue, fda = Permissions.hasFullDiskAccess
-        let found = await readInBackground {
-            MacHealth.current(hasFullDiskAccess: fda, screenCleaningDue: due, driveHealth: SystemMonitor.driveHealth())
-        }
-        if let found { health = found }
-    }
-
-    // MARK: Health
-
-    /// Mac Health next to what to do about it; side by side when there is room.
-    @ViewBuilder private var healthSection: some View {
-        if showsRecommendations {
-            ViewThatFits(in: .horizontal) {
-                HStack(alignment: .top, spacing: DS.Space.section) {
-                    MacHealthCard(health: health, machine: machine).frame(maxWidth: 340)
-                    RecommendationsCard(app: app, health: $health)
-                }
-                .fixedSize(horizontal: false, vertical: true).frame(minWidth: 700)
-                VStack(spacing: DS.Space.section) {
-                    MacHealthCard(health: health, machine: machine)
-                    RecommendationsCard(app: app, health: $health)
+            Group {
+                switch page {
+                case .home: OverviewBody(app: app, disk: disk, overview: overview, hovered: $hovered)
+                case .system: SystemDataList(app: app, model: system, rows: systemRows, hovered: $hovered)
+                case .cleanup: ResultsPage(app: app, controller: cleanup, byName: byName, focus: $focus, hovered: $hovered, hasOwnHeader: false)
                 }
             }
-        } else {
-            MacHealthCard(health: health, machine: machine)
+            .id(page).arrives()
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+        .onChange(of: page) { _ in hovered = nil }
+        .animation(Motion.animation(Motion.zoom), value: page)
+        .task(id: page) { if page == .system, !app.stillRender { await system.measure() } }
+    }
+
+    // MARK: Header
+
+    @ViewBuilder private var header: some View {
+        switch page {
+        case .home: homeHeader
+        case .system:
+            PageHeader(title: String(localized: "System Data"), subtitle: String(localized: "What macOS files under this name, without what can be recovered."),
+                       back: { animate(Motion.zoom) { app.showsSystemData = false } }, backLabel: String(localized: "Back to the Overview")) { EmptyView() }
+        case .cleanup: ResultsHeader(app: app, controller: cleanup)
         }
     }
 
-    // MARK: System
+    private var homeSubtitle: String {
+        if scanning { return app.scanPlace }
+        if overview.phase == .done || app.gain != nil { return String(localized: "Last cleanup \(relative(cleanedAt))") }
+        if let date = cleanup.wholeGroups == nil ? (app.demo ? nil : ScanMemory.last(.smartCare)?.date) : cleanup.scannedAt { return String(localized: "Scanned \(relative(date))") }
+        return String(localized: "Never scanned")
+    }
+    /// The state only lasts until the next scan, so the page being drawn is close enough to the moment it began.
+    private var cleanedAt: Date { overview.cleanedAt ?? Date() }
 
-    private var systemSection: some View {
-        let uptime = SystemMonitor.uptime()
-        var tiles: [StatusTile] = [
-            StatusTile(id: "memory", symbol: "memorychip", tint: Module.spaceLens.tint, title: String(localized: "Memory"),
-                       value: formatSize(memory.used), detail: String(localized: "\(formatSize(memory.used)) of \(formatSize(memory.total)) used"),
-                       fraction: memory.total > 0 ? Double(memory.used) / Double(memory.total) : 0,
-                       warning: memory.pressureLevel >= 2),
-            StatusTile(id: "cpu", symbol: "cpu", tint: Module.performance.tint, title: String(localized: "Processor"),
-                       value: "\(Int(cpu.load * 100))%", detail: String(localized: "Load"), fraction: cpu.load, warning: cpu.load > 0.8),
+    private var homeHeader: some View {
+        PageHeader(title: Module.smartCare.name, subtitle: homeSubtitle, working: scanning) {
+            if scanning {
+                Button { app.stopScanning() } label: { Label("Stop", systemImage: "stop.fill") }.buttonStyle(.secondary)
+                Button {} label: { Label("Clean Safe Items", systemImage: "trash") }.buttonStyle(.primary).disabled(true)
+            } else if overview.phase == .done, let report = overview.report, report.trashed > 0 {
+                Button { app.putCleanupBack() } label: { Label("Put Everything Back", systemImage: "arrow.uturn.backward") }.buttonStyle(.secondary).disabled(report.moved.isEmpty)
+                Button { app.askToEmptyTrash() } label: { Label("Empty the Trash", systemImage: "trash") }.buttonStyle(.primary)
+            } else if !wasScanned {
+                Button { app.scanEverything() } label: { Label("Run a Full Scan", systemImage: "viewfinder") }.buttonStyle(.primary)
+            } else {
+                Button { app.scanEverything() } label: { Label("Scan Everything", systemImage: "viewfinder") }.buttonStyle(.secondary)
+                Button { app.askToCleanSafeItems() } label: { Label("Clean Safe Items", systemImage: "trash") }.buttonStyle(.primary)
+                    .disabled(app.safeItems.isEmpty || cleanup.isBusy)
+            }
+        }
+    }
+
+    // MARK: Hero
+
+    @ViewBuilder private var hero: some View {
+        let free = formatSize(disk.storage.available), total = String(localized: "of \(formatSize(disk.storage.total))")
+        switch page {
+        case .home:
+            if scanning {
+                // The pages report what they found once they are done with it.
+                Hero(figure: formatSize(foundWhileScanning), detail: String(localized: "recoverable found so far"), trailing: "\(Int(app.scanProgress * 100)) %")
+            } else if overview.phase == .done, let report = overview.report {
+                if report.trashed > 0 {
+                    Hero(figure: String(localized: "\(formatSize(report.trashed)) in the Trash"), detail: String(localized: "The space comes back when you empty it."), trailing: String(localized: "\(free) free"))
+                } else {
+                    Hero(figure: String(localized: "\(free) free"), detail: report.summary, trailing: total)
+                }
+            } else if let gain = app.gain {
+                Hero(figure: String(localized: "\(free) free"), detail: gain > 0 ? String(localized: "\(formatSize(gain)) more than before the cleanup") : app.leftInTrash > 0 ? String(localized: "\(app.leftInTrash) items could not be removed") : String(localized: "The Trash is empty."), trailing: total)
+            } else if !wasScanned || cleanup.wholeGroups == nil {
+                Hero(figure: String(localized: "\(free) free"), detail: String(localized: "Run a scan to see what TidyMac can give back."), trailing: total)
+            } else {
+                let safe = ResultItem.jointSize(app.safeItems)
+                Hero(figure: String(localized: "\(free) free"), detail: safe > 0 ? String(localized: "TidyMac can give back \(formatSize(safe)) right away.") : String(localized: "Nothing left to clean without checking."), trailing: total)
+            }
+        case .system:
+            Hero(figure: formatSize(systemSize), detail: String(localized: "used by the system and what your apps keep there"),
+                 trailing: String(localized: "\(Int((Double(systemSize) / Double(max(disk.storage.total, 1)) * 100).rounded())) % of the disk"))
+        case .cleanup:
+            let left = max(foundSize - cleanup.selectedSize, 0)
+            Hero(figure: String(localized: "\(formatSize(cleanup.selectedSize)) selected"), detail: left > 0 ? String(localized: "\(formatSize(left)) stay on your Mac") : "")
+        }
+    }
+
+    private var foundWhileScanning: Int64 { app.demo ? Int64(Double(Demo.gigabytes(47.8)) * app.scanProgress) : foundSize }
+
+    // MARK: Bar
+
+    private var shares: DiskLayout.Shares {
+        DiskLayout.shares(storage: disk.storage, parts: disk.parts, recoverable: foundItems, trash: overview.phase == .done ? overview.report?.trashed ?? 0 : 0,
+                          home: app.demo ? SpaceLensDemo.home : Paths.home)
+    }
+    private var systemSize: Int64 { shares.system }
+
+    /// The blue blocks: safe categories first, then the rest, the largest first. A category with both is cut in two on
+    /// Cleanup, as its rows are.
+    private var recoverable: [(id: String, group: ResultGroup)] {
+        [SafetyLevel.safe, .review].flatMap { level in
+            found.compactMap { ListOrder.part(of: $0, level: level) }.sorted { $0.totalSize > $1.totalSize }.map { (ResultsList.key($0.id, level), $0) }
+        }
+        .filter { $0.group.totalSize > 0 }
+    }
+
+    private var blocks: [DiskBar.Block] {
+        let shares = shares, safe = Set(app.safeItems.map(\.id))
+        let pages: [StorageBreakdown.Kind: Module] = [.applications: .applications, .documents: .spaceLens, .media: .clutter, .photos: .spaceLens]
+        let looks: [StorageBreakdown.Kind: DiskBar.Block.Look] = [
+            .applications: .plain(DS.s1, text: .white), .documents: .plain(DS.s2, text: .white), .media: .plain(DS.s3, text: DS.onLight), .photos: .plain(DS.s4, text: DS.onLight),
         ]
-        if let battery {
-            tiles.append(StatusTile(id: "battery", symbol: battery.isCharging ? "battery.100.bolt" : "battery.75", tint: Module.cleanup.tint,
-                                    title: String(localized: "Battery"), value: "\(battery.percent)%", detail: battery.status,
-                                    fraction: Double(battery.percent) / 100, warning: !battery.isPluggedIn && battery.percent <= 20))
+        var out = [StorageBreakdown.Kind.applications, .documents, .media, .photos].map { kind in
+            DiskBar.Block(id: kind.rawValue, title: kind.title, bytes: shares.groups[kind] ?? 0, look: looks[kind]!, action: { if !scanning { app.go(pages[kind]!) } })
         }
-        tiles.append(StatusTile(id: "uptime", symbol: "clock.fill", tint: Module.smartCare.tint, title: String(localized: "Uptime"),
-                                value: Metric.formatUptime(uptime), detail: Metric.uptime(uptime).severity == .normal
-                                    ? String(localized: "Your Mac was restarted less than a week ago.") : String(localized: "It’s been over a week now. Restart your Mac once in a while."),
-                                fraction: nil, warning: Metric.uptime(uptime).severity != .normal))
-        return VStack(alignment: .leading, spacing: 10) {
-            Text("Right now").font(.system(size: 13, weight: .semibold)).foregroundStyle(.secondary).padding(.leading, 4)
-            ViewThatFits(in: .horizontal) {
-                HStack(alignment: .top, spacing: DS.Space.section) { ForEach(tiles) { StatusTileView(tile: $0) } }
-                    .fixedSize(horizontal: false, vertical: true)
-                LazyVGrid(columns: [GridItem(.flexible(), spacing: DS.Space.section, alignment: .top), GridItem(.flexible(), alignment: .top)],
-                          spacing: DS.Space.section) { ForEach(tiles) { StatusTileView(tile: $0) } }
-            }
+        let restTitle: String = switch disk.rest {
+        case .systemData: String(localized: "System Data")
+        case .notMeasured: String(localized: "System and not measured")
+        case .measuring: String(localized: "Measuring…")
         }
+        out.append(.init(id: "system", title: app.stage.limitedAccess ? String(localized: "System and not measured") : restTitle, bytes: shares.system, look: .plain(DS.s5, text: .white),
+                         action: { if !scanning { animate(Motion.zoom) { app.showsSystemData = true } } }))
+        for (key, group) in recoverable {
+            let size = max(group.totalSize, 1)
+            let chosen = page == .cleanup ? ResultItem.jointSize(group.items.filter { cleanup.selected.contains($0.id) })
+                : group.items.filter { safe.contains($0.id) || $0.level == .safe }.reduce(0) { $0 + ($1.size ?? 0) }
+            out.append(.init(id: key, title: CategoryLook.of(group).short ?? group.title, bytes: group.totalSize, look: .recoverable(chosen: Double(chosen) / Double(size)),
+                             action: { open(key) }))
+        }
+        out.append(.init(id: "trash", title: String(localized: "Trash"), bytes: shares.trash, look: .trash, action: nil))
+        out.append(.init(id: "free", title: String(localized: "Free"), bytes: shares.free, look: .free, action: nil,
+                         note: disk.purgeable.flatMap { $0 > 0 && !app.stage.limitedAccess ? String(localized: "\(formatSize($0)) of it purgeable") : nil }))
+        return out
     }
 
-    // MARK: Quick actions
-
-    private var actionsSection: some View {
-        let actions: [QuickAction] = [
-            QuickAction(id: "trash", symbol: "trash.fill", tint: Module.cleanup.tint, title: String(localized: "Trash"),
-                        detail: trash.map { formatSize($0.size) }
-                            ?? (trashWasRead ? String(localized: "Size needs Full Disk Access") : String(localized: "Measuring…")),
-                        button: String(localized: "Review"), busy: false) { app.openTool("trashBin") },
-            // Local Time Machine snapshots are what macOS mostly counts as purgeable.
-            QuickAction(id: "purgeable", symbol: "externaldrive.fill", tint: Module.performance.tint, title: String(localized: "Purgeable Space"),
-                        detail: purgeable.map { formatSize($0) } ?? "–", button: String(localized: "Review"), busy: false) { app.openTool("timeMachineSnapshot") },
-        ]
-        return VStack(alignment: .leading, spacing: 10) {
-            Text("Quick Actions").font(.system(size: 13, weight: .semibold)).foregroundStyle(.secondary).padding(.leading, 4)
-            // Columns by available width, not by how long the texts are: longer translations wrap instead of stacking the row.
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: DS.Space.section, alignment: .top), count: 2), spacing: DS.Space.section) {
-                ForEach(actions) { QuickActionView(action: $0).frame(minHeight: 76) }
-            }
-        }
+    /// On the Overview, leads to Cleanup; there, opens the category in the list and brings it into view.
+    private func open(_ key: String) {
+        guard !scanning else { return }
+        if page == .cleanup { focus = .init(key: key) } else { app.go(.cleanup) }
     }
 
-    /// What uses the most memory right now, in two columns.
-    private var consumersCard: some View {
-        VStack(alignment: .leading, spacing: DS.Space.item) {
-            Text("Using the most memory").font(.system(size: 13, weight: .semibold)).foregroundStyle(.secondary)
-            LazyVGrid(columns: [GridItem(.flexible(), spacing: DS.Space.section * 2), GridItem(.flexible())], alignment: .leading,
-                      spacing: DS.Space.item) {
-                ForEach(consumers.sorted { $0.memory > $1.memory }.prefix(8)) { c in
-                    HStack(spacing: 12) {
-                        if let pid = c.pid, let image = NSRunningApplication(processIdentifier: pid)?.icon {
-                            Image(nsImage: image).resizable().interpolation(.high).frame(width: 32, height: 32)
-                        } else {
-                            IconChip(symbol: "gearshape.fill", tint: DS.glyph, size: 32)
-                        }
-                        Text(c.name).font(.system(size: 13, weight: .medium)).lineLimit(1)
-                        Spacer(minLength: 8)
-                        Text(FileSize.format(c.memory)).font(.system(size: 13)).foregroundStyle(.secondary).monospacedDigit()
-                    }
+    private var bar: some View {
+        let keys = recoverable.map(\.id)
+        let range: (String?, String?) = switch page {
+        case .home: (nil, nil)
+        case .system: ("system", "system")
+        case .cleanup: (keys.first, keys.last)
+        }
+        return DiskBar(blocks: blocks, from: range.0, to: range.1, joinsRecoverable: page != .cleanup, hovered: $hovered,
+                       isLit: { block in Self.lights(hovered, block) }, sweep: scanning ? app.scanProgress : nil, showsBubble: page != .system)
+            .overlay {
+                if page == .system {
+                    SystemDataBar(rows: systemRows, hovered: $hovered)
+                        .transition(Motion.reduced ? .identity : .asymmetric(insertion: .opacity.animation(.easeOut(duration: 0.35).delay(0.4)), removal: .opacity.animation(.easeOut(duration: 0.1))))
                 }
             }
+    }
+
+    /// A row of the Overview stands for several blocks, and the other way round.
+    static func lights(_ hovered: String?, _ block: DiskBar.Block) -> Bool {
+        hovered == block.id || (hovered == "cleanup" && block.isRecoverable) || (hovered == "clutter" && ["media", "documents"].contains(block.id))
+    }
+
+    private var systemRows: [SystemDataModel.Row] { system.rows(total: systemSize, found: foundItems, app: app) }
+
+    @ViewBuilder private var underBar: some View {
+        ZStack(alignment: .topLeading) {
+            if page == .home, !scanning, wasScanned, overview.phase != .done, foundSize > 0, hovered == nil || !blocks.contains(where: { $0.id == hovered }) {
+                let used = blocks.prefix { !$0.isRecoverable }.reduce(0) { $0 + $1.bytes }, total = Double(max(blocks.reduce(0) { $0 + $1.bytes }, 1))
+                RecoverableBracket(start: Double(used) / total, width: Double(foundSize) / total, size: foundSize).transition(.opacity)
+            }
+            if page == .cleanup, hovered == nil {
+                HStack(spacing: 14) {
+                    legend(.solid, String(localized: "Will go"))
+                    legend(.stripes, String(localized: "Stays on your Mac"))
+                    Spacer()
+                    Text("Sort by").foregroundStyle(DS.sub)
+                    SortPick(byName: $byName).padding(.leading, -6)
+                }
+                .font(DS.Text.small).padding(.top, 3).frame(height: 31).transition(.opacity)
+            }
         }
-        .padding(DS.Space.card)
         .frame(maxWidth: .infinity, alignment: .topLeading)
-        .card()
+        .animation(Motion.animation(Motion.fade), value: hovered)
     }
 
-    // MARK: Storage
-
-    /// One legend entry: a group of the disk and the colour of its slice.
-    private struct Slice: Identifiable {
-        let id: String
-        let title: String
-        let bytes: Int64
-        let color: Color
-        var note: String?
-    }
-
-    private func color(_ kind: StorageBreakdown.Kind) -> Color {
-        switch kind {
-        case .applications: Color(hex: 0xEB4D4B)
-        case .documents: Color(hex: 0xF0963E)
-        case .photos: Color(hex: 0x5CC46A)
-        case .media: Color(hex: 0x9B6BDB)
-        }
-    }
-
-    private func title(_ kind: StorageBreakdown.Kind) -> String {
-        switch kind {
-        case .applications: String(localized: "Applications")
-        case .documents: String(localized: "Documents")
-        case .photos: String(localized: "Photos")
-        case .media: String(localized: "Media")
-        }
-    }
-
-    /// The measured groups, largest first, then whatever is left of the used space (grey, as in System Settings): System
-    /// Data once every group is measured, otherwise what is not known yet.
-    private var slices: [Slice] {
-        let split = StorageBreakdown.split(used: used, parts: parts, expected: expectedKinds)
-        let known = split.parts.map { Slice(id: $0.kind.rawValue, title: title($0.kind), bytes: $0.bytes, color: color($0.kind)) }
-        switch split.kind {
-        case .systemData: return known + [Slice(id: "system", title: String(localized: "System Data"), bytes: split.rest, color: Color.gray)]
-        case .notMeasured:
-            return known + [Slice(id: "system", title: String(localized: "Not measured"), bytes: split.rest, color: Color.gray.opacity(0.6),
-                                      note: String(localized: "Documents, Photos, Media and System Data together. Allow Full Disk Access to tell them apart."))]
-        case .measuring:
-            return known + [Slice(id: "measuring", title: String(localized: "Measuring…"), bytes: split.rest, color: Color.gray.opacity(0.35))]
-        }
-    }
-
-    private var diskCard: some View {
-        VStack(alignment: .leading, spacing: DS.Space.item) {
-            HStack(alignment: .firstTextBaseline) {
-                Text(storage.name).font(.system(size: 15, weight: .semibold))
-                Spacer()
-                Text(String(localized: "\(formatSize(used)) of \(formatSize(storage.total)) used"))
-                    .font(.system(size: 13)).foregroundStyle(.secondary).monospacedDigit()
-            }
-            StorageBar(segments: slices.map { .init(id: $0.id, title: $0.title, bytes: $0.bytes, color: $0.color) },
-                       total: storage.total, hovered: $hoveredSlice)
-                .onTapGesture { if hoveredSlice == "system" { showsSystemData = true } }
-            HStack(spacing: 14) {
-                ForEach(slices) { slice in
-                    if slice.id == "system" {
-                        // The one group that says nothing by itself: a click shows what it holds.
-                        Button { showsSystemData = true } label: {
-                            HStack(spacing: 6) {
-                                Circle().fill(slice.color).frame(width: 8, height: 8)
-                                Text(slice.title).font(.system(size: 12))
-                                Image(systemName: "chevron.down.circle").font(.system(size: 11))
-                            }
-                            .foregroundStyle(hoveredSlice == slice.id || showsSystemData ? .primary : .secondary)
-                            .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
-                        .help(slice.note ?? String(localized: "See what’s in System Data"))
-                        .onHover { hoveredSlice = $0 ? slice.id : nil }
-                        .popover(isPresented: $showsSystemData, arrowEdge: .bottom) {
-                            SystemDataPanel(app: app) { showsSystemData = false }
-                        }
-                    } else {
-                        HStack(spacing: 6) {
-                            Circle().fill(slice.color).frame(width: 8, height: 8)
-                            Text(slice.title).font(.system(size: 12)).foregroundStyle(hoveredSlice == slice.id ? .primary : .secondary)
-                        }
-                        .contentShape(Rectangle())
-                        .onHover { hoveredSlice = $0 ? slice.id : nil }
-                    }
-                }
-                Spacer(minLength: 0)
-                Text(String(localized: "Available: \(formatSize(storage.available))"))
-                    .font(.system(size: 12, weight: .medium)).foregroundStyle(usedFraction > 0.9 ? DS.caution : .secondary).monospacedDigit()
-            }
-            .lineLimit(1)
-        }
-        .padding(DS.Space.card)
-        .card()
-        .animation(Motion.animation(.easeOut(duration: 0.3)), value: parts.count)
+    private func legend(_ kind: Swatch.Kind, _ text: String) -> some View {
+        HStack(spacing: 6) { Swatch(kind: kind); Text(text).foregroundStyle(DS.sub) }
     }
 }
 
-/// The storage bar of System Settings: one rounded bar, a slice per group with a hairline gap, free space as the track.
-/// Hovering a slice (or its legend entry) lifts it and shows its name and size in a bubble above it.
-struct StorageBar: View {
-    struct Segment: Identifiable { let id: String; let title: String; let bytes: Int64; let color: Color }
-    let segments: [Segment]
-    let total: Int64
+/// Size or name, for a list of results.
+struct SortPick: View {
+    @Binding var byName: Bool
+    var body: some View {
+        PickButton(label: String(localized: "Sort by"), value: byName ? String(localized: "Name") : String(localized: "Size")) {
+            Choices(values: [false, true], title: { $0 ? String(localized: "Name") : String(localized: "Size") }, selection: $byName)
+        }
+    }
+}
+
+// MARK: - The Overview under its bar
+
+/// The five areas, what could not be done, what to do next, and how the Mac is.
+struct OverviewBody: View {
+    @ObservedObject var app: AppState
+    @ObservedObject var disk: DiskModel
+    @ObservedObject var overview: ModuleController
+    @ObservedObject private var cleanup: ModuleController
+    @ObservedObject private var clutter: ModuleController
+    @ObservedObject private var applications: ModuleController
+    @ObservedObject private var performance: ModuleController
+    @ObservedObject private var protection: ModuleController
     @Binding var hovered: String?
+    @StateObject private var health: HealthModel
+    @AppStorage(GeneralSettings.assistantKey) private var showsRecommendations = true
 
-    private func layout(_ width: CGFloat) -> [(segment: Segment, x: CGFloat, w: CGFloat)] {
-        let visible = segments.filter { $0.bytes > 0 }
-        let usable = width - CGFloat(max(visible.count - 1, 0))
-        var x: CGFloat = 0
-        return visible.map { s in
-            let w = max(2, usable * CGFloat(Double(s.bytes) / Double(max(total, 1))))
-            defer { x += w + 1 }
-            return (s, x, w)
-        }
+    init(app: AppState, disk: DiskModel, overview: ModuleController, hovered: Binding<String?>) {
+        self.app = app; self.disk = disk; self.overview = overview
+        _hovered = hovered
+        _cleanup = ObservedObject(wrappedValue: app.controller(.cleanup))
+        _clutter = ObservedObject(wrappedValue: app.controller(.clutter))
+        _applications = ObservedObject(wrappedValue: app.controller(.applications))
+        _performance = ObservedObject(wrappedValue: app.controller(.performance))
+        _protection = ObservedObject(wrappedValue: app.controller(.protection))
+        _health = StateObject(wrappedValue: HealthModel(demo: app.demo, strained: app.stage.strained, calm: app.stage.nothingToRecommend))
+    }
+
+    private var failures: ActionReport? {
+        guard overview.phase == .done, let report = overview.report, !report.failed.isEmpty || !report.busy.isEmpty || !report.notStarted.isEmpty else { return nil }
+        return report
     }
 
     var body: some View {
-        GeometryReader { geo in
-            let width = geo.size.width
-            let slices = layout(width)
-            ZStack(alignment: .topLeading) {
-                Rectangle().fill(DS.track)
-                ForEach(slices, id: \.segment.id) { item in
-                    Rectangle().fill(item.segment.color)
-                        .opacity(hovered == nil || hovered == item.segment.id ? 1 : 0.45)
-                        .frame(width: item.w).offset(x: item.x)
-                }
-            }
-            .clipShape(RoundedRectangle(cornerRadius: 5, style: .continuous))
-            .contentShape(Rectangle())
-            .onContinuousHover { phase in
-                switch phase {
-                case .active(let p): hovered = slices.first { p.x >= $0.x && p.x <= $0.x + $0.w + 1 }?.segment.id
-                case .ended: hovered = nil
-                }
-            }
-            .overlay(alignment: .topLeading) {
-                if let h = hovered, let item = slices.first(where: { $0.segment.id == h }) {
-                    // One line, so the bubble always fits between the top of the card and the bar (the page scroll clips what overflows).
-                    HStack(spacing: 6) {
-                        Text(item.segment.title).font(.system(size: 12, weight: .semibold))
-                        Text(FileSize.format(item.segment.bytes)).font(.system(size: 12)).foregroundStyle(.secondary).monospacedDigit()
+        Scroller {
+            HStack(alignment: .top, spacing: 16) {
+                VStack(spacing: 16) {
+                    if let failures { FailureCard(report: failures, controller: cleanup, app: app) { overview.report?.clearFailures(); cleanup.forgetFailures(); if overview.report?.trashed == 0 { overview.phase = .results } } }
+                    areas
+                    // One thing at a time: not while scanning, nor under what just failed.
+                    if showsRecommendations, overview.phase != .scanning, overview.phase != .intro || health.hasLoaded, failures == nil {
+                        RecommendationsCard(app: app, model: health)
                     }
-                    .padding(.horizontal, 10).padding(.vertical, 5)
-                    .fixedSize()
-                    .background(RoundedRectangle(cornerRadius: 9, style: .continuous).fill(DS.window))
-                    .overlay(RoundedRectangle(cornerRadius: 9, style: .continuous).strokeBorder(DS.border))
-                    .shadow(color: .black.opacity(0.18), radius: 6, y: 2)
-                    // A zero-size anchor on the slice's centre, 8pt above the bar: the bubble is centred on it, bottom edge on it.
-                    .frame(width: 0, height: 0, alignment: .bottom)
-                    .offset(x: min(max(item.x + item.w / 2, 90), max(width - 90, 90)) , y: -6)
-                    .allowsHitTesting(false)
-                    .transition(.opacity)
                 }
+                HealthCard(model: health).frame(width: DS.Size.side)
+            }
+            .pageMargins(bottom: 24)
+        }
+        .task { if !app.stillRender { await health.follow() } }
+        .task { await app.checkTrash() }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in Task { await app.checkTrash() } }
+    }
+
+    private struct Area { let module: Module; let color: Color; let line: String; var value: String?; var tag: String?; var working = false }
+
+    private var areas: some View {
+        let list = [cleanupArea, clutterArea, applicationsArea, performanceArea, protectionArea]
+        return VStack(spacing: 0) {
+            ForEach(Array(list.enumerated()), id: \.offset) { i, area in
+                if i > 0 { Hairline(leading: 56) }
+                row(area)
             }
         }
-        .frame(height: 14)
-        .animation(Motion.animation(.easeOut(duration: 0.12)), value: hovered)
+        .card()
+    }
+
+    private func row(_ area: Area) -> some View {
+        let id = area.module.rawValue
+        // Hovering a block of the bar lights the area it belongs to.
+        let lit = hovered == nil || hovered == id || (area.module == .cleanup && hovered?.contains("#") == true) || (area.module == .clutter && ["media", "documents"].contains(hovered))
+            || (area.module == .applications && hovered == "applications")
+        return Button { if overview.phase != .scanning { app.go(area.module) } } label: {
+            HStack(spacing: 12) {
+                AreaTile(symbol: area.module.symbol, color: area.color)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(area.module.name).font(DS.Text.strong)
+                    Text(area.line).font(DS.Text.small).foregroundStyle(DS.sub).lineLimit(1).shimmers(area.working)
+                }
+                Spacer(minLength: 8)
+                if let tag = area.tag { StatusTag(text: tag, kind: .caution) }
+                if let value = area.value { Text(value).font(DS.Text.figureLarge).rolls(value) }
+            }
+            .padding(.horizontal, 14).frame(height: 55)
+            .hoverRow()
+        }
+        .buttonStyle(RowButton(radius: 0))
+        .opacity(lit ? 1 : 0.4).grayscale(lit ? 0 : 1)
+        .onHover { inside in if overview.phase != .scanning { hovered = inside ? id : (hovered == id ? nil : hovered) } }
+        .animation(Motion.animation(Motion.fade), value: hovered)
+        .accessibilityElement(children: .combine)
+    }
+
+    /// What to say of a page while it is being scanned, or before.
+    private func waiting(_ c: ModuleController) -> (line: String, working: Bool)? {
+        if c.phase == .scanning { return (String(localized: "Scanning…"), true) }
+        return c.wholeGroups == nil ? (overview.phase == .scanning ? String(localized: "Not part of this scan") : c.module.tagline, false) : nil
+    }
+
+    private var cleanupArea: Area {
+        var area = Area(module: .cleanup, color: Color(hex: 0x2A72EA), line: Module.cleanup.tagline)
+        if let wait = waiting(cleanup) { area = Area(module: .cleanup, color: area.color, line: wait.line, working: wait.working) } else {
+            let items = (cleanup.wholeGroups ?? []).flatMap(\.items)
+            let safe = items.filter { $0.level == .safe }.reduce(0) { $0 + ($1.size ?? 0) }, all = items.reduce(0) { $0 + ($1.size ?? 0) }
+            let line = all == 0 ? String(localized: "Nothing to clean") : safe == 0 ? String(localized: "\(formatSize(all)) to check")
+                : all == safe ? String(localized: "\(formatSize(safe)) safe") : String(localized: "\(formatSize(safe)) safe, \(formatSize(all - safe)) to check")
+            area = Area(module: .cleanup, color: area.color, line: line, value: all > 0 ? formatSize(all) : nil)
+        }
+        return area
+    }
+
+    private var clutterArea: Area {
+        let color = Color(hex: 0x7B8492), line = String(localized: "Large files, duplicates and similar photos")
+        if clutter.phase == .scanning { return Area(module: .clutter, color: color, line: String(localized: "Scanning…"), working: true) }
+        let size = (clutter.wholeGroups ?? []).reduce(0) { $0 + $1.totalSize }
+        return Area(module: .clutter, color: color, line: line, value: size > 0 ? formatSize(size) : nil)
+    }
+
+    private var applicationsArea: Area {
+        let color = Color(hex: 0x565E6B), size = disk.parts.first { $0.kind == .applications }?.bytes ?? 0
+        let line = switch health.apps {
+        case let apps? where apps.unused > 0: String(localized: "\(apps.count) apps, \(apps.unused) unused for more than six months")
+        case let apps?: String(localized: "\(apps.count) apps")
+        case nil: String(localized: "Uninstall, update, leftovers")
+        }
+        return Area(module: .applications, color: color, line: line, value: size > 0 ? formatSize(size) : nil)
+    }
+
+    private var performanceArea: Area {
+        let color = Color(hex: 0x3F4652)
+        if let wait = waiting(performance) { return Area(module: .performance, color: color, line: wait.line, working: wait.working) }
+        let groups = performance.wholeGroups ?? []
+        func count(_ id: String) -> Int { groups.first { $0.id == id }?.items.count ?? 0 }
+        // Login items are only known once their category was opened.
+        let line = performance.loginItems == .read ? String(localized: "\(count("login-items") + count("background-items")) items open with your Mac") : String(localized: "\(count("background-items")) background items")
+        return Area(module: .performance, color: color, line: line)
+    }
+
+    private var protectionArea: Area {
+        let color = Color(hex: 0x3F4652)
+        if let wait = waiting(protection) { return Area(module: .protection, color: color, line: wait.line, working: wait.working) }
+        let groups = protection.wholeGroups ?? [], suspects = groups.first { $0.id == "malware" }?.items.count ?? 0
+        return Area(module: .protection, color: color, line: suspects == 0 ? String(localized: "Nothing suspicious found") : String(localized: "\(suspects) suspicious items to check"),
+                    tag: Security.problem(in: groups.filter { $0.id != "malware" }))
     }
 }
 
-struct StatusTile: Identifiable {
-    let id: String, symbol: String, title: String, value: String, detail: String
-    let tint: Color, fraction: Double?, warning: Bool
-    init(id: String, symbol: String, tint: Color, title: String, value: String, detail: String, fraction: Double?, warning: Bool) {
-        self.id = id; self.symbol = symbol; self.tint = tint; self.title = title; self.value = value
-        self.detail = detail; self.fraction = fraction; self.warning = warning
+/// What Privacy & Security found that is a problem of its own.
+enum Security {
+    /// "Firewall is off", "2 protections are off", or nil when all is well.
+    static func problem(in groups: [ResultGroup]) -> String? {
+        let off = groups.first { $0.id == "security-settings" }?.items.filter { !$0.isInformation } ?? []
+        if off.count == 1 { return off[0].id == "security:firewall" && !off[0].isUnread ? String(localized: "Firewall is off") : String(localized: "\(off[0].title) to check") }
+        if off.count > 1 { return String(localized: "\(off.count) protections to check") }
+        let suspects = groups.first { $0.id == "malware" }?.items.count ?? 0
+        return suspects > 0 ? String(localized: "\(suspects) suspicious items to check") : nil
     }
 }
 
-/// A live reading of the Mac: badge, name, the value, a short line and (when it has a scale) a thin gauge.
-struct StatusTileView: View {
-    let tile: StatusTile
+/// What a run could not do, one row for each item, with its reason and the way forward.
+struct FailureCard: View {
+    let report: ActionReport
+    /// The page the run was made on: it tries again, and the list is its own.
+    @ObservedObject var controller: ModuleController
+    @ObservedObject var app: AppState
+    let dismiss: () -> Void
+
+    private struct Entry: Identifiable { let id: String; let item: ResultItem; let reason: String }
+
+    private var entries: [Entry] {
+        let waiting = report.notStarted.map { ($0, String(localized: "Another cleanup was running. Try again.")) }
+        return (report.failed + report.busy + waiting).enumerated().map { Entry(id: "\($0.offset):\($0.element.0.id)", item: $0.element.0, reason: $0.element.1) }
+    }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: DS.Space.tight) {
+        VStack(spacing: 0) {
             HStack(spacing: 10) {
-                IconChip(symbol: tile.symbol, tint: tile.tint, size: 28)
-                Text(tile.title).font(.system(size: 13, weight: .semibold)).foregroundStyle(.secondary)
-                Spacer(minLength: 0)
+                Image(systemName: "exclamationmark.triangle").font(.system(size: 13, weight: .medium))
+                Text("\(entries.count) items were not processed").font(DS.Text.strong)
+                Spacer(minLength: 8)
+                Button("Ignore", action: dismiss).buttonStyle(LinkButton(color: DS.caution, small: true))
             }
-            Text(tile.value).font(.system(size: 24, weight: .semibold)).monospacedDigit()
-                .foregroundStyle(tile.warning ? DS.caution : .primary).lineLimit(1)
-            if let f = tile.fraction {
-                GeometryReader { geo in
-                    ZStack(alignment: .leading) {
-                        Capsule().fill(DS.track)
-                        Capsule().fill(tile.warning ? DS.caution : tile.tint).frame(width: max(4, geo.size.width * min(max(f, 0), 1)))
+            .foregroundStyle(DS.caution).padding(.horizontal, 14).frame(height: 40).background(DS.cautionWash)
+            ForEach(entries.prefix(8)) { entry in
+                Hairline()
+                HStack(spacing: 12) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(entry.item.title).font(DS.Text.strong).lineLimit(1).truncationMode(.middle)
+                        Text(entry.reason).font(DS.Text.small).foregroundStyle(DS.sub).lineLimit(3).fixedSize(horizontal: false, vertical: true)
                     }
+                    Spacer(minLength: 8)
+                    if let size = entry.item.size, size > 0 { Text(formatSize(size)).font(DS.Text.figureMedium).foregroundStyle(DS.sub) }
+                    button(entry.item)
                 }
-                .frame(height: 5)
+                .padding(.horizontal, 14).padding(.vertical, 9).frame(minHeight: 54)
             }
-            Text(tile.detail).font(.system(size: 12)).foregroundStyle(.secondary).lineLimit(2)
-                .frame(maxWidth: .infinity, minHeight: 30, alignment: .topLeading)
-        }
-        .padding(DS.Space.card)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .card()
-        .help(tile.detail)
-    }
-}
-
-struct QuickAction: Identifiable {
-    let id: String, symbol: String, title: String, detail: String, button: String
-    let tint: Color, busy: Bool, run: () -> Void
-    init(id: String, symbol: String, tint: Color, title: String, detail: String, button: String, busy: Bool, run: @escaping () -> Void) {
-        self.id = id; self.symbol = symbol; self.tint = tint; self.title = title; self.detail = detail
-        self.button = button; self.busy = busy; self.run = run
-    }
-}
-
-/// One thing to do right now: badge, name, what it concerns, and the button.
-struct QuickActionView: View {
-    let action: QuickAction
-
-    var body: some View {
-        HStack(alignment: .center, spacing: DS.Space.item) {
-            IconChip(symbol: action.symbol, tint: action.tint, size: 32)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(action.title).font(.system(size: 13, weight: .semibold)).lineLimit(2)
-                Text(action.detail).font(.system(size: 12)).foregroundStyle(.secondary).lineLimit(2)
+            if !report.needsAccess.isEmpty {
+                Hairline()
+                Text("Once access is allowed, TidyMac removes what macOS blocked without asking again. Ignore cancels that.").font(DS.Text.small).foregroundStyle(DS.sub)
+                    .fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 14).padding(.vertical, 9)
             }
-            Spacer(minLength: 8)
-            if action.busy { ProgressView().controlSize(.small) }
-            else { Button(action.button, action: action.run).buttonStyle(SecondaryButtonStyle()).fixedSize() }
+            if entries.count > 8 {
+                Hairline()
+                Text("And \(entries.count - 8) more").font(DS.Text.small).foregroundStyle(DS.sub).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 14).padding(.vertical, 9)
+            }
         }
-        .padding(DS.Space.card)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
         .card()
+    }
+
+    @ViewBuilder private func button(_ item: ResultItem) -> some View {
+        if report.needsAccess.contains(where: { $0.id == item.id }) {
+            Button("Allow Access") { app.actions.open(Permissions.fullDiskAccessSettings) }.buttonStyle(.small)
+        } else if holdsIt(item) {
+            Button("Quit and Retry") { controller.retry(item) }.buttonStyle(.small)
+        } else if let url = item.url, !item.id.hasPrefix("task:") {
+            Button("Show in Finder") { app.actions.reveal(url) }.buttonStyle(.small)
+        } else {
+            Button("Try Again") { controller.retry(item) }.buttonStyle(.small)
+        }
+    }
+
+    /// An app that is open uses this item.
+    private func holdsIt(_ item: ResultItem) -> Bool {
+        app.demo ? item.id == "demo:c2" : !app.actions.openApps(holding: AppTerminator.removedURLs([item])).isEmpty
     }
 }

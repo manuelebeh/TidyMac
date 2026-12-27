@@ -98,11 +98,22 @@ public enum UpdateInstaller {
     /// Downloads and checks the update, then remembers it for `apply`. Nothing of the running app is touched.
     @discardableResult
     public static func stage(_ release: SelfUpdate.Release, bundle: URL = Bundle.main.bundleURL, fm: FileManager = .default,
-                             defaults: UserDefaults = .standard) async throws -> URL {
-        try await stage(release, bundle: bundle, fm: fm, defaults: defaults, tools: Tools())
+                             defaults: UserDefaults = .standard, progress: @escaping @Sendable (Double) -> Void = { _ in }) async throws -> URL {
+        try await stage(release, bundle: bundle, fm: fm, defaults: defaults, tools: Tools(), progress: progress)
     }
 
-    static func stage(_ release: SelfUpdate.Release, bundle: URL, fm: FileManager, defaults: UserDefaults, tools: Tools) async throws -> URL {
+    /// Follows a download: the one made by the `async` call is only known once it is created.
+    private final class Follower: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
+        private let progress: @Sendable (Double) -> Void
+        private var watch: NSKeyValueObservation?
+        init(_ progress: @escaping @Sendable (Double) -> Void) { self.progress = progress }
+        func urlSession(_ session: URLSession, didCreateTask task: URLSessionTask) {
+            watch = task.progress.observe(\.fractionCompleted) { [progress] value, _ in progress(value.fractionCompleted) }
+        }
+    }
+
+    static func stage(_ release: SelfUpdate.Release, bundle: URL, fm: FileManager, defaults: UserDefaults, tools: Tools,
+                      progress: @escaping @Sendable (Double) -> Void = { _ in }) async throws -> URL {
         guard isPlainVersion(release.version) else { throw Failure.damaged }
         guard let archive = release.archive else { throw Failure.noArchive }
         guard fm.isWritableFile(atPath: bundle.deletingLastPathComponent().path) else { throw Failure.folderNotWritable }
@@ -112,7 +123,8 @@ public enum UpdateInstaller {
         guard await Cancellation.offload(stopsReaders: false, { requirement(of: bundle, tools) }) != nil else { throw Failure.notSigned }
         if let ready = pending(defaults: defaults, fm: fm), ready.version == release.version { return ready.app }
 
-        let (file, response) = try await URLSession.shared.download(for: URLRequest(url: archive, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 120))
+        let (file, response) = try await URLSession.shared.download(for: URLRequest(url: archive, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 120),
+                                                                    delegate: Follower(progress))
         guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw Failure.damaged }
         defer { try? fm.removeItem(at: file) }
         guard await Cancellation.offload(stopsReaders: false, { matches(file, digest: release.digest) }) else { throw Failure.damaged }

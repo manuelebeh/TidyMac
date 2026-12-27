@@ -28,13 +28,13 @@ public enum SpaceLensDemo {
             Entry(name: "Developer", size: gb(24.6), opened: 1),
             Entry(name: ".ollama", size: gb(18.2), hidden: true),
             Entry(name: "Downloads", size: gb(9.8), opened: 3),
-            Entry(name: "Documents", size: gb(7.4), opened: 2),
+            Entry(name: "Documents", size: gb(8.6), opened: 2),
             Entry(name: "Pictures", size: gb(6.1), opened: 9),
             Entry(name: "Applications", size: gb(5.5)),
             Entry(name: ".Trash", size: gb(2.4), hidden: true),
             Entry(name: "Music", size: 0, state: .waitingForPermission),
             Entry(name: ".docker", size: gb(11.0), hidden: true),
-            Entry(name: ".npm", size: gb(3.3), hidden: true),
+            Entry(name: ".npm", size: gb(2.1), hidden: true),
             Entry(name: ".zshrc", size: 8_192, dir: false, hidden: true),
         ],
         "Library": [
@@ -92,6 +92,24 @@ public enum SpaceLensDemo {
         ],
     ]
 
+    /// A made-up external drive, which Storage Map only reads.
+    public static let drive = URL(fileURLWithPath: "/Volumes/Demo T7")
+    private static let driveEntries: [Entry] = [
+        Entry(name: "Films", size: gb(312), opened: 15), Entry(name: "Photo archives", size: gb(208), opened: 90),
+        Entry(name: "Backups.backupdb", size: gb(168)), Entry(name: "Old installers", size: gb(31), opened: 730),
+        Entry(name: ".Trashes", size: gb(12.4), hidden: true, opened: 400), Entry(name: "Other folders", size: gb(10.6), opened: 60),
+    ]
+
+    /// What the Finder would call it: standard folders have a name in the person's language.
+    public static func name(of url: URL) -> String {
+        let french = ["Library": "Bibliothèque", "Movies": "Vidéos", "Developer": "Développement", "Downloads": "Téléchargements", "Pictures": "Images", "Music": "Musique",
+                      ".Trash": "Corbeille", "wedding-2023.mov": "mariage-2023.mov", "holiday.mov": "vacances.mov", "Photo archives": "Archives photo", "Old installers": "Anciens installeurs",
+                      "Backups.backupdb": "Sauvegardes Time Machine", "Other folders": "Autres dossiers", "Caches": "Caches", "Logs": "Journaux", "Containers": "Conteneurs", "Demo T7": "Sauvegarde T7"]
+        let english = [".Trash": "Trash", "Backups.backupdb": "Time Machine backups", "Demo T7": "Backup T7"]
+        let name = url.lastPathComponent
+        return Demo.text(english[name] ?? name, french[name] ?? name)
+    }
+
     private static func relative(_ url: URL) -> String? {
         let path = url.standardizedFileURL.path, h = home.path
         if path == h { return "" }
@@ -101,8 +119,9 @@ public enum SpaceLensDemo {
     /// The children of `url`, largest first, without what was "removed" in this run. A folder waiting for permission
     /// is sized once `answered`.
     public static func children(of url: URL, removed: Set<URL> = [], answered: Bool = false) -> [SpaceNode] {
-        guard let rel = relative(url) else { return [] }
-        return (tree[rel] ?? []).compactMap { e in
+        let onDrive = url.standardizedFileURL.path == drive.path
+        guard let rel = onDrive ? "" : relative(url) else { return [] }
+        return (onDrive ? driveEntries : tree[rel] ?? []).compactMap { e in
             let child = url.appendingPathComponent(e.name)
             guard !removed.contains(child) else { return nil }
             let waiting = e.state == .waitingForPermission
@@ -131,7 +150,13 @@ public enum SpaceLensDemo {
 
     /// Why an item takes room: the same rules as the real screen, with the demo's own dates.
     public static func reason(for node: SpaceNode) -> SpaceReason? {
-        SpaceLens.reason(for: node, home: home, now: now, lastOpened: { url in
+        if node.url.deletingLastPathComponent().path == drive.path, node.name == "Backups.backupdb" {
+            return SpaceReason(text: String(localized: "macOS and your apps need this"), kind: .system)
+        }
+        return SpaceLens.reason(for: node, home: home, now: now, lastOpened: { url in
+            if url.deletingLastPathComponent().path == drive.path {
+                return driveEntries.first { $0.name == url.lastPathComponent }?.opened.map { now.addingTimeInterval(-Double($0) * 86_400) }
+            }
             guard let rel = relative(url.deletingLastPathComponent()),
                   let days = tree[rel]?.first(where: { $0.name == url.lastPathComponent })?.opened else { return nil }
             return now.addingTimeInterval(-Double(days) * 86_400)
@@ -139,5 +164,5 @@ public enum SpaceLensDemo {
     }
 
     /// What macOS would call purgeable.
-    public static let purgeable: Int64 = gb(12.4)
+    public static let purgeable: Int64 = Demo.purgeable
 }

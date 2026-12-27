@@ -10,6 +10,16 @@ public enum SelfUpdate {
         public var archive: URL? = nil
         /// The SHA-256 GitHub computed for the zip, in hex; nil when it gives none.
         public var digest: String? = nil
+        /// What the release says about itself, in Markdown.
+        public var notes: String? = nil
+        public var published: Date? = nil
+        /// The size of the zip.
+        public var size: Int64? = nil
+
+        public init(version: String, page: URL, archive: URL? = nil, digest: String? = nil, notes: String? = nil, published: Date? = nil, size: Int64? = nil) {
+            self.version = version; self.page = page; self.archive = archive; self.digest = digest
+            self.notes = notes; self.published = published; self.size = size
+        }
     }
 
     public enum Outcome: Equatable, Sendable {
@@ -41,8 +51,51 @@ public enum SelfUpdate {
               root["draft"] as? Bool != true, root["prerelease"] as? Bool != true,
               let link = root["html_url"] as? String, let page = URL(string: link),
               page.scheme == "https", page.host == "github.com" else { return nil }
-        return Release(version: tag.hasPrefix("v") ? String(tag.dropFirst()) : tag, page: page, archive: archive(in: root),
-                       digest: archive(in: root).flatMap { digest(of: $0, in: root) })
+        let zip = archive(in: root)
+        return Release(version: tag.hasPrefix("v") ? String(tag.dropFirst()) : tag, page: page, archive: zip,
+                       digest: zip.flatMap { digest(of: $0, in: root) }, notes: notes(in: root),
+                       published: (root["published_at"] as? String).flatMap { ISO8601DateFormatter().date(from: $0) }, size: zip.flatMap { size(of: $0, in: root) })
+    }
+
+    /// The text written for the release, without what no one reads in a window: comments and an endless changelog.
+    static func notes(in release: [String: Any]) -> String? {
+        guard let body = release["body"] as? String else { return nil }
+        let text = body.replacingOccurrences(of: #"<!--[\s\S]*?-->"#, with: "", options: .regularExpression).trimmingCharacters(in: .whitespacesAndNewlines)
+        return text.isEmpty ? nil : String(text.prefix(6_000))
+    }
+
+    static func size(of archive: URL, in release: [String: Any]) -> Int64? {
+        let assets = release["assets"] as? [[String: Any]] ?? []
+        return (assets.first { $0["browser_download_url"] as? String == archive.absoluteString }?["size"] as? NSNumber)?.int64Value
+    }
+
+    /// One change of a release: a title, and a sentence when there is one.
+    public struct Change: Equatable, Sendable, Identifiable {
+        public var id: String { title }
+        public let title: String, detail: String?
+    }
+
+    /// The lists and paragraphs of the notes, as a window shows them. "- **Title**: text" is a title and its sentence.
+    public static func changes(_ notes: String) -> [Change] {
+        var out: [Change] = []
+        for raw in notes.split(whereSeparator: \.isNewline) {
+            let line = raw.trimmingCharacters(in: .whitespaces)
+            // Headings and rules only cut the text; the links to compare versions are for the page.
+            guard !line.isEmpty, !line.hasPrefix("#"), !line.hasPrefix("---"), !line.hasPrefix("**Full Changelog**") else { continue }
+            let plain = line.replacingOccurrences(of: #"^([-*+]|\d+\.)\s+"#, with: "", options: .regularExpression)
+            let words = plain.replacingOccurrences(of: #"\[([^\]]*)\]\([^)]*\)"#, with: "$1", options: .regularExpression)
+            func unmarked(_ t: Substring) -> String {
+                t.replacingOccurrences(of: "**", with: "").replacingOccurrences(of: "`", with: "").trimmingCharacters(in: CharacterSet(charactersIn: " :"))
+            }
+            if words.hasPrefix("**"), let end = words.dropFirst(2).range(of: "**") {
+                let detail = unmarked(words[end.upperBound...])
+                out.append(Change(title: unmarked(words[..<end.lowerBound]), detail: detail.isEmpty ? nil : detail))
+            } else {
+                let text = unmarked(words[...])
+                if !text.isEmpty { out.append(Change(title: text, detail: nil)) }
+            }
+        }
+        return out
     }
 
     /// `TidyMac-<version>.zip`, served by GitHub over https. Anything else attached to the release is ignored.
@@ -122,6 +175,26 @@ public enum SelfUpdate {
 
     public static func remember(_ outcome: Outcome, _ d: UserDefaults = .standard) {
         if case .available(let release) = outcome { d.set(release.version, forKey: latestKey) } else { d.removeObject(forKey: latestKey) }
+        if case .available(let release) = outcome, let data = try? JSONEncoder().encode(Details(version: release.version, notes: release.notes, published: release.published, size: release.size)) {
+            d.set(data, forKey: detailsKey)
+        } else {
+            d.removeObject(forKey: detailsKey)
+        }
+    }
+
+    static let detailsKey = "TidyMac.update.details"
+
+    /// What the last check read about the newer version, to show it without asking again.
+    public struct Details: Codable, Equatable, Sendable {
+        public let version: String
+        public let notes: String?
+        public let published: Date?
+        public let size: Int64?
+        public init(version: String, notes: String?, published: Date?, size: Int64?) { self.version = version; self.notes = notes; self.published = published; self.size = size }
+    }
+
+    public static func details(of version: String, _ d: UserDefaults = .standard) -> Details? {
+        d.data(forKey: detailsKey).flatMap { try? JSONDecoder().decode(Details.self, from: $0) }.flatMap { $0.version == version ? $0 : nil }
     }
 
     /// Whether a remembered version is worth showing: still newer than this copy, and not put off.
