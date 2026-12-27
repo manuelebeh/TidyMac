@@ -21,7 +21,7 @@ struct ApplicationsScreen: View {
         case .apps:
             UninstallerSheet(module: .applications, filter: app.showsUnusedApps ? .unused : .all, select: app.uninstallTarget, embedded: true, app: app)
                 // A link opened while the page shows starts it again on the new app.
-                .id("\(app.uninstallTarget?.path ?? "")\(app.showsUnusedApps)")
+                .id("\(app.uninstallRequests)\(app.showsUnusedApps)")
         case .updates:
             VStack(spacing: 0) {
                 if isOffline {

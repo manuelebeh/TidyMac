@@ -55,6 +55,7 @@
 "%@ selected" = "%@ sélectionnés";
 "%@ stay on your Mac" = "%@ restent sur le Mac";
 "%@ to check" = "%@ à vérifier";
+"%@ to review. Look at what is ticked before you remove it." = "%@ à trier. Regardez ce qui est coché avant de supprimer.";
 "%@ to review. Nothing is ticked in advance here: these are your files." = "%@ à trier. Rien n’est coché d’avance ici : ce sont vos fichiers.";
 "%@ to review. Only what a project makes again is ticked." = "%@ à trier. Seul ce qu’un projet refait est coché.";
 "%@ uninstalled" = "%@ désinstallée";
@@ -285,7 +286,6 @@
 "Close" = "Fermer";
 "Closing…" = "Fermeture en cours…";
 "Code completion models" = "Modèles de complétion de code";
-"Comes back" = "Se refait seul";
 "Command failed" = "La commande a échoué";
 "Command line tool" = "Outil en ligne de commande";
 "Compressed" = "Compressée";
@@ -298,7 +298,7 @@
 "Contents of %@" = "Contenu de %@";
 "Cookies" = "Cookies";
 "Copied" = "Copié";
-"Copies of attachments opened in Mail. The messages keep theirs." = "Copies des pièces jointes ouvertes dans Mail. Les messages gardent les leurs.";
+"Copies of attachments opened in Mail. Keep those you edited." = "Copies de pièces jointes ouvertes dans Mail. Gardez celles que vous avez modifiées.";
 "Copies of attachments you opened in Mail. Copies left untouched for 30 days are selected when Mail is closed; edited ones are yours to check." = "Copies des pièces jointes ouvertes dans Mail. Les copies intactes depuis 30 jours sont cochées quand Mail est fermé ; les copies modifiées sont à vérifier vous-même.";
 "Copies opened in Mail" = "Copies ouvertes dans Mail";
 "Copy" = "Copier";
@@ -488,6 +488,7 @@
 "Home Folder" = "Dossier de départ";
 "Home folders of accounts removed from this Mac." = "Dossiers de comptes supprimés de ce Mac.";
 "Homebrew" = "Homebrew";
+"Homebrew deletes the app for good." = "L’app est supprimée définitivement par Homebrew.";
 "Homebrew deletes the app for good. Its files go to the Trash." = "L’app est supprimée définitivement par Homebrew. Ses fichiers vont à la Corbeille.";
 "Homebrew manages this: old versions can be removed" = "Homebrew s’en occupe : les anciennes versions peuvent être retirées";
 "Homebrew no longer lists this app" = "Homebrew ne liste plus cette app";
@@ -528,7 +529,6 @@
 "Installers in Downloads" = "Installeurs dans Téléchargements";
 "Installing TidyMac %@" = "Installation de TidyMac %@";
 "Internet connection speed is very low. Try reconnecting to Wi-Fi or contact your service provider." = "La connexion à Internet est très lente. Essayez de vous reconnecter au Wi-Fi ou contactez votre fournisseur d’accès.";
-"It comes back by itself: you can remove it without losing anything." = "Se refait tout seul : vous pouvez le retirer sans rien perdre.";
 "It holds %@." = "Elle contient %@.";
 "It holds %@. Empty it to get that space back." = "Elle contient %@. Videz-la pour récupérer cet espace.";
 "It holds nothing that takes up space." = "Il ne contient rien qui prenne de la place.";
@@ -545,6 +545,7 @@
 "Items chosen in every folder" = "Éléments choisis dans tous les dossiers";
 "Items in the Trash are deleted permanently. This cannot be undone." = "Les éléments de la Corbeille sont supprimés définitivement. Cette action est irréversible.";
 "Items you already deleted. They are removed for good." = "Éléments que vous avez déjà supprimés. Ils seront effacés définitivement.";
+"Its app or its tool can make it again, sometimes with a download. Look inside if you are not sure." = "Son app ou son outil peut le refaire, parfois avec un téléchargement. Regardez dedans en cas de doute.";
 "Its models, by Apple's figures. macOS frees them when Apple Intelligence is turned off." = "Ses modèles, selon les chiffres d’Apple. macOS les libère quand Apple Intelligence est désactivé.";
 "Its settings and background items were never checked." = "Les réglages et éléments d’arrière-plan n’ont jamais été vérifiés.";
 "It’s been over a week now. Restart your Mac once in a while." = "Cela fait plus d’une semaine. Redémarrez votre Mac de temps en temps.";
@@ -570,7 +571,6 @@
 "Last Opened" = "Dernière ouverture";
 "Last Scan: %@" = "Dernière analyse : %@";
 "Last Scan: Today" = "Dernière analyse : aujourd’hui";
-"Last cleaned two weeks ago." = "Dernier nettoyage il y a deux semaines.";
 "Last cleanup %@" = "Dernier nettoyage %@";
 "Last opened %@" = "Dernière ouverture %@";
 "Last written %@" = "Dernière écriture %@";
@@ -633,6 +633,7 @@
 "Mac Health: to watch" = "Santé du Mac : à surveiller";
 "Mac Health: to watch." = "Santé du Mac : à surveiller.";
 "Macintosh HD" = "Macintosh HD";
+"Made again" = "Se refait";
 "Made to keep 80% of its capacity up to 1,000 cycles." = "Conçue pour garder 80 % de sa capacité jusqu’à 1 000 cycles.";
 "Mail" = "Mail";
 "Mail Attachments" = "Pièces jointes de Mail";
@@ -717,6 +718,7 @@
 "Not charging" = "Pas en charge";
 "Not checked" = "Non vérifié";
 "Not checked yet" = "Pas encore vérifié";
+"Not cleaned for two weeks or more." = "Pas nettoyé depuis au moins deux semaines.";
 "Not downloaded on this Mac" = "Pas téléchargé sur ce Mac";
 "Not found on this Mac" = "Introuvable sur ce Mac";
 "Not fully uploaded to iCloud yet" = "Pas encore entièrement envoyé vers iCloud";
@@ -733,6 +735,7 @@
 "Not stored in iCloud" = "Pas stocké dans iCloud";
 "Noted. TidyMac will remind you in two weeks." = "C’est noté. TidyMac vous le rappellera dans deux semaines.";
 "Nothing disappears: you can put everything back from the History." = "Rien ne disparaît : vous pouvez tout remettre depuis l’Historique.";
+"Nothing found" = "Rien trouvé";
 "Nothing found in the folders TidyMac could read" = "Rien trouvé dans les dossiers que TidyMac a pu lire";
 "Nothing is deleted for good, and what is needed again comes back by itself." = "Rien n’est supprimé définitivement, et ce qui sert à nouveau revient tout seul.";
 "Nothing is ignored" = "Aucun élément exclu";
@@ -779,6 +782,7 @@
 "On a schedule, or when your Mac needs it." = "Selon un calendrier, ou quand votre Mac en a besoin.";
 "On day" = "Le jour";
 "On for" = "Allumé depuis";
+"Once access is allowed, TidyMac removes what macOS blocked without asking again. Ignore cancels that." = "Une fois l’accès autorisé, TidyMac retirera ce que macOS a bloqué sans redemander. Ignorer annule cela.";
 "Once every two weeks is enough. TidyMac can remind you." = "Une fois toutes les deux semaines suffit. TidyMac peut vous le rappeler.";
 "Once revoked, macOS asks again the next time." = "Après une révocation, macOS redemande la fois suivante.";
 "One click to understand, two to go in." = "Un clic pour comprendre, deux pour entrer.";
@@ -1110,6 +1114,7 @@
 "TidyMac can give back %@ right away." = "TidyMac peut en rendre %@ tout de suite.";
 "TidyMac can read the folders macOS protects." = "TidyMac peut lire les dossiers que macOS protège.";
 "TidyMac can then read protected folders without asking each time." = "TidyMac pourra lire les dossiers protégés sans tout redemander.";
+"TidyMac cannot read the Trash. Allow Full Disk Access, or empty it in the Finder." = "TidyMac ne peut pas lire la Corbeille. Autorisez l’accès complet au disque, ou videz-la dans le Finder.";
 "TidyMac cannot replace itself in this folder. Download the update instead." = "TidyMac ne peut pas se remplacer dans ce dossier. Téléchargez plutôt la mise à jour.";
 "TidyMac cleans the safe items right away, then tells you what it removed." = "TidyMac nettoie immédiatement les éléments sûrs, puis indique ce qui a été retiré.";
 "TidyMac could not be moved to Applications. %@" = "TidyMac n’a pas pu être déplacé dans Applications. %@";
@@ -1219,6 +1224,7 @@
 "What `brew cleanup` removes: old versions of installed packages and old downloads." = "Ce que supprime `brew cleanup` : les anciennes versions des paquets installés et les anciens téléchargements.";
 "What `docker system prune` removes. Running containers, tagged images and volumes stay." = "Ce que supprime `docker system prune`. Les conteneurs en cours d’exécution, les images étiquetées et les volumes restent.";
 "What fills the disk, and how it is doing" = "Ce qui remplit le disque, et son état";
+"What goes to the Trash can be put back from the History. The rest cannot." = "Ce qui va à la Corbeille peut être remis depuis l’Historique. Le reste, non.";
 "What is not saved in it will be lost." = "Ce qui n’y est pas enregistré sera perdu.";
 "What is not saved in them will be lost." = "Ce qui n’y est pas enregistré sera perdu.";
 "What it holds is deleted for good and can no longer be put back." = "Ce qu’elle contient est supprimé définitivement et ne pourra plus être remis.";

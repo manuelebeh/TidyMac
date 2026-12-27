@@ -41,6 +41,7 @@ struct ResultsHeader: View {
 
     /// A tool shown on its own, and the second half of Applications, lead back to the whole page.
     private var back: (() -> Void)? {
+        guard controller.phase != .running else { return nil }
         if controller.tool != nil { return { animate(Motion.page) { controller.leaveTool() } } }
         if module == .applications { return { app.openApplications(.apps) } }
         return nil
@@ -79,17 +80,23 @@ struct ResultsHeader: View {
         case .running: return controller.current.isEmpty ? String(localized: "Moving to the Trash…") : controller.current
         case .results, .done: break
         }
+        // One tool says nothing about the rest of the page.
+        if controller.tool != nil { return String(localized: "Scanned \(relative(controller.scannedAt ?? Date()))") }
         if isEmpty { return module == .applications ? String(localized: "Checked \(relative(controller.scannedAt ?? Date()))") : String(localized: "Scanned \(relative(controller.scannedAt ?? Date()))") }
         let size = controller.totalSize, groups = controller.groups.filter { !$0.isEmpty }
         switch module {
         case .cleanup: return String(localized: "\(formatSize(size)) found in \(groups.count) categories")
         case .clutter:
             // Build folders of projects left alone for months are ticked: the sentence only holds when nothing is.
-            return groups.flatMap(\.items).contains(where: \.selectedByDefault) ? String(localized: "\(formatSize(size)) to review. Only what a project makes again is ticked.")
+            let ticked = Set(groups.filter { $0.items.contains(where: \.selectedByDefault) }.map(\.id))
+            return ticked == ["project-artifacts"] ? String(localized: "\(formatSize(size)) to review. Only what a project makes again is ticked.")
+                : !ticked.isEmpty ? String(localized: "\(formatSize(size)) to review. Look at what is ticked before you remove it.")
                 : String(localized: "\(formatSize(size)) to review. Nothing is ticked in advance here: these are your files.")
         case .performance: return module.tagline
         case .protection:
-            let off = groups.first { $0.id == "security-settings" }?.items.filter { !$0.isInformation }.count ?? 0
+            let found = groups.first { $0.id == "security-settings" }?.items.filter { !$0.isInformation } ?? []
+            let unread = found.filter(\.isUnread).count, off = found.count - unread
+            if off == 0, unread > 0 { return String(localized: "\(unread) protections of macOS could not be read.") }
             return off == 0 ? String(localized: "The protections of macOS are on.") : String(localized: "\(off) protections of macOS are off.")
         case .applications: return String(localized: "Updates and leftovers")
         case .smartCare, .spaceLens, .myTools, .activity: return ""
@@ -134,7 +141,9 @@ struct ResultsPage: View {
                 VStack(alignment: .leading, spacing: 18) {
                     if module == .clutter, controller.tool == nil { toolbar.padding(.bottom, -6) }
                     if controller.phase == .done, let report = controller.report, !report.failed.isEmpty || !report.busy.isEmpty || !report.notStarted.isEmpty {
-                        FailureCard(report: report, controller: controller, app: app) { animate(Motion.fold) { controller.dismissReport() } }
+                        FailureCard(report: report, controller: controller, app: app) {
+                            animate(Motion.fold) { controller.forgetFailures(); if controller === app.cleanup { app.overview.report?.clearFailures() } }
+                        }
                     }
                     if module == .protection, controller.tool == nil || controller.tool?.id == "securitySettings" { ProtectionStrip(app: app, groups: controller.groups) }
                     ResultsList(app: app, controller: controller, byName: hasOwnHeader ? sortsByName : byName, focus: $focus, hovered: $hovered)
@@ -228,6 +237,8 @@ struct ResultsPage: View {
                         app.actions.open(Permissions.fullDiskAccessSettings)
                     }
                 }
+            } else if let tool = controller.tool {
+                EmptyState(art: .rows, symbol: "checkmark", tint: DS.safe, title: String(localized: "Nothing found"), message: tool.title, actionTitle: String(localized: "Scan Again")) { controller.scan() }
             } else {
                 switch module {
                 case .cleanup:

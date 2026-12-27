@@ -89,6 +89,76 @@ final class WindowTests: XCTestCase {
         }
     }
 
+    // MARK: Questions
+
+    private func ask(_ actions: [ItemAction], size: Int64? = nil, message: String? = nil) -> Confirmation {
+        let items = actions.enumerated().map { ResultItem(id: "\($0.offset)", title: "item \($0.offset)", size: size, action: $0.element) }
+        return .removing(items, in: [ResultGroup(id: "docker", title: "Docker", description: "", symbol: "shippingbox", items: items)], message: message) {}
+    }
+
+    /// Unused Docker data has no size and is a command: nothing about it says it is deleted, and it is.
+    func testAQuestionNeverPromisesWhatCannotComeBack() {
+        let file = URL(fileURLWithPath: "/nowhere/a"), prune = ItemAction.run(Command("/usr/bin/true"), admin: false)
+        let promise = ask([.trash(file)]).message
+        for actions in [[prune], [.delete(file)], [.trash(file), prune], [.trash(file), .adminDelete(file)]] {
+            let question = ask(actions, message: "You can put everything back.")
+            XCTAssertNotEqual(question.message, promise)
+            XCTAssertNotEqual(question.message, "You can put everything back.")
+            XCTAssertTrue(question.destructive, "Return must not confirm it")
+        }
+        XCTAssertFalse(ask([.trash(file)]).destructive)
+        XCTAssertEqual(ask([.trash(file)], message: "Mine").message, "Mine")
+        XCTAssertFalse(ask([.trash(file), prune]).notes.isEmpty, "what is deleted is named")
+        XCTAssertTrue(ask([.trash(file)]).notes.isEmpty)
+    }
+
+    func testWhatWasUntickedIsNotCleanedFromElsewhere() throws {
+        let app = AppState(demo: true), item = try XCTUnwrap(app.safeItems.first)
+        app.cleanup.toggle(item)
+        XCTAssertFalse(app.safeItems.contains(item))
+        app.cleanup.toggle(item)
+        XCTAssertTrue(app.safeItems.contains(item))
+    }
+
+    // MARK: After a removal
+
+    /// "Put Back" stays on screen for some seconds, and ⌘Z has no limit: neither depends on the page still showing the run.
+    func testARemovalIsPutBackFromAnotherPage() async throws {
+        let app = AppState(demo: true), page = app.controller(.clutter)
+        app.go(.clutter)
+        let file = try XCTUnwrap(page.groups.flatMap(\.items).first { $0.action.canBePutBack == true })
+        page.run([file])
+        for _ in 0..<200 where page.phase != .done { try await Task.sleep(nanoseconds: 50_000_000) }
+        XCTAssertFalse(page.groups.flatMap(\.items).contains(file))
+        app.go(.myTools)
+        XCTAssertEqual(page.phase, .results)
+        let result = await page.putBack()
+        XCTAssertEqual(result?.restored.count, 1)
+        XCTAssertTrue(page.groups.flatMap(\.items).contains(file), "it is back in the list")
+        let again = await page.putBack()
+        XCTAssertNil(again, "once is enough")
+    }
+
+    func testOnlyAMissingFileIsGone() throws {
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        XCTAssertTrue(AppState.isGone(file.path))
+        try Data().write(to: file)
+        defer { try? FileManager.default.removeItem(at: file) }
+        XCTAssertFalse(AppState.isGone(file.path))
+    }
+
+    /// Changing one's mind about an app must not leave it chosen for the next visit.
+    func testAnAppAskedForIsForgottenOnTheWayOut() {
+        let app = AppState(demo: true), url = Demo.apps[0].url
+        app.uninstallTarget = url
+        app.openApplications(.apps)
+        let asked = app.uninstallRequests
+        app.go(.myTools)
+        XCTAssertNil(app.uninstallTarget)
+        app.uninstallTarget = url
+        XCTAssertEqual(app.uninstallRequests, asked + 1, "asking again shows it again")
+    }
+
     // MARK: States
 
     /// Each state the pictures are made of, in the smallest window: it draws, and no two are the same.

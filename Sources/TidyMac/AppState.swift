@@ -37,20 +37,25 @@ struct Confirmation: Identifiable {
             return Row(id: group.id, symbol: CategoryLook.of(group).symbol, title: group.title,
                        value: size > 0 ? formatSize(size) : String(localized: "\(these.count) items"))
         }
-        let forGood = items.filter { $0.removal == .delete }, moved = items.filter { $0.removal == .trash }
-        let gone = ResultItem.jointSize(forGood, among: items), kept = ResultItem.jointSize(moved, among: items)
-        let all = !forGood.isEmpty && moved.isEmpty
-        let title = all ? (gone > 0 ? String(localized: "Delete \(formatSize(gone)) for good?") : String(localized: "Delete these items for good?"))
-            : kept > 0 ? String(localized: "Move \(formatSize(kept)) to the Trash?") : String(localized: "Remove \(items.count) items?")
+        let question = RemovalQuestion(items), forGood = question.gone
+        let gone = ResultItem.jointSize(forGood, among: items), kept = ResultItem.jointSize(question.moved, among: items)
+        let title = switch question.promise {
+        case .nothingComesBack: gone > 0 ? String(localized: "Delete \(formatSize(gone)) for good?") : String(localized: "Delete these items for good?")
+        case .everythingComesBack, .someComesBack: kept > 0 ? String(localized: "Move \(formatSize(kept)) to the Trash?") : String(localized: "Remove \(items.count) items?")
+        }
+        // Nobody's own words may promise more than what the items allow.
+        let text = switch question.promise {
+        case .everythingComesBack: message ?? String(localized: "Nothing disappears: you can put everything back from the History.")
+        case .nothingComesBack: String(localized: "These items cannot be put back.")
+        case .someComesBack: String(localized: "What goes to the Trash can be put back from the History. The rest cannot.")
+        }
         var notes: [Note] = []
-        if !forGood.isEmpty, !all {
+        if !forGood.isEmpty, question.promise != .nothingComesBack {
             let names = forGood.prefix(4).map(\.title).joined(separator: ", ") + (forGood.count > 4 ? "…" : "")
             notes.append(Note(text: gone > 0 ? String(localized: "\(formatSize(gone)) deleted for good: \(names).") : String(localized: "Deleted for good: \(names)."), caution: true))
         }
-        return Confirmation(title: title,
-                            message: message ?? (all ? String(localized: "These items cannot be put back.")
-                                                 : String(localized: "Nothing disappears: you can put everything back from the History.")),
-                            rows: rows, notes: notes, action: forGood.isEmpty ? String(localized: "Move to Trash") : String(localized: "Clean"),
+        return Confirmation(title: title, message: text, rows: rows, notes: notes,
+                            action: question.promise == .everythingComesBack ? String(localized: "Move to Trash") : String(localized: "Clean"),
                             destructive: !forGood.isEmpty, review: review, go: go)
     }
 }
@@ -136,7 +141,9 @@ final class AppState: ObservableObject {
     /// The Overview looks closer at System Data.
     @Published var showsSystemData = false
     /// Set by a `tidymac://uninstall` link; shows the Applications page on that app.
-    @Published var uninstallTarget: URL?
+    @Published var uninstallTarget: URL? { didSet { if uninstallTarget != nil { uninstallRequests += 1 } } }
+    /// Counts them, so that the same app asked for twice is shown twice.
+    private(set) var uninstallRequests = 0
     /// Which half of the Applications page shows: the app list, or the scan for updates and leftovers.
     @Published var applicationsTab: ApplicationsTab = .apps
     @Published var showsUnusedApps = false
@@ -151,6 +158,8 @@ final class AppState: ObservableObject {
     @Published var showsPalette = false
     /// The space a cleanup gave back once its Trash was emptied, until the next scan.
     @Published var gain: Int64?
+    /// How much of the Trash refused to go.
+    private(set) var leftInTrash = 0
     /// Access was granted while the window was open: what was scanned without it is worth scanning again.
     @Published var accessJustGranted = false
     /// How far the Full Scan is, 0 to 1.
@@ -216,6 +225,7 @@ final class AppState: ObservableObject {
     private func left(_ page: Module) {
         chosen = 0
         confirmation = nil
+        if page == .applications { uninstallTarget = nil }
         // The page says once what was done; coming back, the list speaks for itself.
         if page != .smartCare, page != .cleanup, let c = controllers[page], c.phase == .done, c.report?.failed.isEmpty != false, c.report?.busy.isEmpty != false { c.dismissReport() }
     }
@@ -321,7 +331,11 @@ final class AppState: ObservableObject {
     // MARK: Cleaning
 
     /// What "Clean Safe Items" would remove now.
-    var safeItems: [ResultItem] { SafeCleanup.items(in: cleanup.wholeGroups ?? []) }
+    /// What was unticked on Cleanup stays: a click elsewhere does not take that back.
+    var safeItems: [ResultItem] {
+        let ticked = cleanup.wholeSelected
+        return SafeCleanup.items(in: cleanup.wholeGroups ?? []).filter { ticked.contains($0.id) }
+    }
 
     /// Asks before cleaning what is safe. The Dock's menu and the menu bar come through here too: nothing cleans on its own.
     func askToCleanSafeItems() {
@@ -389,18 +403,42 @@ final class AppState: ObservableObject {
 
     private func emptyTrash(expected: Int64) {
         Task {
-            let before = disk.storage.available
-            let report = await actions.emptyTrash()
+            guard let report = await actions.emptyTrash() else {
+                say(String(localized: "TidyMac cannot read the Trash. Allow Full Disk Access, or empty it in the Finder."), caution: true)
+                return
+            }
+            guard report.failed.isEmpty || !report.succeeded.isEmpty else {
+                say(String(localized: "\(report.failed.count) items could not be removed"), caution: true)
+                return
+            }
             undoLast = nil
+            leftInTrash = report.failed.count
             if demo { animate(Motion.zoom) { disk.demoFree(expected) } } else { disk.refresh() }
             cleanup.dismissReport()
             if !demo, !report.failed.isEmpty {
                 say(String(localized: "\(report.failed.count) items could not be removed"), caution: true)
             }
-            // Only what the disk was measured to gain is called freed.
-            let gained = demo ? expected : report.reclaimed ?? max(disk.storage.available - before, 0)
+            // Only what the disk was measured to gain is called freed; when it could not be told, nothing is claimed.
+            let gained = demo ? expected : report.reclaimed ?? 0
             animate(Motion.zoom) { gain = gained; overview.report = nil; overview.phase = .results }
         }
+    }
+
+    /// The Trash can be emptied elsewhere: what the last cleanup put there is then neither waiting nor there to put back.
+    func checkTrash() async {
+        guard !demo, overview.phase == .done, let moves = overview.report?.moved, !moves.isEmpty else { return }
+        let receipt = overview.report?.receipt, paths = moves.map(\.trashed)
+        guard await readInBackground({ paths.allSatisfy(Self.isGone) }) == true, overview.report?.receipt == receipt else { return }
+        undoLast = nil
+        cleanup.dismissReport()
+        disk.refresh()
+        animate(Motion.zoom) { overview.report = nil; overview.phase = .results }
+    }
+
+    /// Certain only when macOS says there is no such file: a folder it does not let read says something else.
+    nonisolated static func isGone(_ path: String) -> Bool {
+        var info = stat()
+        return lstat(path, &info) != 0 && errno == ENOENT
     }
 
     // MARK: Messages

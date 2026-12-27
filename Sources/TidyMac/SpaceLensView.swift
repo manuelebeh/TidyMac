@@ -108,7 +108,7 @@ struct SpaceLensScreen: View {
             if map.loading, !map.nodes.isEmpty { Spinner(size: 10).padding(.leading, 4) }
             Spacer(minLength: 12)
             HStack(spacing: 14) {
-                legend(.solid, String(localized: "Comes back"))
+                legend(.solid, String(localized: "Made again"))
                 legend(.stripes, String(localized: "No longer used"))
                 legend(.color(DS.s2), String(localized: "Managed by a tool"))
                 legend(.color(DS.s4), String(localized: "Yours"))

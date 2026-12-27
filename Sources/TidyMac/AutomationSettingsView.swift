@@ -7,6 +7,10 @@ import UserNotifications
 struct AutomationSettingsView: View {
     @State private var rules: [Automations.Rule]
     @State private var editing: UUID?
+    /// The rule being changed. It only runs that way once Done is clicked, or the page left.
+    @State private var draft: Automations.Rule?
+    /// Just added: off until its first Done.
+    @State private var added: Set<UUID> = []
     @State private var results: [UUID: String] = [:]
     @State private var running: Set<UUID> = []
     @State private var authorization: UNAuthorizationStatus?
@@ -46,6 +50,7 @@ struct AutomationSettingsView: View {
             }
         }
         .onChange(of: rules) { if !demo { Automations.save($0) } }
+        .onDisappear { if keepDraft(), !demo { Automations.save(rules) } }
         .task {
             guard !demo, Bundle.main.bundleIdentifier != nil else { return }
             authorization = await notificationAuthorization()
@@ -57,13 +62,13 @@ struct AutomationSettingsView: View {
         return VStack(spacing: 0) {
             SettingsRow(title: rule.name, detail: rule.summary, first: first) {
                 HStack(spacing: 14) {
-                    Button(isOpen ? String(localized: "Done") : String(localized: "Edit")) { animate(Motion.fold) { editing = isOpen ? nil : rule.id } }.buttonStyle(.small)
+                    Button(isOpen ? String(localized: "Done") : String(localized: "Edit")) { animate(Motion.fold) { isOpen ? finish(rule.id) : edit(rule.id) } }.buttonStyle(.small)
                     Switch(label: rule.name, isOn: Binding(get: { rule.enabled }, set: { on in update(rule.id) { $0.enabled = on } }))
                 }
             }
             .contextMenu { Button("Delete", role: .destructive) { delete(rule.id) } }
             if isOpen {
-                RuleEditor(rule: rule, isNew: false, save: { saved in update(saved.id) { r in let on = r.enabled; r = saved; r.enabled = on } }, delete: { delete(rule.id) },
+                RuleEditor(rule: rule, isNew: false, save: { draft = $0 }, delete: { delete(rule.id) },
                            run: { runNow(rule.id) }, isRunning: running.contains(rule.id), result: results[rule.id])
                     .padding(.horizontal, 16).padding(.bottom, 14)
                     .transition(.opacity)
@@ -73,8 +78,29 @@ struct AutomationSettingsView: View {
 
     @ViewBuilder private func addMenu(_ title: String, primary: Bool = false) -> some View {
         AddRuleMenu(title: title, primary: primary, presets: Self.presets) { rule in
-            animate(Motion.fold) { rules.append(rule); editing = rule.id }
+            animate(Motion.fold) {
+                var rule = rule
+                rule.enabled = false
+                keepDraft()
+                rules.append(rule); added.insert(rule.id); editing = rule.id
+            }
         }
+    }
+
+    private func edit(_ id: UUID) { keepDraft(); editing = id }
+
+    private func finish(_ id: UUID) {
+        keepDraft()
+        if added.remove(id) != nil { update(id) { $0.enabled = true } }
+        editing = nil
+    }
+
+    /// Whether there was something to keep.
+    @discardableResult private func keepDraft() -> Bool {
+        guard let kept = draft else { return false }
+        draft = nil
+        update(kept.id) { r in let on = r.enabled; r = kept; r.enabled = on }
+        return true
     }
 
     private func update(_ id: UUID, _ change: (inout Automations.Rule) -> Void) {
@@ -86,6 +112,7 @@ struct AutomationSettingsView: View {
 
     /// Follows the rule's mode, so a rule that asks first only posts what it found.
     private func runNow(_ id: UUID) {
+        keepDraft()
         guard let rule = rules.first(where: { $0.id == id }), running.insert(id).inserted else { return }
         results[id] = nil
         Task {
@@ -97,6 +124,7 @@ struct AutomationSettingsView: View {
     private func delete(_ id: UUID) {
         animate(Motion.fold) { rules.removeAll { $0.id == id } }
         results[id] = nil
+        if draft?.id == id { draft = nil }
         if editing == id { editing = nil }
     }
 
@@ -125,7 +153,7 @@ private struct AddRuleMenu: View {
     }
 }
 
-/// Changes one rule, in its row. What is changed is kept at once, as long as it makes a rule that can run.
+/// Changes one rule, in its row. What is changed is given back at once, as long as it makes a rule that can run.
 struct RuleEditor: View {
     @State var rule: Automations.Rule
     let isNew: Bool

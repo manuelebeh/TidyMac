@@ -429,7 +429,7 @@ public struct MacHealth: Sendable {
         }
         if screenCleaningDue {
             out.append(Recommendation(id: "screen", title: String(localized: "Your screen could use a wipe"),
-                                      detail: String(localized: "Last cleaned two weeks ago."), target: .screenCleaning, severe: false))
+                                      detail: String(localized: "Not cleaned for two weeks or more."), target: .screenCleaning, severe: false))
         }
         return MacHealth(recommendations: skipped.visible(out, now: now))
     }

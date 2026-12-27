@@ -19,6 +19,9 @@ final class StorageMapModel: ObservableObject {
     @Published var marked: [URL: Int64] = [:]
     /// Why each item listed so far takes room, kept across folders so the review can show it too.
     @Published private(set) var reasons: [URL: SpaceReason] = [:]
+    /// Those looked into, with a reason or not: nothing can be chosen before.
+    private var explained: Set<URL> = []
+    private var explaining: Task<Void, Never>?
     @Published private(set) var drives: [SystemMonitor.Drive] = []
     @Published private(set) var removing = false
     @Published var appsToQuit: [NSRunningApplication] = []
@@ -95,14 +98,20 @@ final class StorageMapModel: ObservableObject {
     private func take(_ partial: [SpaceNode], of count: Int) {
         guard !Task.isCancelled else { return }
         nodes = partial
+        // One folder can wait minutes for an answer to macOS. The others are ready to be looked at.
+        if partial.count >= count, partial.contains(where: { $0.state == .waitingForPermission }) { loading = false }
+        if explaining == nil { explaining = Task { await explain(); explaining = nil } }
         progress = min(Double(partial.count) / Double(max(count, 1)), 1)
     }
 
     /// The reason of each item, found off the main thread: it reads dates and asks Spotlight.
     private func explain() async {
-        let missing = nodes.filter { reasons[$0.url] == nil }.prefix(300), demo = demo
+        let missing = nodes.filter { !explained.contains($0.url) }.prefix(300), demo = demo
+        guard !missing.isEmpty else { return }
         let found = await readInBackground { missing.compactMap { n in (demo ? SpaceLensDemo.reason(for: n) : SpaceLens.reason(for: n)).map { (n.url, $0) } } }
-        animate(Motion.fade) { for (url, reason) in found ?? [] { reasons[url] = reason } }
+        guard let found else { return }
+        explained.formUnion(missing.map(\.url))
+        animate(Motion.fade) { for (url, reason) in found { reasons[url] = reason } }
     }
 
     func readDrives() async {
@@ -116,7 +125,7 @@ final class StorageMapModel: ObservableObject {
 
     /// What another tool looks after is left to it, and what macOS needs is never offered.
     func canMark(_ node: SpaceNode) -> Bool {
-        guard !isReadOnly, !node.isUnmeasured, protection(node.url) != .essential else { return false }
+        guard !isReadOnly, !node.isUnmeasured, explained.contains(node.url), protection(node.url) != .essential else { return false }
         switch reasons[node.url]?.kind {
         case .managed, .system: return false
         case .rebuilds, .unused, .yours, .cloud, nil: return true
@@ -186,6 +195,7 @@ final class StorageMapModel: ObservableObject {
         let all = SpaceLensDemo.children(of: path.last!)
         nodes = stage.mapMeasuring ? [] : all
         reasons = Dictionary(all.compactMap { n in SpaceLensDemo.reason(for: n).map { (n.url, $0) } }, uniquingKeysWith: { a, _ in a })
+        explained = Set(all.map(\.url))
         picked = stage.mapPicked.map { path.last!.appendingPathComponent($0) }
         let sizes = ["Movies/wedding-2023.mov": 14.2, "Developer/shop-web/node_modules": 6.9, "Downloads/Installer.dmg": 1.8, "Developer/experiments": 5.7]
         marked = Dictionary(uniqueKeysWithValues: stage.mapMarked.map { (home.appendingPathComponent($0), Demo.gigabytes(sizes[$0] ?? 1)) })
@@ -208,7 +218,7 @@ extension SpaceReason.Kind {
     /// What to make of it, in a sentence.
     var hint: String {
         switch self {
-        case .rebuilds: String(localized: "It comes back by itself: you can remove it without losing anything.")
+        case .rebuilds: String(localized: "Its app or its tool can make it again, sometimes with a download. Look inside if you are not sure.")
         case .unused: String(localized: "Probably no longer needed. Only you can tell if it still serves.")
         case .managed: String(localized: "TidyMac does not touch it directly: the tool that looks after it does it better.")
         case .yours: String(localized: "It is yours. TidyMac will never tick it for you.")

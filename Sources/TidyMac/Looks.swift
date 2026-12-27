@@ -38,7 +38,7 @@ struct CategoryLook {
         case "deleted-users": .init(symbol: "person.crop.circle.badge.checkmark", short: String(localized: "Accounts"), line: String(localized: "Home folders of accounts removed from this Mac."))
         case "ai-junk": .init(symbol: "brain", short: String(localized: "AI"), line: String(localized: "Caches and logs of AI tools."))
         case "local-models": .init(symbol: "brain", short: String(localized: "AI models"), line: String(localized: "A removed model has to be downloaded again before use."))
-        case "mail": .init(symbol: "paperclip", short: String(localized: "Mail"), line: String(localized: "Copies of attachments opened in Mail. The messages keep theirs."))
+        case "mail": .init(symbol: "paperclip", short: String(localized: "Mail"), line: String(localized: "Copies of attachments opened in Mail. Keep those you edited."))
         case "trash": .init(symbol: "trash", short: String(localized: "Trash"), line: String(localized: "Items already removed. They will be deleted for good."))
         case "external-drives": .init(symbol: "externaldrive", short: String(localized: "Drives"), line: String(localized: "Files the Finder leaves on drives. They are deleted for good."))
         // Files to Review

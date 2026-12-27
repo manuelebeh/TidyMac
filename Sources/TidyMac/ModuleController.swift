@@ -48,6 +48,8 @@ final class ModuleController: ObservableObject {
     private var quiet = false
     /// What the last run took off the list, to bring it back.
     private var taken: [(group: ResultGroup, item: ResultItem, wasSelected: Bool)] = []
+    /// The last run, kept when the page stops talking about it: it can still be put back.
+    private var last: ActionReport?
     /// Told about each run that ends, with what was done.
     var onDone: ((ActionReport) -> Void)?
 
@@ -61,6 +63,9 @@ final class ModuleController: ObservableObject {
 
     /// What the whole page found, whichever tool it shows; nil before its first full scan.
     var wholeGroups: [ResultGroup]? { tool == nil ? (hasResults ? groups : nil) : whole?.groups }
+
+    /// What is ticked on the whole page, whichever tool it shows.
+    var wholeSelected: Set<String> { tool == nil ? selected : whole?.selected ?? [] }
 
     var selectedItems: [ResultItem] { ResultItem.distinct(groups.flatMap(\.items).filter { selected.contains($0.id) }) }
     var selectedSize: Int64 { ResultItem.jointSize(selectedItems) }
@@ -199,7 +204,7 @@ final class ModuleController: ObservableObject {
             // With access already there, it cannot be what is missing.
             if Permissions.hasFullDiskAccess { done.needsAccess = [] }
         }
-        report = done
+        report = done; last = done
         await fold(done.succeeded)
         phase = .done
         remember()
@@ -233,11 +238,13 @@ final class ModuleController: ObservableObject {
     /// Puts back what the last run moved to the Trash, and shows it in the list again.
     @discardableResult
     func putBack() async -> PutBackReport? {
-        guard phase == .done, let moves = report?.moved, !moves.isEmpty else { return nil }
-        let before = Set(report?.succeeded.map(\.id) ?? [])
-        let result = await actions.putBack(moves)
-        report?.putBack(result.restored)
-        let back = before.subtracting(report?.succeeded.map(\.id) ?? [])
+        guard var undone = last, !undone.moved.isEmpty else { return nil }
+        let before = Set(undone.succeeded.map(\.id))
+        let result = await actions.putBack(undone.moved)
+        undone.putBack(result.restored)
+        let back = before.subtracting(undone.succeeded.map(\.id))
+        if last?.receipt == undone.receipt { last = undone }
+        if report?.receipt == undone.receipt { report = undone }
         animate(Motion.fold) {
             for (group, item, wasSelected) in taken where back.contains(item.id) {
                 if let i = groups.firstIndex(where: { $0.id == group.id }) { groups[i].items.append(item) }
@@ -245,6 +252,7 @@ final class ModuleController: ObservableObject {
                 if wasSelected { selected.insert(item.id) }
             }
         }
+        taken.removeAll { back.contains($0.item.id) }
         remember()
         return result
     }
@@ -293,7 +301,7 @@ final class ModuleController: ObservableObject {
             if !actions.isDemo { PerformanceEngine.markRun(second.succeeded) }
             var merged = before.merging(retry: second)
             merged.needsAccess = first.needsAccess.filter { !tried.contains($0.id) }
-            report = merged
+            report = merged; last = merged
             let earlier = taken
             await fold(second.succeeded)
             taken += earlier
@@ -308,6 +316,14 @@ final class ModuleController: ObservableObject {
         guard phase == .done else { return }
         report = nil
         phase = .results
+    }
+
+    /// Leaves what failed where it is, and does not come back to it once access is granted. What was moved can still be
+    /// put back.
+    func forgetFailures() {
+        guard phase == .done else { return }
+        report?.clearFailures()
+        if report?.moved.isEmpty != false { dismissReport() }
     }
 
     // MARK: Choosing

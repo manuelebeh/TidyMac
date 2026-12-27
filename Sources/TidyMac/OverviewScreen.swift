@@ -118,8 +118,8 @@ struct DiskPages: View {
                     Hero(figure: String(localized: "\(free) free"), detail: report.summary, trailing: total)
                 }
             } else if let gain = app.gain {
-                Hero(figure: String(localized: "\(free) free"), detail: gain > 0 ? String(localized: "\(formatSize(gain)) more than before the cleanup") : String(localized: "The Trash is empty."), trailing: total)
-            } else if !wasScanned {
+                Hero(figure: String(localized: "\(free) free"), detail: gain > 0 ? String(localized: "\(formatSize(gain)) more than before the cleanup") : app.leftInTrash > 0 ? String(localized: "\(app.leftInTrash) items could not be removed") : String(localized: "The Trash is empty."), trailing: total)
+            } else if !wasScanned || cleanup.wholeGroups == nil {
                 Hero(figure: String(localized: "\(free) free"), detail: String(localized: "Run a scan to see what TidyMac can give back."), trailing: total)
             } else {
                 let safe = ResultItem.jointSize(app.safeItems)
@@ -284,7 +284,7 @@ struct OverviewBody: View {
         Scroller {
             HStack(alignment: .top, spacing: 16) {
                 VStack(spacing: 16) {
-                    if let failures { FailureCard(report: failures, controller: cleanup, app: app) { overview.report?.clearFailures(); if overview.report?.trashed == 0 { overview.phase = .results } } }
+                    if let failures { FailureCard(report: failures, controller: cleanup, app: app) { overview.report?.clearFailures(); cleanup.forgetFailures(); if overview.report?.trashed == 0 { overview.phase = .results } } }
                     areas
                     // One thing at a time: not while scanning, nor under what just failed.
                     if showsRecommendations, overview.phase != .scanning, overview.phase != .intro || health.hasLoaded, failures == nil {
@@ -296,6 +296,8 @@ struct OverviewBody: View {
             .pageMargins(bottom: 24)
         }
         .task { if !app.stillRender { await health.follow() } }
+        .task { await app.checkTrash() }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in Task { await app.checkTrash() } }
     }
 
     private struct Area { let module: Module; let color: Color; let line: String; var value: String?; var tag: String?; var working = false }
@@ -396,7 +398,7 @@ enum Security {
     /// "Firewall is off", "2 protections are off", or nil when all is well.
     static func problem(in groups: [ResultGroup]) -> String? {
         let off = groups.first { $0.id == "security-settings" }?.items.filter { !$0.isInformation } ?? []
-        if off.count == 1 { return off[0].id == "security:firewall" ? String(localized: "Firewall is off") : String(localized: "\(off[0].title) to check") }
+        if off.count == 1 { return off[0].id == "security:firewall" && !off[0].isUnread ? String(localized: "Firewall is off") : String(localized: "\(off[0].title) to check") }
         if off.count > 1 { return String(localized: "\(off.count) protections to check") }
         let suspects = groups.first { $0.id == "malware" }?.items.count ?? 0
         return suspects > 0 ? String(localized: "\(suspects) suspicious items to check") : nil
@@ -439,6 +441,11 @@ struct FailureCard: View {
                     button(entry.item)
                 }
                 .padding(.horizontal, 14).padding(.vertical, 9).frame(minHeight: 54)
+            }
+            if !report.needsAccess.isEmpty {
+                Hairline()
+                Text("Once access is allowed, TidyMac removes what macOS blocked without asking again. Ignore cancels that.").font(DS.Text.small).foregroundStyle(DS.sub)
+                    .fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 14).padding(.vertical, 9)
             }
             if entries.count > 8 {
                 Hairline()

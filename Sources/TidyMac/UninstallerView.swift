@@ -354,7 +354,7 @@ struct UninstallerSheet: View {
         ZStack(alignment: .bottomTrailing) {
             if confirming || (still && app?.stage.confirmsApp == true), let a = selected.map(current) {
                 Color.black.opacity(0.001).onTapGesture { stopAsking() }.accessibilityHidden(true)
-                UninstallQuestion(app: a, files: chosenFiles, cask: cask, usesHomebrew: $usesHomebrew, isOpen: isOpen(a), cancel: stopAsking) {
+                UninstallQuestion(app: a, files: chosenFiles, cask: cask, usesHomebrew: $usesHomebrew, demo: demo, isOpen: isOpen(a), isClosed: actions.openApps(holding: [a.url, a.removalURL] + chosenFiles.map(\.url)).isEmpty, cancel: stopAsking) {
                     stopAsking()
                     uninstall(a, cask: usesHomebrew ? cask : nil)
                 }
@@ -375,6 +375,9 @@ struct UninstallerSheet: View {
     // MARK: Reading
 
     private func load() async {
+        // Asked for once: coming back to the page starts from the list.
+        let target = target
+        app?.uninstallTarget = nil
         guard !demo else {
             if !loaded, app?.stage.appsLoading != true { apps = Demo.installedApps(); loaded = true }
             if let target, let found = apps.first(where: { $0.url == target }), selected == nil { select(found) }
@@ -481,11 +484,21 @@ struct UninstallQuestion: View {
     let files: [Leftover]
     let cask: HomebrewCask?
     @Binding var usesHomebrew: Bool
+    let demo: Bool
     let isOpen: Bool
+    /// Nothing else that is open holds its files either.
+    let isClosed: Bool
     let cancel: () -> Void
     let go: () -> Void
 
     private struct Row: Identifiable { let id: String; let title: String; let size: Int64 }
+
+    /// What needs the administrator password is deleted, not moved. The demo's apps are not on the disk to be asked.
+    private var forGood: [String] {
+        guard !demo else { return [] }
+        let bundle = !(cask != nil && usesHomebrew) && Uninstaller.removalAction(for: app).canBePutBack == false
+        return (bundle ? [app.name] : []) + files.filter { $0.action.canBePutBack == false }.map(\.url.lastPathComponent)
+    }
 
     private var rows: [Row] {
         [Row(id: "app", title: String(localized: "Application"), size: app.size)] + Leftover.Kind.allCases.compactMap { kind in
@@ -497,7 +510,7 @@ struct UninstallQuestion: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             Text("Uninstall \(app.name)?").font(DS.Text.section).accessibilityAddTraits(.isHeader)
-            Text(cask == nil ? String(localized: "The app and the ticked files go to the Trash. You can put everything back.") : String(localized: "This app was installed by Homebrew."))
+            Text(cask == nil ? (forGood.isEmpty ? String(localized: "The app and the ticked files go to the Trash. You can put everything back.") : String(localized: "What goes to the Trash can be put back from the History. The rest cannot.")) : String(localized: "This app was installed by Homebrew."))
                 .foregroundStyle(DS.sub).lineSpacing(3).fixedSize(horizontal: false, vertical: true).padding(.top, 4).padding(.bottom, 12)
             if cask != nil {
                 VStack(spacing: 0) {
@@ -518,17 +531,20 @@ struct UninstallQuestion: View {
             // Where it is, so that a link from elsewhere cannot pass a folder off as another app.
             Text(shortPath(app.url)).font(.system(size: 11, design: .monospaced)).foregroundStyle(DS.sub).lineLimit(1).truncationMode(.middle).padding(.top, 4)
             if cask != nil, usesHomebrew {
-                NoteBox(text: String(localized: "Homebrew deletes the app for good. Its files go to the Trash."), caution: true).padding(.top, 8)
+                NoteBox(text: forGood.isEmpty ? String(localized: "Homebrew deletes the app for good. Its files go to the Trash.") : String(localized: "Homebrew deletes the app for good."), caution: true).padding(.top, 8)
+            }
+            if !forGood.isEmpty {
+                NoteBox(text: String(localized: "Deleted for good: \(forGood.prefix(4).joined(separator: ", ") + (forGood.count > 4 ? "…" : ""))."), caution: true).padding(.top, 8)
             }
             if isOpen {
                 NoteBox(text: String(localized: "\(app.name) is open. TidyMac will ask it to quit first: save your work.")).padding(.top, 8)
-            } else if cask == nil {
+            } else if cask == nil, isClosed {
                 NoteBox(text: String(localized: "\(app.name) is closed, nothing to quit.")).padding(.top, 8)
             }
             HStack(spacing: 8) {
                 Spacer()
                 Button("Cancel", action: cancel).buttonStyle(.secondary).keyboardShortcut(.cancelAction)
-                Button("Uninstall", action: go).buttonStyle(.primary).keyboardShortcut(.defaultAction)
+                Button("Uninstall", action: go).buttonStyle(PillButton(kind: forGood.isEmpty ? .primary : .danger)).keyboardShortcut(forGood.isEmpty ? .defaultAction : nil)
             }
             .padding(.top, 16)
         }

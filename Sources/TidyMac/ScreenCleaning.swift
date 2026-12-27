@@ -126,6 +126,8 @@ struct ScreenCleaningOverlay: View {
                     }
                 }
             }
+            // The light is taller than the screen, which must not move the text.
+            .frame(width: geo.size.width, height: geo.size.height).clipped()
         }
         .ignoresSafeArea()
         .onAppear { animate(.timingCurve(0.45, 0, 0.2, 1, duration: 2.2).delay(0.35)) { sweep = true } }

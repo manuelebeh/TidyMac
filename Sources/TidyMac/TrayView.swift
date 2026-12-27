@@ -382,7 +382,7 @@ struct TrayView: View {
         .background { if scrolls { WindowReader { window = $0; fitWindow() } } }
         .font(DS.Text.body).foregroundStyle(DS.ink)
         .environment(\.demo, app.demo)
-        .onAppear { monitor.start() }
+        .onAppear { monitor.start(); Task { await app.checkTrash() } }
         .onDisappear { monitor.stop(); detail = nil }
         .onChange(of: detail) { card in
             monitor.wantsConsumers = card == .memory || card == .cpu
@@ -561,7 +561,9 @@ struct SecuritySummary {
         lastCheck = app.demo ? HistoryDemo.page().entries.last { $0.scanned != nil } : History.entries.last { $0.scanned != nil }
         let threats = lastCheck?.threats ?? 0
         warns = problem != nil || threats > 0
-        word = warns ? String(localized: "To check") : lastCheck == nil ? String(localized: "Never checked") : String(localized: "Good")
+        word = warns ? String(localized: "To check") : protection.wholeGroups != nil ? String(localized: "Good")
+            // The protections themselves were not looked at since TidyMac started.
+            : lastCheck == nil ? String(localized: "Never checked") : String(localized: "Nothing suspicious")
     }
 }
 

@@ -35,14 +35,17 @@ struct SystemActions {
     }
 
     /// What is in the person's Trash, deleted for good. Same rule as Cleanup's Trash Bins.
-    func emptyTrash() async -> ActionReport {
+    /// Nil when macOS does not let the Trash be read, which is not the same as an empty one.
+    func emptyTrash() async -> ActionReport? {
         guard !isDemo else { return Demo.run([]) }
-        let items = await readInBackground {
-            Paths.children(Paths.home(".Trash"), hidden: true).map { url -> ResultItem in
+        let items = await readInBackground { () -> [ResultItem]? in
+            guard let kids = try? FileManager.default.contentsOfDirectory(at: Paths.home(".Trash"), includingPropertiesForKeys: nil) else { return nil }
+            return kids.map { url -> ResultItem in
                 var item = ResultItem.file(url, subtitle: String(localized: "Trash"), action: .delete(url)); item.category = "trash"; return item
             }
         }
-        return await run(items ?? [])
+        guard let items = items ?? nil else { return nil }
+        return await run(items)
     }
 
     // MARK: Apps
@@ -73,7 +76,8 @@ struct SystemActions {
     func restart() {
         guard !isDemo else { return }
         reaches()
-        Shell.osascript("tell application \"System Events\" to restart")
+        // macOS may ask for permission first, and the window must not wait for the answer.
+        Task { _ = await readInBackground { Shell.osascript("tell application \"System Events\" to restart") } }
     }
 
     func speedTest() async -> (download: Double, upload: Double)? {

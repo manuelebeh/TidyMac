@@ -235,7 +235,7 @@ public enum SystemMonitor {
         }
         if screenCleaningDue {
             out.append(Issue(kind: .screenCleaning, title: String(localized: "Your screen could use a wipe"),
-                             detail: String(localized: "Last cleaned two weeks ago.")))
+                             detail: String(localized: "Not cleaned for two weeks or more.")))
         }
         return out
     }
