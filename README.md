@@ -8,7 +8,7 @@
 A free, open source Mac cleaner, built with SwiftUI. It finds what takes room on your Mac, uninstalls apps with their
 leftovers, and keeps an eye on its health. Everything runs locally: no account, no telemetry, nothing leaves your Mac.
 
-<picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/overview-dark.png"><img src="docs/screenshots/overview-light.png" alt="The Overview screen: Mac health, recommendations, disk usage by kind, memory, processor, battery and uptime, quick actions" width="49%"></picture>
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/overview-dark.png"><img src="docs/screenshots/overview-light.png" alt="The Overview screen: Mac health, recommendations, disk usage by kind, memory, processor, battery and uptime" width="49%"></picture>
 <picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/applications-dark.png"><img src="docs/screenshots/applications-light.png" alt="The Applications screen: installed apps as a grid of cards, to uninstall one with everything it leaves behind" width="49%"></picture>
 
 ## Why TidyMac
@@ -29,7 +29,7 @@ TidyMac is an independent project. It is not affiliated with or endorsed by any 
 - **Applications**: uninstall an app with its leftovers, find updates (Sparkle, App Store, Homebrew casks), leftovers of
   apps already gone.
 - **Files to Review**: large and old files, duplicates, similar images, build folders of old projects.
-- **Storage Map**: a bubble map of your disk, with the reason each item takes room.
+- **Storage Map**: your folders as blocks as large as what they weigh, coloured by what can be done about each.
 - **Startup & Maintenance, Privacy & Security**: login and background items, maintenance tasks, suspicious launch items,
   disabled built-in protections.
 - **Menu bar and alerts**: live health readings, and notifications for low disk space, heavy memory use or a full Trash.
