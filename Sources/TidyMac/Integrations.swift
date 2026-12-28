@@ -22,6 +22,9 @@ final class FinderService: NSObject {
 /// "Move TidyMac to Applications?" on launch when it runs from somewhere else, such as Downloads or a disk image.
 @MainActor
 enum MoveOffer {
+    /// The copy is being made, or the password asked for. Quitting then would leave half an app in Applications.
+    static var inProgress = false
+
     static func offerIfNeeded(_ app: AppState) {
         guard Bundle.main.bundleIdentifier != nil, MoveToApplications.shouldOffer(bundle: Bundle.main.bundleURL) else { return }
         NSApp.activate(ignoringOtherApps: true)
@@ -46,32 +49,41 @@ struct MoveSheet: View {
                 if !demo { UserDefaults.standard.set(true, forKey: MoveToApplications.declinedKey) }
                 close()
             }
-            .buttonStyle(.secondary).keyboardShortcut(.cancelAction)
+            .buttonStyle(.secondary).keyboardShortcut(.cancelAction).disabled(moving)
             Button("Move and Reopen", action: move).buttonStyle(.primary).keyboardShortcut(.defaultAction).disabled(moving)
         }
     }
 
     private func move() {
         guard !demo else { close(); return }
-        let bundle = Bundle.main.bundleURL
         moving = true
-        defer { moving = false }
-        do {
-            relaunch(from: try MoveToApplications.move(bundle))
-        } catch MoveToApplications.Failure.needsAdministrator {
-            do { relaunch(from: try MoveToApplications.moveAsAdministrator(bundle)) } catch { fail(error) }
-        } catch {
-            fail(error)
+        problem = nil
+        MoveOffer.inProgress = true
+        Task {
+            // After a cleaning in progress, and before any other: TidyMac quits at the end, which would cut one short. A
+            // success keeps its turn, and the buttons off, until then.
+            let turn = await RunLock.acquire()
+            do { relaunch(from: try await MoveToApplications.install(Bundle.main.bundleURL), keeping: turn) } catch {
+                turn?.release()
+                MoveOffer.inProgress = false
+                moving = false
+                fail(error)
+            }
         }
     }
 
     private func fail(_ error: Error) { problem = String(localized: "TidyMac could not be moved to Applications. \(error.localizedDescription)") }
 
-    private func relaunch(from app: URL) {
+    private func relaunch(from app: URL, keeping turn: RunLock.Hold?) {
         let config = NSWorkspace.OpenConfiguration()
         config.createsNewApplicationInstance = true
         NSWorkspace.shared.openApplication(at: app, configuration: config) { @Sendable _, _ in
-            DispatchQueue.main.async { NSApp.terminate(nil) }
+            DispatchQueue.main.async {
+                withExtendedLifetime(turn) {
+                    MoveOffer.inProgress = false
+                    NSApp.terminate(nil)
+                }
+            }
         }
     }
 }
