@@ -124,7 +124,9 @@ public enum SystemMonitor {
     }
 
     /// nil on Macs without a battery.
-    public static func battery() -> Battery? {
+    /// Its health comes from `system_profiler`, which can take seconds. With `waits` false, for the main thread, it is what
+    /// was last read, or nil before the first reading.
+    public static func battery(waits: Bool = true) -> Battery? {
         guard let blob = IOPSCopyPowerSourcesInfo()?.takeRetainedValue(),
               let list = IOPSCopyPowerSourcesList(blob)?.takeRetainedValue() as? [CFTypeRef] else { return nil }
         for ps in list {
@@ -136,8 +138,10 @@ public enum SystemMonitor {
             // Recent Apple silicon Macs only publish the capacities inside the "BatteryData" dictionary.
             let data = smart["BatteryData"] as? [String: Any] ?? [:]
             func value(_ k: String) -> Int? { smart[k] as? Int ?? data[k] as? Int }
-            var health = reportedBatteryHealth()
-            if health == nil, let m = value("AppleRawMaxCapacity") ?? value("NominalChargeCapacity"),
+            let known = knownBatteryHealth
+            var health = waits ? reportedBatteryHealth() : known.percent
+            // Before the first reading ends, nothing is said rather than a figure about to change.
+            if health == nil, waits || known.asked, let m = value("AppleRawMaxCapacity") ?? value("NominalChargeCapacity"),
                let design = value("DesignCapacity"), design > 0 { health = min(100, m * 100 / design) }
             return Battery(percent: max > 0 ? cur * 100 / max : cur,
                            isCharging: d[kIOPSIsChargingKey] as? Bool ?? false,
@@ -151,15 +155,23 @@ public enum SystemMonitor {
     }
 
     private static let healthLock = NSLock()
+    /// Held while the program runs, so that it runs once. Never taken by who does not wait.
+    private static let healthReading = NSLock()
     nonisolated(unsafe) private static var healthRead: (at: Date, percent: Int?)?
+    /// It was asked for, whether or not an answer came.
+    nonisolated(unsafe) private static var healthAsked = false
+    static var knownBatteryHealth: (asked: Bool, at: Date?, percent: Int?) { healthLock.lock(); defer { healthLock.unlock() }; return (healthAsked, healthRead?.at, healthRead?.percent) }
 
     /// The maximum capacity System Settings shows, which the raw capacities do not give. Read once an hour.
     static func reportedBatteryHealth(now: Date = Date()) -> Int? {
-        healthLock.lock(); defer { healthLock.unlock() }
-        if let read = healthRead, now.timeIntervalSince(read.at) < 3_600 { return read.percent }
+        healthReading.lock(); defer { healthReading.unlock() }
+        let known = knownBatteryHealth
+        if let at = known.at, now.timeIntervalSince(at) < 3_600 { return known.percent }
         let r = Shell.run("/usr/sbin/system_profiler", ["SPPowerDataType", "-json"], timeout: 10)
         let percent = maximumCapacity(Data(r.output.utf8))
         // A reading that ran out of time or was stopped is asked again next time, not trusted for an hour.
+        healthLock.lock(); defer { healthLock.unlock() }
+        healthAsked = true
         if r.status == 0 { healthRead = (now, percent) }
         return percent
     }

@@ -58,10 +58,16 @@ public enum DiskLayout {
             groups[kind] = groups[kind].map { min($0, left) }
             left -= groups[kind] ?? 0
         }
+        // Worked out once: standardizing a path asks the disk, and there can be thousands of items.
+        let folders = StorageBreakdown.Kind.allCases.map { kind in (kind, StorageBreakdown.folders(kind, home: home).map { $0.standardizedFileURL.path + "/" }) }
+        func holder(of url: URL) -> StorageBreakdown.Kind? {
+            let path = url.standardizedFileURL.path
+            return folders.first { $0.1.contains { path.hasPrefix($0) } }?.0
+        }
         var inSystem: Int64 = 0
         for item in recoverable {
             let size = item.size ?? 0
-            if let kind = item.url.flatMap({ url in StorageBreakdown.Kind.allCases.first { holds(url, $0, home: home) } }), let group = groups[kind] {
+            if let kind = item.url.flatMap(holder), let group = groups[kind] {
                 groups[kind] = max(group - size, 0)
             } else {
                 inSystem += size
@@ -70,11 +76,6 @@ public enum DiskLayout {
         let total = min(recoverable.reduce(0) { $0 + ($1.size ?? 0) }, used)
         let waiting = min(max(trash, 0), max(left - min(inSystem, left), 0))
         return Shares(groups: groups, system: max(left - inSystem - waiting, 0), recoverable: total, trash: waiting, free: max(storage.available, 0))
-    }
-
-    private static func holds(_ url: URL, _ kind: StorageBreakdown.Kind, home: URL) -> Bool {
-        let path = url.standardizedFileURL.path
-        return StorageBreakdown.folders(kind, home: home).contains { path.hasPrefix($0.standardizedFileURL.path + "/") }
     }
 
     /// The gauge at the bottom of the sidebar: the disk cut in what is used, to check, in the Trash, chosen (or safe) and
