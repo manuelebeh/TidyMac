@@ -26,10 +26,6 @@ jobs:
     runs-on: macos-26
     timeout-minutes: 60
     environment: release
-    permissions:
-      contents: write # creates the draft release
-      id-token: write # signs the build provenance
-      attestations: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -83,16 +79,6 @@ jobs:
           APPLE_APP_PASSWORD: ${{ github.ref_type == 'tag' && secrets.APPLE_APP_PASSWORD || '' }}
         run: Packaging/package.sh
 
-      # Lets anyone check a download came from this workflow: `gh attestation verify <file> -R manuelebeh/TidyMac`.
-      - name: Attest the build provenance
-        if: github.event_name == 'push'
-        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
-        with:
-          subject-path: |
-            dist/TidyMac-*.zip
-            dist/TidyMac-*.dmg
-            dist/tidymac-*.tar.gz
-
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: TidyMac
@@ -100,10 +86,39 @@ jobs:
           retention-days: 14
           if-no-files-found: error
 
+  # Apart from the build, which runs the tests and the code of the dependencies: only this job can write to the
+  # repository or sign a provenance, and it runs nothing but these steps.
+  publish:
+    needs: package
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write # creates the draft release
+      id-token: write # signs the build provenance
+      attestations: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: TidyMac
+          path: dist/
+
+      - name: Check the downloads arrived whole
+        run: cd dist && sha256sum --check --strict SHA256SUMS.txt
+
+      # Lets anyone check a download came from this workflow: `gh attestation verify <file> -R manuelebeh/TidyMac`.
+      - name: Attest the build provenance
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: |
+            dist/TidyMac-*.zip
+            dist/TidyMac-*.dmg
+            dist/tidymac-*.tar.gz
+
       - name: Create the draft release
-        if: github.event_name == 'push'
         env:
           GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
           TAG: ${{ github.ref_name }}
         run: |
           # A tag such as v1.0.0-rc.1 is a release candidate: marked as a pre-release, so it is never "latest".

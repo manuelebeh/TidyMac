@@ -113,7 +113,7 @@ Running the workflow by hand from the Actions tab builds the same files as an ar
 
 Signing and notarization need a paid Apple Developer account and a Developer ID Application certificate. The workflow uses them once these secrets exist. Without them, the app and the tool are signed ad hoc, and people have to approve them by hand in System Settings. The tool is signed with the app's certificate and notarized inside the app: Apple registers each executable by its hash, so the copy in `tidymac-<version>.tar.gz` needs no submission of its own, and `package.sh` asks Gatekeeper about it once the app is notarized.
 
-Create them as secrets of an environment named `release` (Settings › Environments), not as repository secrets, and limit that environment to tags matching `v*` so no other branch can reach them. Only a tag build uses them: running the workflow by hand always signs ad hoc. The tag build also attaches a build provenance attestation to the ZIP and the DMG.
+Create them as secrets of an environment named `release` (Settings › Environments), not as repository secrets, and limit that environment to tags matching `v*` so no other branch can reach them. Only a tag build uses them: running the workflow by hand always signs ad hoc. The tag build also attaches a build provenance attestation to the ZIP, the DMG and the tool's `tar.gz`, in a job of its own: the one that builds and runs the tests cannot write to the repository.
 
 | Secret | Value |
 | --- | --- |
