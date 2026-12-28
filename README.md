@@ -107,6 +107,11 @@ Packaging/         release packaging, translation check, Homebrew templates, app
 Bug reports, ideas and pull requests are welcome: see [CONTRIBUTING.md](CONTRIBUTING.md). To report a security problem,
 see [SECURITY.md](SECURITY.md). **Settings › General › Copy Diagnostic Info** gives you what a bug report needs.
 
+## Support
+
+TidyMac is free, and nothing in it is reserved for people who pay. If it helps you, you can
+[buy its author a coffee on Ko-fi](https://ko-fi.com/manuelebeh).
+
 ## License
 
 [MIT](LICENSE)

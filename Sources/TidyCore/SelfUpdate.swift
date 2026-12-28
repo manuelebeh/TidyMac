@@ -32,6 +32,7 @@ public enum SelfUpdate {
     static let latestRelease = URL(string: "https://api.github.com/repos/manuelebeh/TidyMac/releases/latest")!
     public static let projectPage = URL(string: "https://github.com/manuelebeh/TidyMac")!
     public static let issuesPage = URL(string: "https://github.com/manuelebeh/TidyMac/issues")!
+    public static let supportPage = URL(string: "https://ko-fi.com/manuelebeh")!
     static let checkInterval: TimeInterval = 86_400
     static let lastCheckKey = "TidyMac.update.lastCheck"
     static let announcedKey = "TidyMac.update.announced"
