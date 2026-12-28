@@ -76,8 +76,13 @@ extension Cancellation {
         var queue = [pid]
         while let next = queue.popLast() {
             var children = [pid_t](repeating: 0, count: 256)
-            let bytes = proc_listchildpids(next, &children, Int32(children.count * MemoryLayout<pid_t>.size))
-            for child in children.prefix(max(Int(bytes) / MemoryLayout<pid_t>.size, 0)) where child > 0 && !found.contains(child) {
+            // It takes a size in bytes and answers with a number of processes. A full list may lack some: ask with more room.
+            var count = Int(proc_listchildpids(next, &children, Int32(children.count * MemoryLayout<pid_t>.size)))
+            while count >= children.count {
+                children = [pid_t](repeating: 0, count: children.count * 2)
+                count = Int(proc_listchildpids(next, &children, Int32(children.count * MemoryLayout<pid_t>.size)))
+            }
+            for child in children.prefix(max(count, 0)) where child > 0 && !found.contains(child) {
                 found.append(child); queue.append(child)
             }
         }

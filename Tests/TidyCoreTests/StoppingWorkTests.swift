@@ -173,6 +173,42 @@ final class StoppingWorkTests: XCTestCase {
         XCTAssertFalse(processIsRunning(child), "the child was left running")
     }
 
+    /// `Process.terminate` reaches the programs of the same group, and only asks. One that does not listen has to be found.
+    func testAChildThatIgnoresTheFirstSignalIsEndedToo() async throws {
+        let file = tmp.appendingPathComponent("child")
+        let run = { () -> Shell.Result in Shell.run("/bin/sh", ["-c", "(trap '' TERM; exec sleep 30) & echo $! > '\(file.path)'; wait"], timeout: 2) }
+        XCTAssertTrue(run().timedOut)
+        let found = await pid(in: file)
+        let child = try XCTUnwrap(found)
+        defer { kill(child, SIGKILL) }
+        await waitUntilGone(child)
+        XCTAssertFalse(processIsRunning(child), "the child was left running")
+    }
+
+    /// A child that cleans up when it is asked to stop is given the time to.
+    func testAChildHasTheTimeToEndByItself() async throws {
+        let file = tmp.appendingPathComponent("child"), done = tmp.appendingPathComponent("done")
+        let child = "trap 'sleep 0.2; echo ok > \"\(done.path)\"; exit' TERM; echo $$ > \"\(file.path)\"; while :; do sleep 0.1; done"
+        let run = { () -> Shell.Result in Shell.run("/bin/sh", ["-c", "/bin/sh -c '\(child.replacingOccurrences(of: "'", with: "'\\''"))' & wait"], timeout: 5) }
+        XCTAssertTrue(run().timedOut)
+        let found = await pid(in: file)
+        let pid = try XCTUnwrap(found)
+        defer { kill(pid, SIGKILL) }
+        await waitUntilGone(pid)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: done.path), "it was killed before it was done")
+    }
+
+    func testEveryProgramStartedByAProgramIsFound() async throws {
+        let p = Process()
+        p.executableURL = URL(fileURLWithPath: "/bin/sh")
+        // One child, which has two of its own.
+        p.arguments = ["-c", "/bin/sh -c 'sleep 30 & sleep 30 & wait' & wait"]
+        try p.run()
+        defer { p.terminate() }
+        for _ in 0..<100 where Cancellation.descendants(of: p.processIdentifier).count < 3 { try? await Task.sleep(nanoseconds: 50_000_000) }
+        XCTAssertEqual(Cancellation.descendants(of: p.processIdentifier).count, 3)
+    }
+
     // MARK: Removals
 
     func testStoppingARemovalDoesNotEndTheProgramsItReads() async {

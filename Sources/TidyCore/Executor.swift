@@ -644,7 +644,10 @@ public enum Shell {
             let children = Cancellation.descendants(of: p.processIdentifier)
             if p.isRunning { p.terminate() }
             for child in children { kill(child, SIGTERM) }
-            if exited.wait(timeout: .now() + 2) == .timedOut { kill(p.processIdentifier, SIGKILL); exited.wait() }
+            let patience = DispatchTime.now() + 2
+            if exited.wait(timeout: patience) == .timedOut { kill(p.processIdentifier, SIGKILL); exited.wait() }
+            // They have as long as the program itself to end what they were doing.
+            while DispatchTime.now() < patience, children.contains(where: { kill($0, 0) == 0 }) { usleep(50_000) }
             for child in children where kill(child, 0) == 0 { kill(child, SIGKILL) }
         }
         let deadline = timeout.map { DispatchTime.now() + $0 }
