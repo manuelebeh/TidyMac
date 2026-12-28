@@ -42,6 +42,15 @@ jobs:
       - name: Test
         run: swift test
 
+      # The rules of `.swift-format`, but for the layout, as `test.sh` checks them. On one image only: what a rule finds can
+      # change with the version of the tool.
+      - name: Lint
+        if: matrix.os == 'macos-26'
+        run: |
+          layout='\[(AddLines|EndOfLineComment|Indentation|LineLength|RemoveLine|Spacing|SpacingError|TrailingComma|TrailingWhitespace)\]'
+          swift format lint -p -r Sources Tests Packaging Package.swift 2>&1 | grep -vE "$layout" | tee "$RUNNER_TEMP/lint" || true
+          test ! -s "$RUNNER_TEMP/lint"
+
       - name: Check the translations
         run: Packaging/check-translations.sh
 
