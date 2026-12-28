@@ -86,7 +86,7 @@ enum DS {
 
     /// Sizes and distances, in points.
     enum Size {
-        static let sidebar: CGFloat = 220
+        static let sidebar: CGFloat = 240
         static let margin: CGFloat = 32
         static let header: CGFloat = 68
         static let radius: CGFloat = 14

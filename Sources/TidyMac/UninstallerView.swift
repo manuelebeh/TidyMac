@@ -155,7 +155,7 @@ struct UninstallerSheet: View {
                     list
                 }
                 .padding(.leading, DS.Size.margin).padding(.top, 4).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-                .padding(.trailing, DS.Size.margin)
+                .padding(.trailing, selected == nil ? DS.Size.margin : 20)
                 if let a = selected.map(current) {
                     panel(a).frame(width: 280).padding(.trailing, DS.Size.margin).padding(.top, 4).padding(.bottom, 24)
                         .transition(Motion.reduced ? .identity : .move(edge: .trailing).combined(with: .opacity))
@@ -230,13 +230,13 @@ struct UninstallerSheet: View {
     @ViewBuilder private var list: some View {
         let shown = shown
         if !loaded || waitsForSizes { skeleton } else if shown.isEmpty { empty } else {
-            Scroller {
+            GeometryReader { geo in Scroller {
                 Group {
                     if layout == .list {
                         LazyVStack(spacing: 0) {
                             ForEach(Array(shown.enumerated()), id: \.element.id) { i, a in
                                 if i > 0 { Hairline() }
-                                AppListRow(app: a, size: measured.contains(a.url) ? totalSize(a) : nil, largest: shown.map(totalSize).max() ?? 1, narrow: selected != nil, selected: selected?.id == a.id) { toggle(a) }
+                                AppListRow(app: a, size: measured.contains(a.url) ? totalSize(a) : nil, largest: shown.map(totalSize).max() ?? 1, meter: selected == nil ? nil : geo.size.width < 420 ? 36 : 90, selected: selected?.id == a.id) { toggle(a) }
                             }
                         }
                         .card()
@@ -247,7 +247,7 @@ struct UninstallerSheet: View {
                     }
                 }
                 .padding(.bottom, 24)
-            }
+            } }
         }
     }
 
@@ -678,7 +678,8 @@ struct AppListRow: View {
     /// Nil while it is being measured.
     let size: Int64?
     let largest: Int64
-    let narrow: Bool
+    /// The length of the bar, the same on every row; nil when there is room for a long one.
+    let meter: CGFloat?
     let selected: Bool
     let action: () -> Void
 
@@ -701,7 +702,7 @@ struct AppListRow: View {
                 .layoutPriority(1)
                 Spacer(minLength: 8)
                 if let size {
-                    Meter(fraction: Double(size) / Double(max(largest, 1)), height: 5).frame(minWidth: 40, maxWidth: narrow ? 90 : 240)
+                    Meter(fraction: Double(size) / Double(max(largest, 1)), height: 5).frame(minWidth: meter ?? 40, maxWidth: meter ?? 240)
                     Text(formatSize(size)).font(DS.Text.figure).frame(width: 62, alignment: .trailing)
                 } else {
                     Skeleton(width: 46, height: 10)
