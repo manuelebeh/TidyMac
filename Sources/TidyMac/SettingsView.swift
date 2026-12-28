@@ -234,6 +234,9 @@ struct UpdateSettingsView: View {
                         Button("Open") { actions.open(SelfUpdate.projectPage) }.buttonStyle(.small)
                     }
                 }
+                SettingsRow(title: String(localized: "Support TidyMac"), detail: String(localized: "TidyMac is free. If it helps you, you can buy its author a coffee on Ko-fi.")) {
+                    Button("Open") { actions.open(SelfUpdate.supportPage) }.buttonStyle(.small)
+                }
             }
         }
         .task { if !demo, let can = await readInBackground({ UpdateInstaller.canInstall() }) { canInstall = can } }

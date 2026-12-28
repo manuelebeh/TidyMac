@@ -1038,6 +1038,7 @@
 "Stored in the cloud" = "Stocké dans le cloud";
 "Strong" = "Élevée";
 "Suggest to clean up overfilled external drives" = "Proposer de nettoyer les disques externes trop remplis";
+"Support TidyMac" = "Soutenir TidyMac";
 "Support files of apps that are no longer installed. Folders written to in the last 30 days are left out, unless their app is in the Trash." = "Fichiers de support d’apps qui ne sont plus installées. Les dossiers modifiés depuis moins de 30 jours sont écartés, sauf si leur app est dans la Corbeille.";
 "Supporting Files" = "Fichiers de support";
 "Suspicious" = "Suspect";
@@ -1122,6 +1123,7 @@
 "TidyMac could not read this setting." = "TidyMac n’a pas pu lire ce réglage.";
 "TidyMac does not offer to remove it." = "TidyMac ne propose pas de le supprimer.";
 "TidyMac does not touch it directly: the tool that looks after it does it better." = "TidyMac n’y touche pas directement : l’outil qui le gère le fait mieux.";
+"TidyMac is free. If it helps you, you can buy its author a coffee on Ko-fi." = "TidyMac est gratuit. S’il vous aide, vous pouvez offrir un café à son auteur sur Ko-fi.";
 "TidyMac is restarting…" = "Redémarrage de TidyMac…";
 "TidyMac is up to date." = "TidyMac est à jour.";
 "TidyMac keeps the receipts of the last 50 cleanups. This one was cleared, its total still counts." = "TidyMac garde les reçus des 50 derniers nettoyages. Celui-ci a été effacé, son total reste compté.";
