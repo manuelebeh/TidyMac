@@ -5,11 +5,13 @@ import Foundation
 extension ResultItem {
     /// What running this item takes off the disk, with the folders leading to it resolved; a link is only itself.
     /// nil when the action removes no single path.
-    private var removedPath: String? {
+    private var removedPath: String? { removedPath(resolving: RemovalGuard.resolved) }
+
+    private func removedPath(resolving resolved: (String) -> String) -> String? {
         switch action {
         case .trash(let url), .trashDuplicate(let url, _, _), .delete(let url), .adminDelete(let url), .removeLaunchItem(let url, _),
              .homebrewUninstall(let url, _), .evict(let url):
-            RemovalGuard.resolved(url.deletingLastPathComponent().path) + "/" + url.lastPathComponent
+            resolved(url.deletingLastPathComponent().path) + "/" + url.lastPathComponent
         case .trashFiles, .deleteFiles, .deleteSnapshot, .prune, .run, .removeLoginItem, .open: nil
         }
     }
@@ -19,19 +21,29 @@ extension ResultItem {
 
     /// What to act on: each thing once, without what a folder in the list already takes with it.
     public static func distinct(_ items: [ResultItem]) -> [ResultItem] {
+        // Most items share their folder with others: the disk is asked once for each folder, not three times for each item.
+        var folders: [String: String] = [:]
+        let paths = items.map { item in
+            item.removedPath { folder in
+                if let known = folders[folder] { return known }
+                let resolved = RemovalGuard.resolved(folder)
+                folders[folder] = resolved
+                return resolved
+            }
+        }
         var seen = Set<String>()
-        let once = items.filter { seen.insert($0.diskKey).inserted }
-        let removed = Set(once.compactMap(\.removedPath))
-        return once.filter { item in
+        let once = items.indices.filter { seen.insert(paths[$0] ?? items[$0].id).inserted }
+        let removed = Set(once.compactMap { paths[$0] })
+        return once.filter { i in
             // A launch item is also stopped, which removing its folder would not do.
-            if case .removeLaunchItem = item.action { return true }
-            guard var path = item.removedPath else { return true }
+            if case .removeLaunchItem = items[i].action { return true }
+            guard var path = paths[i] else { return true }
             while path.count > 1 {
                 path = (path as NSString).deletingLastPathComponent
                 if removed.contains(path) { return false }
             }
             return true
-        }
+        }.map { items[$0] }
     }
 
     func unticked() -> ResultItem {

@@ -129,6 +129,28 @@ extension TidyCoreTests {
         XCTAssertEqual(again.map(\.source), ["cli", nil])
     }
 
+    /// What was decoded is kept between two readings, and the command line tool writes to the same list from another process.
+    func testTheHistoryReadIsAlwaysTheOneSaved() throws {
+        let suites = (0..<2).map { _ in "TidyMacTests.\(UUID().uuidString)" }
+        let domains = try suites.map { try XCTUnwrap(UserDefaults(suiteName: $0)) }
+        let before = History.defaults
+        defer { History.defaults = before; for (suite, domain) in zip(suites, domains) { domain.removePersistentDomain(forName: suite) } }
+
+        History.defaults = domains[0]
+        History.recordMalwareScan(scanned: 1, threats: 0)
+        XCTAssertEqual(History.entries.map(\.scanned), [1])
+        XCTAssertEqual(History.entries.map(\.scanned), [1])
+        // Written by someone else, past `History`.
+        let other = [History.Entry(date: Date(), items: 0, scanned: 7), History.Entry(date: Date(), items: 0, scanned: 8)]
+        domains[0].set(try JSONEncoder().encode(other), forKey: History.key)
+        XCTAssertEqual(History.entries.map(\.scanned), [7, 8])
+        History.defaults = domains[1]
+        XCTAssertTrue(History.entries.isEmpty)
+        History.defaults = domains[0]
+        domains[0].removeObject(forKey: History.key)
+        XCTAssertTrue(History.entries.isEmpty)
+    }
+
     func testAnUninstallFromTheCommandLineIsRecordedAsSuchAndNeverAsksForAPassword() async throws {
         let suite = "TidyMacTests.\(UUID().uuidString)"
         let domain = try XCTUnwrap(UserDefaults(suiteName: suite))

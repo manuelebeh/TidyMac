@@ -4,12 +4,12 @@ extension SystemData {
     /// The measured parts without what Cleanup already found in the same folders, so that a file is not counted in System
     /// Data and among what can be recovered.
     public static func without(_ found: [ResultItem], in entries: [Entry], home: URL = Paths.home) -> [Entry] {
-        entries.map { entry in
+        let found = found.compactMap { item in item.url.map { (path: $0.standardizedFileURL.path, size: item.size ?? 0) } }
+        return entries.map { entry in
             guard let size = entry.size else { return entry }
             let folders = folders(entry.kind, home: home).map { $0.standardizedFileURL.path }
             let taken = found.reduce(Int64(0)) { sum, item in
-                guard let path = item.url?.standardizedFileURL.path, folders.contains(where: { path == $0 || path.hasPrefix($0 + "/") }) else { return sum }
-                return sum + (item.size ?? 0)
+                folders.contains { item.path == $0 || item.path.hasPrefix($0 + "/") } ? sum + item.size : sum
             }
             guard taken > 0 else { return entry }
             return Entry(kind: entry.kind, size: max(size - taken, 0), count: entry.count, removable: entry.removable, models: entry.models)

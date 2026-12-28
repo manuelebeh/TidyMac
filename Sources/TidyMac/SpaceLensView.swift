@@ -249,7 +249,7 @@ struct MapBlock: View {
     var body: some View {
         let node = tile.node, reason = map.reasons[node.url]
         let kind = reason?.kind ?? .yours, look = kind.look
-        let picked = map.picked == node.url, marked = map.marked[node.url] != nil, locked = map.protection(node.url) == .essential && kind == .system
+        let picked = map.picked == node.url, marked = map.marked[node.url] != nil, locked = kind == .system && map.protection(node.url) == .essential
         let size = map.sizeText(node)
         Button { animate(Motion.toggle) { map.picked = node.url } } label: {
             ZStack(alignment: .topLeading) {

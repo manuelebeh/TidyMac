@@ -114,6 +114,19 @@ extension TidyCoreTests {
         XCTAssertEqual(groups[0].items.first?.category, "ai-junk")
     }
 
+    /// The folder of each item is resolved once for the whole list: that must not mix up two folders.
+    func testItemsOfManyFoldersKeepTheirOrderAndTheirOwnFolder() throws {
+        let link = tmp.appendingPathComponent("link")
+        var items: [ResultItem] = []
+        for folder in ["a", "b", "real"] { for name in ["1", "2", "3"] { items.append(.file(try write("\(folder)/\(name)", 10))) } }
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: tmp.appendingPathComponent("real"))
+        let again = ["1", "2", "3"].map { ResultItem.file(link.appendingPathComponent($0)) }
+        XCTAssertEqual(ResultItem.distinct(items + again).map(\.id), items.map(\.id))
+        XCTAssertEqual(ResultItem.distinct(again + items).map(\.id), (again + items.prefix(6)).map(\.id))
+        let whole = ResultItem.file(tmp.appendingPathComponent("a"))
+        XCTAssertEqual(ResultItem.distinct(items + [whole]).map(\.id), (items.dropFirst(3) + [whole]).map(\.id))
+    }
+
     func testTheSameFolderThroughALinkIsOneItem() throws {
         let file = try write("real/blob", 10)
         let link = tmp.appendingPathComponent("link")

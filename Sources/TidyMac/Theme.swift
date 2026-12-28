@@ -97,17 +97,18 @@ enum Sounds {
     private static func play(_ name: String) { if GeneralSettings.playsSounds() { NSSound(named: name)?.play() } }
 }
 
-/// A loop driven by the clock instead of a repeating `withAnimation`. A repeating animation started in `onAppear`
-/// also animates every layout change in the same transaction, forever: the sidebar rows then drift up and down.
-/// `content` receives the phase (0..<1), which stays at 0 when motion is reduced.
-struct Cycle<Content: View>: View {
-    var period: Double
-    @ViewBuilder let content: (_ phase: Double) -> Content
+/// Keeps the last answer for as long as what it was worked out from stays the same. A view's body runs again for each
+/// change of anything it watches, a pointer passing over it included.
+@MainActor
+final class Memo<Key: Equatable, Value> {
+    private var last: (key: Key, value: Value)?
+    nonisolated init() {}
 
-    var body: some View {
-        TimelineView(.animation(paused: Motion.reduced)) { timeline in
-            content(Motion.reduced ? 0 : timeline.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: period) / period)
-        }
+    func callAsFunction(_ key: Key, _ work: () -> Value) -> Value {
+        if let last, last.key == key { return last.value }
+        let value = work()
+        last = (key, value)
+        return value
     }
 }
 
@@ -152,11 +153,15 @@ func shortPath(_ url: URL) -> String {
 private let demoHomeIsReal = FileManager.default.fileExists(atPath: SpaceLensDemo.home.path)
 
 /// "Today at 11:02", "17 December at 20:46".
-func dayAndTime(_ date: Date) -> String {
-    let format = DateFormatter()
-    format.dateStyle = .long; format.timeStyle = .short; format.doesRelativeDateFormatting = true
-    return format.string(from: date)
+@MainActor func dayAndTime(_ date: Date) -> String {
+    // Making one takes half a millisecond, and a log has a line for each file. TidyMac runs for weeks: a trip changes the hours.
+    dayAndTimeFormat("\(TimeZone.current.identifier) \(Locale.current.identifier)") {
+        let format = DateFormatter()
+        format.dateStyle = .long; format.timeStyle = .short; format.doesRelativeDateFormatting = true
+        return format
+    }.string(from: date)
 }
+@MainActor private let dayAndTimeFormat = Memo<String, DateFormatter>()
 
 /// "3 days ago", in the words of the person's language.
 func relative(_ date: Date, now: Date = Date()) -> String {

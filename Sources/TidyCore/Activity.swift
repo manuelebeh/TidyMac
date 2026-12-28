@@ -264,9 +264,17 @@ public enum History {
         if let d = try? JSONEncoder().encode(all) { defaults.set(d, forKey: key) }
     }
 
+    private static let decodedLock = NSLock()
+    nonisolated(unsafe) private static var decoded: (data: Data, entries: [Entry])?
+
+    /// The menu bar panel asks for them on every redraw, so what was decoded is kept for as long as what is saved is the same.
     public static var entries: [Entry] {
         guard let d = defaults.data(forKey: key) else { return [] }
-        return (try? JSONDecoder().decode([Entry].self, from: d)) ?? []
+        decodedLock.lock(); defer { decodedLock.unlock() }
+        if let decoded, decoded.data == d { return decoded.entries }
+        let entries = (try? JSONDecoder().decode([Entry].self, from: d)) ?? []
+        decoded = (d, entries)
+        return entries
     }
 }
 

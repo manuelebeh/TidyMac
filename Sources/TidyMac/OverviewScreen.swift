@@ -97,7 +97,7 @@ struct DiskPages: View {
             } else {
                 Button { app.scanEverything() } label: { Label("Scan Everything", systemImage: "viewfinder") }.buttonStyle(.secondary)
                 Button { app.askToCleanSafeItems() } label: { Label("Clean Safe Items", systemImage: "trash") }.buttonStyle(.primary)
-                    .disabled(app.safeItems.isEmpty || cleanup.isBusy)
+                    .disabled(app.safe.ids.isEmpty || cleanup.isBusy)
             }
         }
     }
@@ -122,7 +122,7 @@ struct DiskPages: View {
             } else if !wasScanned || cleanup.wholeGroups == nil {
                 Hero(figure: String(localized: "\(free) free"), detail: String(localized: "Run a scan to see what TidyMac can give back."), trailing: total)
             } else {
-                let safe = ResultItem.jointSize(app.safeItems)
+                let safe = app.safe.size
                 Hero(figure: String(localized: "\(free) free"), detail: safe > 0 ? String(localized: "TidyMac can give back \(formatSize(safe)) right away.") : String(localized: "Nothing left to clean without checking."), trailing: total)
             }
         case .system:
@@ -138,9 +138,23 @@ struct DiskPages: View {
 
     // MARK: Bar
 
+    /// What the shares of the disk are worked out from.
+    private struct SharesKey: Equatable {
+        let total, available, trash: Int64
+        let parts: [StorageBreakdown.Kind: Int64]
+        let results: Int
+        let page: Page, scanning: Bool
+    }
+    @State private var knownShares = Memo<SharesKey, DiskLayout.Shares>()
+
+    /// Asked for several times in each redraw, and the pointer over the bar redraws the page.
     private var shares: DiskLayout.Shares {
-        DiskLayout.shares(storage: disk.storage, parts: disk.parts, recoverable: foundItems, trash: overview.phase == .done ? overview.report?.trashed ?? 0 : 0,
-                          home: app.demo ? SpaceLensDemo.home : Paths.home)
+        let trash = overview.phase == .done ? overview.report?.trashed ?? 0 : 0
+        let key = SharesKey(total: disk.storage.total, available: disk.storage.available, trash: trash,
+                            parts: Dictionary(disk.parts.map { ($0.kind, $0.bytes) }, uniquingKeysWith: { _, last in last }), results: cleanup.foundVersion, page: page, scanning: scanning)
+        return knownShares(key) {
+            DiskLayout.shares(storage: disk.storage, parts: disk.parts, recoverable: foundItems, trash: trash, home: app.demo ? SpaceLensDemo.home : Paths.home)
+        }
     }
     private var systemSize: Int64 { shares.system }
 
@@ -154,7 +168,7 @@ struct DiskPages: View {
     }
 
     private var blocks: [DiskBar.Block] {
-        let shares = shares, safe = Set(app.safeItems.map(\.id))
+        let shares = shares, safe = app.safe.ids
         let pages: [StorageBreakdown.Kind: Module] = [.applications: .applications, .documents: .spaceLens, .media: .clutter, .photos: .spaceLens]
         let looks: [StorageBreakdown.Kind: DiskBar.Block.Look] = [
             .applications: .plain(DS.s1, text: .white), .documents: .plain(DS.s2, text: .white), .media: .plain(DS.s3, text: DS.onLight), .photos: .plain(DS.s4, text: DS.onLight),

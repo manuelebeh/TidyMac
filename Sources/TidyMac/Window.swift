@@ -8,6 +8,21 @@ struct RootView: View {
     @Environment(\.openWindow) private var openWindow
 
     var body: some View {
+        // macOS asks for the smallest size of what is in the window at every change. The scene fixes it, and a geometry reader
+        // answers without asking the pages: measured for that size, the sidebar made all its rows again each time.
+        GeometryReader { _ in content }
+        .font(DS.Text.body).foregroundStyle(DS.ink).tint(DS.accent)
+        .environment(\.still, app.stillRender).environment(\.demo, app.demo)
+        .defaultAppStorage(app.defaults)
+        .onAppear {
+            AppDelegate.mainWindowOpened()
+            // The menu bar panel lives outside SwiftUI's scenes and reopens the main window through this.
+            app.openMain = { [openWindow] in openWindow(id: "main") }
+        }
+        .task { if !app.stillRender { await app.disk.measure() } }
+    }
+
+    private var content: some View {
         HStack(spacing: 0) {
             Sidebar(app: app, disk: app.disk).frame(width: DS.Size.sidebar)
             Rectangle().fill(DS.line).frame(width: 1)
@@ -23,15 +38,6 @@ struct RootView: View {
         .ignoresSafeArea()
         .overlay { Overlays(app: app) }
         .animation(Motion.animation(Motion.page), value: pageID)
-        .font(DS.Text.body).foregroundStyle(DS.ink).tint(DS.accent)
-        .environment(\.still, app.stillRender).environment(\.demo, app.demo)
-        .defaultAppStorage(app.defaults)
-        .onAppear {
-            AppDelegate.mainWindowOpened()
-            // The menu bar panel lives outside SwiftUI's scenes and reopens the main window through this.
-            app.openMain = { [openWindow] in openWindow(id: "main") }
-        }
-        .task { if !app.stillRender { await app.disk.measure() } }
     }
 
     /// The Overview, System Data and Cleanup are one page to SwiftUI, so that the disk bar they share can zoom from one to

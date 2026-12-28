@@ -709,12 +709,13 @@ struct ProgressBar: View {
 /// A small turning ring. `ProgressView` is a native view, and keeps turning with reduced motion.
 struct Spinner: View {
     var size: CGFloat = 14
+    @Environment(\.still) private var still
     var body: some View {
-        Cycle(period: 0.8) { phase in
-            ZStack {
-                Circle().stroke(DS.fill2, lineWidth: 2)
-                Circle().trim(from: 0, to: 0.25).stroke(DS.accent, style: StrokeStyle(lineWidth: 2, lineCap: .round)).rotationEffect(.degrees(phase * 360 - 90))
-            }
+        ZStack {
+            Circle().stroke(DS.fill2, lineWidth: 2)
+            if still || Motion.reduced {
+                Circle().trim(from: 0, to: 0.25).stroke(DS.accent, style: StrokeStyle(lineWidth: 2, lineCap: .round)).rotationEffect(.degrees(-90))
+            } else { LoopLayer(loop: .ring) }
         }
         .frame(width: size, height: size).padding(1)
         .accessibilityLabel(Text("In progress"))
@@ -724,14 +725,11 @@ struct Spinner: View {
 /// Text that shimmers while what it says is going on.
 struct Shimmer: ViewModifier {
     let on: Bool
+    @Environment(\.still) private var still
     func body(content: Content) -> some View {
-        if on && !Motion.reduced {
+        if on && !still && !Motion.reduced {
             content.overlay {
-                Cycle(period: 1.6) { phase in
-                    LinearGradient(stops: [.init(color: .clear, location: 0.35), .init(color: DS.ink, location: 0.5), .init(color: .clear, location: 0.65)],
-                                   startPoint: UnitPoint(x: phase * 2.4 - 1.2, y: 0), endPoint: UnitPoint(x: phase * 2.4 - 0.2, y: 0))
-                }
-                .mask(content).accessibilityHidden(true).allowsHitTesting(false)
+                LoopLayer(loop: .letters).mask(content).accessibilityHidden(true).allowsHitTesting(false)
             }
         } else {
             content
@@ -748,14 +746,10 @@ struct Skeleton: View {
     var width: CGFloat?
     var height: CGFloat
     var radius: CGFloat = 4
+    @Environment(\.still) private var still
     var body: some View {
         RoundedRectangle(cornerRadius: radius, style: .continuous).fill(DS.fill2)
-            .overlay {
-                Cycle(period: 1.6) { phase in
-                    LinearGradient(stops: [.init(color: .clear, location: 0.3), .init(color: DS.card.opacity(Motion.reduced ? 0 : 0.6), location: 0.5), .init(color: .clear, location: 0.7)],
-                                   startPoint: UnitPoint(x: phase * 2.4 - 1.2, y: 0), endPoint: UnitPoint(x: phase * 2.4 - 0.2, y: 0))
-                }
-            }
+            .overlay { if !still, !Motion.reduced { LoopLayer(loop: .block) } }
             .clipShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
             .frame(width: width, height: height)
             .accessibilityHidden(true)

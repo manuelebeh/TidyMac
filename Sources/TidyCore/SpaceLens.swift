@@ -37,6 +37,17 @@ public enum SpaceLens {
         return last
     }
 
+    /// The Finder's name of each item in `folder`, by path. What was read so far when the task is cancelled: a folder can
+    /// hold thousands of files.
+    public static func names(in folder: URL) -> [String: String] {
+        var read: [String: String] = [:]
+        for child in Paths.children(folder, hidden: true) {
+            if Cancellation.isRequested { break }
+            read[child.path] = FileManager.default.displayName(atPath: child.path)
+        }
+        return read
+    }
+
     /// How long a read can stand still before it is taken for one waiting for the user's answer to a privacy prompt.
     public static let stallTime: Double = 5
 

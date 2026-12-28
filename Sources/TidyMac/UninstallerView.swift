@@ -230,13 +230,14 @@ struct UninstallerSheet: View {
     @ViewBuilder private var list: some View {
         let shown = shown
         if !loaded || waitsForSizes { skeleton } else if shown.isEmpty { empty } else {
+            let largest = shown.map(totalSize).max() ?? 1
             GeometryReader { geo in Scroller {
                 Group {
                     if layout == .list {
                         LazyVStack(spacing: 0) {
                             ForEach(Array(shown.enumerated()), id: \.element.id) { i, a in
                                 if i > 0 { Hairline() }
-                                AppListRow(app: a, size: measured.contains(a.url) ? totalSize(a) : nil, largest: shown.map(totalSize).max() ?? 1, meter: selected == nil ? nil : geo.size.width < 420 ? 36 : 90, selected: selected?.id == a.id) { toggle(a) }
+                                AppListRow(app: a, size: measured.contains(a.url) ? totalSize(a) : nil, largest: largest, meter: selected == nil ? nil : geo.size.width < 420 ? 36 : 90, selected: selected?.id == a.id) { toggle(a) }
                             }
                         }
                         .card()
