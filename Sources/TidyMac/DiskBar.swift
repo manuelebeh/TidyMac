@@ -95,7 +95,7 @@ struct DiskBar: View {
     /// A name is only written when it fits: the bubble says it otherwise.
     private func fits(_ block: Block, _ width: CGFloat) -> Bool {
         let longest = max(block.title.count, formatSize(block.bytes).count)
-        return width > max(50, CGFloat(longest) * 5.7 + 12)
+        return width > max(50, CGFloat(longest) * 5.5 + 12)
     }
 
     @ViewBuilder private func face(_ block: Block) -> some View {
