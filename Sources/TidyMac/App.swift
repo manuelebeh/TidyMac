@@ -75,6 +75,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        MoveOffer.inProgress ? .terminateCancel : .terminateNow
+    }
+
     /// An update that was downloaded in the background is swapped in once TidyMac has quit.
     func applicationWillTerminate(_ notification: Notification) {
         if !ProcessInfo.processInfo.arguments.contains("--demo"), GeneralSettings.installsUpdates() { UpdateInstaller.apply(relaunch: false) }

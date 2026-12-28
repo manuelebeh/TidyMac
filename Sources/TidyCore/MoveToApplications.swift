@@ -14,6 +14,21 @@ public enum MoveToApplications {
 
     public enum Failure: Error { case needsAdministrator }
 
+    /// `move`, through the administrator prompt when /Applications cannot be written. For the window: copying the app takes
+    /// a moment and the prompt stays open for as long as the person needs, so neither is waited for on the main thread.
+    @discardableResult
+    public static func install(_ bundle: URL, to applications: URL = URL(fileURLWithPath: "/Applications"),
+                               trash: @escaping @Sendable (URL) throws -> Void = { try FileManager.default.trashItem(at: $0, resultingItemURL: nil) },
+                               asAdministrator: @escaping @Sendable (URL, URL) throws -> URL = { try moveAsAdministrator($0, to: $1) }) async throws -> URL {
+        try await Cancellation.offload(stopsReaders: false) {
+            Result {
+                do { return try move(bundle, to: applications, trash: trash) } catch Failure.needsAdministrator {
+                    return try asAdministrator(bundle, applications)
+                }
+            }
+        }.get()
+    }
+
     /// Copies `bundle` into `applications`, sending an older copy there to the Trash first. The original is trashed when
     /// it can be (a disk image cannot), so the app is not left in two places. Tests pass their own `trash`.
     @discardableResult
