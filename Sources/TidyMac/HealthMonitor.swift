@@ -39,7 +39,7 @@ final class HealthMonitor: NSObject, ObservableObject, UNUserNotificationCenterD
         // "Notify when a drive is connected to the Mac".
         NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didMountNotification, object: nil, queue: .main) { note in
             guard let url = note.userInfo?[NSWorkspace.volumeURLUserInfoKey] as? URL else { return }
-            Task { @MainActor in self.announceMount(url) }
+            Task { @MainActor in await self.announceMount(url) }
         }
         // First check shortly after launch, so it does not compete with the window appearing.
         timer = Timer.scheduledTimer(withTimeInterval: Self.checkInterval, repeats: true) { _ in Task { @MainActor in await self.check() } }
@@ -163,8 +163,8 @@ final class HealthMonitor: NSObject, ObservableObject, UNUserNotificationCenterD
         try? await UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: "update:\(release.version)", content: content, trigger: nil))
     }
 
-    func announceMount(_ url: URL) {
-        guard let drive = SystemMonitor.externalDrives().first(where: { $0.url.standardizedFileURL == url.standardizedFileURL }),
+    func announceMount(_ url: URL) async {
+        guard let drive = await readInBackground({ SystemMonitor.externalDrives() })?.first(where: { $0.url.standardizedFileURL == url.standardizedFileURL }),
               !drive.isDiskImage else { return }
         for rule in Automations.onDriveConnected(Automations.load()) { Task { await AutomationRunner.shared.run(rule) } }
         guard HealthAlerts.Settings.load().driveConnected else { return }
@@ -173,8 +173,8 @@ final class HealthMonitor: NSObject, ObservableObject, UNUserNotificationCenterD
         content.body = String(localized: "\(FileSize.format(drive.available)) free of \(FileSize.format(drive.total)).")
         content.categoryIdentifier = "drive"
         content.userInfo = ["reveal": drive.url.path]
-        guard let center else { Log.alerts.notice("alert: \(content.title, privacy: .private) - \(content.body, privacy: .private)"); return }
-        center.add(UNNotificationRequest(identifier: "mount:\(drive.url.path)", content: content, trigger: nil))
+        guard center != nil else { Log.alerts.notice("alert: \(content.title, privacy: .private) - \(content.body, privacy: .private)"); return }
+        try? await UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: "mount:\(drive.url.path)", content: content, trigger: nil))
         // Its free space is checked right away rather than at the next minute, in the pass the menu shares.
         Task { await check() }
     }

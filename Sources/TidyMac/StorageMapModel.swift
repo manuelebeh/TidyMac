@@ -69,7 +69,20 @@ final class StorageMapModel: ObservableObject {
     /// The name the Finder gives it.
     func name(_ url: URL) -> String {
         if url == home { return String(localized: "Home Folder") }
-        return demo ? SpaceLensDemo.name(of: url) : FileManager.default.displayName(atPath: url.path)
+        guard !demo else { return SpaceLensDemo.name(of: url) }
+        if let known = names[url.path] { return known }
+        let name = FileManager.default.displayName(atPath: url.path)
+        names[url.path] = name
+        return name
+    }
+    /// By path. Every block asks for its name on every redraw, and the Finder's names are read from the disk.
+    private var names: [String: String] = [:]
+    private var naming: Task<Void, Never>?
+
+    /// Reads the names of a folder's items off the main thread, for the blocks to find them there.
+    private func readNames(in folder: URL) async {
+        let read = await readInBackground { SpaceLens.names(in: folder) }
+        if let read { names.merge(read) { _, new in new } }
     }
 
     // MARK: Measuring
@@ -77,10 +90,12 @@ final class StorageMapModel: ObservableObject {
     func measureAgain() { demoAnswered = true; measure() }
 
     func measure() {
-        task?.cancel()
+        task?.cancel(); naming?.cancel()
         guard let dir = folder else { return }
         loading = true; nodes = []; progress = 0
         if demo, !Motion.reduced || !demoRemoved.isEmpty { nodes = [] }
+        // On its own: the map does not wait for the names, a block reads its own until they are there.
+        if !demo { naming = Task { await readNames(in: dir) } }
         task = Task {
             if demo {
                 let count = SpaceLensDemo.children(of: dir, removed: demoRemoved).count

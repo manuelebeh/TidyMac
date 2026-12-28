@@ -14,7 +14,7 @@ final class MonitorModel: ObservableObject {
     @Published var storage = SystemMonitor.storage()
     @Published var memory = SystemMonitor.memory()
     @Published var cpu = SystemMonitor.cpu()
-    @Published var battery = SystemMonitor.battery()
+    @Published var battery = SystemMonitor.battery(waits: false)
     @Published var network = SystemMonitor.network()
     @Published var networkInfo: SystemMonitor.NetworkInfo?
     @Published var cpuHistory: [Double] = []
@@ -101,10 +101,9 @@ final class MonitorModel: ObservableObject {
     /// Cheap readings, every 2 s while the menu is open. Drives, Bluetooth and the connection info follow every 10 s,
     /// off the main thread: `system_profiler` and CoreWLAN take tens to hundreds of milliseconds.
     func refreshFast() {
-        storage = SystemMonitor.storage()
         memory = SystemMonitor.memory()
         cpu = SystemMonitor.cpu()
-        battery = SystemMonitor.battery()
+        battery = SystemMonitor.battery(waits: false)
         network = SystemMonitor.network()
         Self.append(cpu.load, to: &cpuHistory)
         Self.append(cpu.user, to: &cpuUserHistory)
@@ -114,6 +113,8 @@ final class MonitorModel: ObservableObject {
         let wantsConsumers = wantsConsumers, every10s = ticks % 5 == 0
         ticks += 1
         updateIssues()
+        // The free space is macOS's own estimate, which takes longer than a frame to come.
+        Task { if let read = await readInBackground({ SystemMonitor.storage() }) { storage = read; updateIssues() } }
         guard wantsConsumers || every10s else { return }
         Task {
             let r = await readInBackground {
@@ -168,7 +169,7 @@ final class MonitorModel: ObservableObject {
         for _ in 0..<12 { refreshFast(); usleep(150_000) }
         consumers = SystemMonitor.consumers(); bluetooth = SystemMonitor.bluetoothDevices(); driveHealth = SystemMonitor.driveHealth()
         drives = SystemMonitor.externalDrives(); networkInfo = SystemMonitor.networkInfo(); trash = TrashSize.shared.read()
-        hungApps = HungApps.current(); machine = SystemMonitor.machineName()
+        hungApps = HungApps.current(); machine = SystemMonitor.machineName(); storage = SystemMonitor.storage(); battery = SystemMonitor.battery()
         health = MacHealth.current(hasFullDiskAccess: Permissions.hasFullDiskAccess, screenCleaningDue: ScreenCleaningSession.reminderDue,
                                    driveHealth: driveHealth, trash: trash)
         updateIssues()
@@ -439,7 +440,7 @@ struct TrayView: View {
         .animation(Motion.animation(Motion.push), value: monitor.visibleIssues.map(\.id))
     }
 
-    private var safeSize: Int64 { ResultItem.jointSize(app.safeItems) }
+    private var safeSize: Int64 { app.safe.size }
     private var foundSize: Int64 { (cleanup.wholeGroups ?? []).reduce(0) { $0 + $1.totalSize } }
 
     private var top: some View {

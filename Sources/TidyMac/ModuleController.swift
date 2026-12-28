@@ -10,16 +10,21 @@ final class ModuleController: ObservableObject {
     let actions: SystemActions
     /// Set while the page shows one of its tools (System Junk, Login Items...) instead of everything it looks at.
     /// Back at the intro the page is whole again.
-    @Published private(set) var tool: Tool?
+    @Published private(set) var tool: Tool? { didSet { foundVersion += 1 } }
     @Published var phase: Phase = .intro {
         didSet {
+            foundVersion += 1
             if phase == .intro { tool = nil }
             if phase == .done { cleanedAt = Date() }
         }
     }
     @Published var current = ""
-    @Published var groups: [ResultGroup] = []
-    @Published var selected: Set<String> = []
+    @Published var groups: [ResultGroup] = [] { didSet { foundVersion += 1 } }
+    @Published var selected: Set<String> = [] { didSet { version += 1 } }
+    /// Changes with the results and with what is ticked: what a view works out from them holds until then.
+    private(set) var version = 0
+    /// Changes with the results alone: ticking a box leaves it as it is.
+    private(set) var foundVersion = 0 { didSet { version += 1 } }
     @Published var report: ActionReport?
     /// Running apps that hold files about to be removed; non-empty shows the quit sheet.
     @Published var appsToQuit: [NSRunningApplication] = []
@@ -39,7 +44,7 @@ final class ModuleController: ObservableObject {
     enum LoginItems { case unread, reading, read }
 
     /// The whole page's results, kept while it shows one tool.
-    private var whole: (groups: [ResultGroup], selected: Set<String>, withoutAccess: Bool)?
+    private var whole: (groups: [ResultGroup], selected: Set<String>, withoutAccess: Bool)? { didSet { foundVersion += 1 } }
     private var task: Task<Void, Never>?
     private var pending: [ResultItem] = []
     /// The report `pending` completes, when it is a second try.
@@ -68,7 +73,9 @@ final class ModuleController: ObservableObject {
     var wholeSelected: Set<String> { tool == nil ? selected : whole?.selected ?? [] }
 
     var selectedItems: [ResultItem] { ResultItem.distinct(groups.flatMap(\.items).filter { selected.contains($0.id) }) }
-    var selectedSize: Int64 { ResultItem.jointSize(selectedItems) }
+    /// Only shown, several times in each redraw. `selectedItems`, which a removal starts from, is read again every time.
+    var selectedSize: Int64 { sized(version) { ResultItem.jointSize(selectedItems) } }
+    private let sized = Memo<Int, Int64>()
     var totalSize: Int64 { groups.reduce(0) { $0 + $1.totalSize } }
 
     // MARK: Scanning
@@ -213,15 +220,15 @@ final class ModuleController: ObservableObject {
     }
 
     private func fold(_ gone: [ResultItem]) async {
-        let ids = gone.map(\.id)
-        taken = groups.flatMap { g in g.items.filter { ids.contains($0.id) }.map { (g, $0, selected.contains($0.id)) } }
+        let ids = gone.map(\.id), all = Set(ids)
+        taken = groups.flatMap { g in g.items.filter { all.contains($0.id) }.map { (g, $0, selected.contains($0.id)) } }
         // A long list goes in a second and a half, whatever its length.
         let shown = Motion.reduced ? 0 : min(ids.count, 12)
         for id in ids.prefix(shown) {
             animate(Motion.fold) { drop([id]) }
             try? await Task.sleep(nanoseconds: UInt64(max(70, min(190, 1_500 / max(shown, 1)))) * 1_000_000)
         }
-        drop(Set(ids))
+        drop(all)
     }
 
     private func drop(_ ids: Set<String>) {

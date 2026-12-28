@@ -339,6 +339,17 @@ final class AppState: ObservableObject {
         return SafeCleanup.items(in: cleanup.wholeGroups ?? []).filter { ticked.contains($0.id) }
     }
 
+    /// `safeItems` as the window shows them, several times in each redraw.
+    var safe: (ids: Set<String>, size: Int64) {
+        safeShown(cleanup.version) {
+            let ticked = cleanup.wholeSelected
+            let items = safeFound(cleanup.foundVersion) { SafeCleanup.items(in: cleanup.wholeGroups ?? []) }.filter { ticked.contains($0.id) }
+            return (Set(items.map(\.id)), ResultItem.jointSize(items))
+        }
+    }
+    private let safeFound = Memo<Int, [ResultItem]>()
+    private let safeShown = Memo<Int, (ids: Set<String>, size: Int64)>()
+
     /// Asks before cleaning what is safe. The Dock's menu and the menu bar come through here too: nothing cleans on its own.
     func askToCleanSafeItems() {
         let items = safeItems

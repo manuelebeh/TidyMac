@@ -19,7 +19,7 @@ final class HealthModel: ObservableObject {
         self.demo = demo; self.strained = strained
         memory = demo ? Demo.memory(strained: strained) : SystemMonitor.memory()
         cpu = demo ? Demo.cpu(strained: strained) : SystemMonitor.cpu()
-        battery = demo ? Demo.battery(strained: strained) : SystemMonitor.battery()
+        battery = demo ? Demo.battery(strained: strained) : SystemMonitor.battery(waits: false)
         guard demo else { return }
         consumers = Array(Demo.consumers.prefix(4)); machine = "MacBook Pro"
         apps = (Demo.apps.count, Demo.installedApps().filter { $0.isUnused() }.count)
@@ -37,7 +37,7 @@ final class HealthModel: ObservableObject {
         async let slow: Void = loadOnce()
         while !Task.isCancelled {
             if Self.windowIsSeen {
-                animate(Motion.gauge) { memory = SystemMonitor.memory(); cpu = SystemMonitor.cpu(); battery = SystemMonitor.battery() }
+                animate(Motion.gauge) { memory = SystemMonitor.memory(); cpu = SystemMonitor.cpu(); battery = SystemMonitor.battery(waits: false) }
                 if let found = await readInBackground({ SystemMonitor.consumers() }) { consumers = Array(found.sorted { $0.memory > $1.memory }.prefix(4)) }
                 _ = await readInBackground { TrashSize.shared.read() }
             }
