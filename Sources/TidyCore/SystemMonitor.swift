@@ -28,22 +28,30 @@ public enum SystemMonitor {
         public var pressure: String { pressureLevel >= 4 ? String(localized: "Critical") : pressureLevel >= 2 ? String(localized: "High") : String(localized: "Normal") }
     }
 
+    /// Kept: each call of `mach_host_self` adds a reference to the port, which nothing gives back.
+    private static let host = mach_host_self()
+
+    /// Close to Activity Monitor's "available": free, inactive and purgeable. Speculative pages are already counted as
+    /// free (`mach/vm_statistics.h`).
+    static func availablePages(_ stats: vm_statistics64) -> Int64 {
+        Int64(stats.free_count) + Int64(stats.inactive_count) + Int64(stats.purgeable_count)
+    }
+
     public static func memory() -> Memory {
         var stats = vm_statistics64()
         var count = mach_msg_type_number_t(MemoryLayout<vm_statistics64>.size / MemoryLayout<integer_t>.size)
         _ = withUnsafeMutablePointer(to: &stats) {
-            $0.withMemoryRebound(to: integer_t.self, capacity: Int(count)) { host_statistics64(mach_host_self(), HOST_VM_INFO64, $0, &count) }
+            $0.withMemoryRebound(to: integer_t.self, capacity: Int(count)) { host_statistics64(host, HOST_VM_INFO64, $0, &count) }
         }
         // Not `vm_kernel_page_size`, a global Swift 6 refuses, nor `getpagesize`, which says 4096 under Rosetta.
         var pageSize = vm_size_t()
-        host_page_size(mach_host_self(), &pageSize)
+        host_page_size(host, &pageSize)
         let page = Int64(pageSize)
         let total = Int64(ProcessInfo.processInfo.physicalMemory)
         let active = Int64(stats.active_count) * page
         let wired = Int64(stats.wire_count) * page
         let compressed = Int64(stats.compressor_page_count) * page
-        // Same notion as Activity Monitor's "available": free + inactive + purgeable + speculative.
-        let available = Int64(stats.free_count + stats.inactive_count + stats.purgeable_count + stats.speculative_count) * page
+        let available = availablePages(stats) * page
 
         var swap = xsw_usage(); var swapSize = MemoryLayout<xsw_usage>.size
         sysctlbyname("vm.swapusage", &swap, &swapSize, nil, 0)
@@ -59,33 +67,40 @@ public enum SystemMonitor {
         public var load: Double { user + system }
     }
 
-    /// Previous tick counters, so each call reports load since the last call.
-    nonisolated(unsafe) private static var lastTicks: (user: UInt64, system: UInt64, idle: UInt64, nice: UInt64)?
+    /// The counters of every processor at the previous call, so that each call reports load since then.
+    nonisolated(unsafe) private static var lastTicks: [UInt32] = []
     private static let tickLock = NSLock()
 
     public static func cpu() -> CPU {
         var info: processor_info_array_t?
         var infoCount: mach_msg_type_number_t = 0
         var cpus: natural_t = 0
-        var t = (user: UInt64(0), system: UInt64(0), idle: UInt64(0), nice: UInt64(0))
-        if host_processor_info(mach_host_self(), PROCESSOR_CPU_LOAD_INFO, &cpus, &info, &infoCount) == KERN_SUCCESS, let info {
-            for i in 0..<Int(cpus) {
-                let base = Int(CPU_STATE_MAX) * i
-                t.user += UInt64(info[base + Int(CPU_STATE_USER)])
-                t.system += UInt64(info[base + Int(CPU_STATE_SYSTEM)])
-                t.idle += UInt64(info[base + Int(CPU_STATE_IDLE)])
-                t.nice += UInt64(info[base + Int(CPU_STATE_NICE)])
-            }
+        var now: [UInt32] = []
+        if host_processor_info(host, PROCESSOR_CPU_LOAD_INFO, &cpus, &info, &infoCount) == KERN_SUCCESS, let info {
+            now = ticks(UnsafeBufferPointer(start: info, count: Int(infoCount)))
             vm_deallocate(mach_task_self_, vm_address_t(bitPattern: info), vm_size_t(infoCount) * vm_size_t(MemoryLayout<integer_t>.stride))
         }
         tickLock.lock()
-        let prev = lastTicks ?? (0, 0, 0, 0)
-        lastTicks = t
+        let before = lastTicks
+        lastTicks = now
         tickLock.unlock()
-        let du = Double(t.user &- prev.user + t.nice &- prev.nice), ds = Double(t.system &- prev.system), di = Double(t.idle &- prev.idle)
-        let sum = max(du + ds + di, 1)
+        let load = Self.load(now, since: before)
+        return CPU(user: load.user, system: load.system, idle: load.idle, uptime: uptime())
+    }
 
-        return CPU(user: du / sum, system: ds / sum, idle: di / sum, uptime: uptime())
+    /// The kernel counts in 32 bits without a sign and hands the counters out as signed numbers: past half of them, after
+    /// some 248 days without a restart, they look negative.
+    static func ticks(_ info: some Sequence<integer_t>) -> [UInt32] { info.map { UInt32(bitPattern: $0) } }
+
+    /// The share of time spent in each state between two readings, `CPU_STATE_MAX` counters per processor. Each counter
+    /// starts again from zero on its own, so they are subtracted one by one, and only then added up.
+    static func load(_ now: [UInt32], since before: [UInt32]) -> (user: Double, system: Double, idle: Double) {
+        let before = before.count == now.count ? before : [UInt32](repeating: 0, count: now.count)
+        var spent = [Double](repeating: 0, count: Int(CPU_STATE_MAX))
+        for i in now.indices { spent[i % spent.count] += Double(now[i] &- before[i]) }
+        let user = spent[Int(CPU_STATE_USER)] + spent[Int(CPU_STATE_NICE)], system = spent[Int(CPU_STATE_SYSTEM)], idle = spent[Int(CPU_STATE_IDLE)]
+        let sum = max(user + system + idle, 1)
+        return (user / sum, system / sum, idle / sum)
     }
 
     public static func uptime() -> TimeInterval {
