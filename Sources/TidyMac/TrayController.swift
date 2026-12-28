@@ -94,9 +94,21 @@ final class TrayController: NSObject {
         host.rootView = AnyView(EmptyView())
     }
 
+    /// Whether a click seen outside TidyMac is on its menu bar item. macOS can draw the item in another process, and then
+    /// reports the press as a click elsewhere: closing on it would let `toggle`, which follows, open the panel again.
+    /// `NSMouseInRect` counts the top row of the screen, where the pointer stops when it is thrown at the menu bar.
+    static func isOnItem(_ point: NSPoint, frame: NSRect?) -> Bool {
+        frame.map { NSMouseInRect(point, $0, false) } ?? false
+    }
+
     private func watchOutsideClicks() {
-        if let global = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown], handler: { [weak self] _ in
-            MainActor.assumeIsolated { self?.close() }
+        if let global = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown], handler: { [weak self] event in
+            // Without a window, an event's location is on the screen.
+            let point = event.locationInWindow
+            MainActor.assumeIsolated {
+                guard let self, !Self.isOnItem(point, frame: self.item.button?.window?.frame) else { return }
+                self.close()
+            }
         }) { monitors.append(global) }
         if let local = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown, .keyDown], handler: { [weak self] event in
             let escape = event.type == .keyDown && event.keyCode == 53
