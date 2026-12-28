@@ -179,6 +179,46 @@ final class WindowTests: XCTestCase {
         XCTAssertGreaterThan(seen.count, 50)
     }
 
+    // MARK: Clicks
+
+    /// Buttons only answer in a window that has the keyboard, which one without a title refuses.
+    private final class KeyWindow: NSWindow { override var canBecomeKey: Bool { true }; override var isKeyWindow: Bool { true } }
+
+    /// What a zoom moves out of view must not catch the clicks meant for the sidebar: a clipped view still does.
+    func testEveryPageLeadsBackToTheOverview() async throws {
+        let app = AppState(demo: true)
+        let host = NSHostingView(rootView: RootView(app: app).frame(width: 1180, height: 760))
+        let window = KeyWindow(contentRect: NSRect(x: -4000, y: -4000, width: 1180, height: 760), styleMask: [.borderless], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = host
+        window.orderFrontRegardless()
+        defer { window.orderOut(nil); window.contentView = nil }
+        func click(_ x: CGFloat, _ y: CGFloat) async throws {
+            for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+                let event = try XCTUnwrap(NSEvent.mouseEvent(with: type, location: NSPoint(x: x, y: 760 - y), modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                                                             windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: type == .leftMouseDown ? 1 : 0))
+                window.sendEvent(event)
+                try await Task.sleep(nanoseconds: 60_000_000)
+            }
+        }
+        for page in Sidebar.pages where page != .smartCare {
+            // The row of the Overview, from one end to the other on the page that zooms.
+            for x in (page == .cleanup ? [30, 110, 195] : [110]) as [CGFloat] {
+                app.go(page)
+                try await Task.sleep(nanoseconds: 800_000_000)
+                try await click(x, 145)
+                XCTAssertEqual(app.module, .smartCare, "\(page): a click at \(x) did not reach the Overview")
+            }
+        }
+        // System Data zooms the same bar, on the Overview itself.
+        app.go(.smartCare)
+        app.showsSystemData = true
+        try await Task.sleep(nanoseconds: 800_000_000)
+        try await click(110, 145)
+        XCTAssertFalse(app.showsSystemData, "a click on the Overview did not leave System Data")
+        XCTAssertEqual(app.module, .smartCare, "a click on the Overview went through to the bar")
+    }
+
     // MARK: Names
 
     /// A symbol macOS does not have draws nothing and says nothing.

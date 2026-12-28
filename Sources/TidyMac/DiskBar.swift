@@ -86,6 +86,8 @@ struct DiskBar: View {
         .opacity(hovered == nil || isLit(block) || sweep != nil ? 1 : 0.32)
         .animation(Motion.animation(Motion.fade), value: hovered)
         .offset(x: place.start * width)
+        // Clipping hides what the zoom moved away, over the sidebar for instance, but leaves it under the pointer.
+        .allowsHitTesting(place.isInView)
         .accessibilityLabel(Text(verbatim: "\(block.title), \(formatSize(block.bytes))" + (block.note.map { ", \($0)" } ?? "")))
         .accessibilityHidden(!place.isInView || block.bytes == 0)
     }
