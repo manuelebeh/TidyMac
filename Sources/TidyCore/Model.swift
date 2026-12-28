@@ -328,7 +328,7 @@ public func withDeadline<T: Sendable>(_ seconds: Double, _ work: @escaping @Send
             guard race.install(cont) else { return }
             DispatchQueue.global(qos: .userInitiated).async { race.finish(Cancellation.with(token, work)) }
             DispatchQueue.global().asyncAfter(deadline: .now() + seconds) {
-                if race.giveUp() { Deadlines.missed(); token.cancel() }
+                if race.giveUp(first: Deadlines.missed) { token.cancel() }
             }
         }
     } onCancel: {
@@ -359,13 +359,14 @@ private final class DeadlineRace<T: Sendable>: @unchecked Sendable {
         cont?.resume(returning: value)
     }
 
-    /// True when this is what ended the wait.
-    func giveUp() -> Bool {
+    /// True when this is what ended the wait. `first` then runs before the wait ends, so that whoever waited finds it done.
+    func giveUp(first before: () -> Void = {}) -> Bool {
         lock.lock()
         let first = !settled
         let cont = first ? continuation : nil
         settled = true
         lock.unlock()
+        if first { before() }
         cont?.resume(returning: nil)
         return first
     }
