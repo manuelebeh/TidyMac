@@ -38,6 +38,77 @@ final class SystemReadingsTests: XCTestCase {
         XCTAssertEqual([load.user, load.system, load.idle], [0, 0, 0])
     }
 
+    /// The menu bar panel and the Overview read on timers of their own: one can come a tick after the other.
+    func testAReadingRightAfterAnotherIsNotMadeOfAHandfulOfTicks() {
+        var meter = SystemMonitor.LoadMeter()
+        _ = meter.read(ticks(1_000, 1_000, 8_000) + ticks(1_000, 1_000, 8_000))
+        let panel = meter.read(ticks(1_060, 1_020, 8_120) + ticks(1_060, 1_020, 8_120))
+        XCTAssertEqual(panel.user, 0.3, accuracy: 0.001)
+        // One tick later, and it was the system's.
+        let overview = meter.read(ticks(1_060, 1_021, 8_120) + ticks(1_060, 1_020, 8_120))
+        XCTAssertEqual([overview.user, overview.system, overview.idle], [panel.user, panel.system, panel.idle])
+    }
+
+    /// The ticks of a reading that came too soon belong to the next one, however many readers there are: the load of a
+    /// reader that keeps asking still follows the Mac.
+    func testTicksOfAReadingTooSoonAreCountedInTheNextOne() {
+        var meter = SystemMonitor.LoadMeter()
+        _ = meter.read(ticks(0, 0, 1_000))
+        for tick in 1..<50 as Range<UInt32> { XCTAssertEqual(meter.read(ticks(tick, 0, 1_000)).idle, 1) }
+        let load = meter.read(ticks(50, 0, 1_050))
+        XCTAssertEqual(load.user, 0.5, accuracy: 0.001)
+        XCTAssertEqual(load.idle, 0.5, accuracy: 0.001)
+    }
+
+    /// The kernel refused once: the load is not zero for that, and the next one is not the average since the Mac started.
+    func testAFailedReadingKeepsTheLastLoad() {
+        var meter = SystemMonitor.LoadMeter()
+        _ = meter.read(ticks(0, 0, 1_000))
+        _ = meter.read(ticks(100, 0, 1_100))
+        XCTAssertEqual(meter.read([]).user, 0.5, accuracy: 0.001)
+        XCTAssertEqual(meter.read(ticks(300, 0, 1_100)).user, 1, accuracy: 0.001)
+    }
+
+    /// A Mac on for ten days, idle nearly all along: that is not how it is now.
+    func testTheFirstReadingIsNotTheAverageSinceTheMacStarted() {
+        var meter = SystemMonitor.LoadMeter()
+        XCTAssertEqual(meter.read(ticks(9_000_000, 1_000_000, 76_000_000)).user, 0)
+        XCTAssertFalse(meter.isRecent)
+        XCTAssertEqual(meter.read(ticks(9_000_045, 1_000_005, 76_000_000)).user, 0.9, accuracy: 0.001)
+        XCTAssertTrue(meter.isRecent)
+    }
+
+    /// The panel opened again after an hour: the last load stays until there is a new one, not the average of the hour.
+    func testAReadingLongAfterTheLastOneStartsAgain() {
+        var meter = SystemMonitor.LoadMeter()
+        _ = meter.read(ticks(0, 0, 1_000))
+        XCTAssertEqual(meter.read(ticks(100, 0, 1_100)).user, 0.5, accuracy: 0.001)
+        XCTAssertEqual(meter.read(ticks(100, 0, 361_100)).user, 0.5, accuracy: 0.001)
+        XCTAssertFalse(meter.isRecent)
+        XCTAssertEqual(meter.read(ticks(190, 0, 361_110)).user, 0.9, accuracy: 0.001)
+        XCTAssertTrue(meter.isRecent)
+    }
+
+    /// The real counters: without them there would never be a load.
+    func testThisMacHasALoadWithinSeconds() {
+        let end = Date().addingTimeInterval(5)
+        var cpu = SystemMonitor.cpu()
+        while !cpu.isRecent, Date() < end { usleep(100_000); cpu = SystemMonitor.cpu() }
+        XCTAssertTrue(cpu.isRecent)
+        XCTAssertEqual(cpu.user + cpu.system + cpu.idle, 1, accuracy: 0.01)
+    }
+
+    /// The real counters, read by two readers in turn. A pair can still fall on both sides of the half second, but not two
+    /// pairs in a row of so few.
+    func testTwoReadersOfThisMacGetTheSameLoad() {
+        let same = (0..<5).filter { _ in
+            usleep(20_000)
+            let panel = SystemMonitor.cpu(), overview = SystemMonitor.cpu()
+            return panel.user == overview.user && panel.system == overview.system
+        }
+        XCTAssertGreaterThanOrEqual(same.count, 4)
+    }
+
     /// `mach/vm_statistics.h`: speculative pages are already in `free_count`.
     func testSpeculativePagesAreCountedOnce() {
         var stats = vm_statistics64()

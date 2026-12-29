@@ -13,7 +13,7 @@ final class MonitorModel: ObservableObject {
 
     @Published var storage = SystemMonitor.storage()
     @Published var memory = SystemMonitor.memory()
-    @Published var cpu = SystemMonitor.cpu()
+    @Published var cpu = ProcessorLoad.shared.cpu
     @Published var battery = SystemMonitor.battery(waits: false)
     @Published var network = SystemMonitor.network()
     @Published var networkInfo: SystemMonitor.NetworkInfo?
@@ -52,7 +52,9 @@ final class MonitorModel: ObservableObject {
 
     init(background: Bool = true, demo: Bool = false) {
         actions = SystemActions(demo: demo)
-        if demo { loadDemo() } else if background { startBackground() }
+        guard !demo else { loadDemo(); return }
+        ProcessorLoad.shared.$cpu.assign(to: &$cpu)
+        if background { startBackground() }
     }
 
     /// The readings of a made-up Mac. Nothing refreshes them.
@@ -106,12 +108,14 @@ final class MonitorModel: ObservableObject {
     /// off the main thread: `system_profiler` and CoreWLAN take tens to hundreds of milliseconds.
     func refreshFast() {
         memory = SystemMonitor.memory()
-        cpu = SystemMonitor.cpu()
+        ProcessorLoad.shared.refresh()
         battery = SystemMonitor.battery(waits: false)
         network = SystemMonitor.network()
-        Self.append(cpu.load, to: &cpuHistory)
-        Self.append(cpu.user, to: &cpuUserHistory)
-        Self.append(cpu.system, to: &cpuSystemHistory)
+        if cpu.isRecent {
+            Self.append(cpu.load, to: &cpuHistory)
+            Self.append(cpu.user, to: &cpuUserHistory)
+            Self.append(cpu.system, to: &cpuSystemHistory)
+        }
         Self.append(network.download, to: &downloadHistory)
         Self.append(network.upload, to: &uploadHistory)
         let wantsConsumers = wantsConsumers, every10s = ticks % 5 == 0

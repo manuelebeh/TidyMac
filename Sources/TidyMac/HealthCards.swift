@@ -1,3 +1,4 @@
+import Combine
 import SwiftUI
 import TidyCore
 
@@ -13,14 +14,18 @@ final class HealthModel: ObservableObject {
     @Published private(set) var machine = "Mac"
     /// How many apps there are, and how many were not opened for six months.
     @Published private(set) var apps: (count: Int, unused: Int)?
+    private var following: AnyCancellable?
     var hasLoaded: Bool { health != nil }
 
     init(demo: Bool, strained: Bool = false, calm: Bool = false) {
         self.demo = demo; self.strained = strained
         memory = demo ? Demo.memory(strained: strained) : SystemMonitor.memory()
-        cpu = demo ? Demo.cpu(strained: strained) : SystemMonitor.cpu()
+        cpu = demo ? Demo.cpu(strained: strained) : ProcessorLoad.shared.cpu
         battery = demo ? Demo.battery(strained: strained) : SystemMonitor.battery(waits: false)
-        guard demo else { return }
+        guard demo else {
+            following = ProcessorLoad.shared.$cpu.dropFirst().sink { [weak self] cpu in animate(Motion.gauge) { self?.cpu = cpu } }
+            return
+        }
         consumers = Array(Demo.consumers.prefix(4)); machine = "MacBook Pro"
         apps = (Demo.apps.count, Demo.installedApps().filter { $0.isUnused() }.count)
         health = calm ? MacHealth(recommendations: []) : Demo.health(strained: strained)
@@ -35,15 +40,26 @@ final class HealthModel: ObservableObject {
     func follow() async {
         guard !demo else { return }
         async let slow: Void = loadOnce()
+        // The page is appearing, even if its window does not count as seen yet.
+        ProcessorLoad.shared.refresh()
         while !Task.isCancelled {
             if Self.windowIsSeen {
-                animate(Motion.gauge) { memory = SystemMonitor.memory(); cpu = SystemMonitor.cpu(); battery = SystemMonitor.battery(waits: false) }
+                ProcessorLoad.shared.refresh()
+                animate(Motion.gauge) { memory = SystemMonitor.memory(); battery = SystemMonitor.battery(waits: false) }
                 if let found = await readInBackground({ SystemMonitor.consumers() }) { consumers = Array(found.sorted { $0.memory > $1.memory }.prefix(4)) }
                 _ = await readInBackground { TrashSize.shared.read() }
             }
             try? await Task.sleep(nanoseconds: 3_000_000_000)
         }
         await slow
+    }
+
+    /// The window comes back from the Dock or from behind another one: the load is read now, not at the next turn of `follow`.
+    /// Told of it by the Dock, the window is still on its way: it does not count as visible yet, and nothing more is said
+    /// once it has arrived.
+    func windowChanged(_ window: NSWindow?) {
+        guard !demo, let window, window.styleMask.contains(.titled), window.occlusionState.contains(.visible) else { return }
+        ProcessorLoad.shared.refresh()
     }
 
     private func loadOnce() async {
