@@ -26,6 +26,8 @@ final class MonitorModel: ObservableObject {
     @Published var uploadHistory: [Double] = []
     @Published var trash: TrashSize.Reading?
     @Published var health: MacHealth?
+    /// Without a size, whether the Trash cannot be read or was not yet: the first pass brings `health` with it.
+    var trashIsUnreadable: Bool { trash == nil && health != nil }
     @Published var hungApps: [NSRunningApplication] = []
     /// The apps named in the pending "Force Quit" confirmation.
     @Published var confirmingForceQuit: [ForceQuit.Target]?
@@ -42,7 +44,7 @@ final class MonitorModel: ObservableObject {
     @Published var ejecting: Set<String> = []
     @Published var ejectMessage: String?
     @Published private(set) var ejectFailed = false
-    /// Top Consumers are only read while the Memory or CPU details are open.
+    /// Top Consumers are only kept up to date while the Memory or CPU details are open.
     var wantsConsumers = false
     private var fastTimer: Timer?
     private var following: AnyCancellable?
@@ -91,12 +93,14 @@ final class MonitorModel: ObservableObject {
         if machine == "Mac" { Task { if let name = await readInBackground({ SystemMonitor.machineName() }) { machine = name } } }
         refreshFast()
         refreshSlow()
+        // Ready for the first time the Memory or CPU details are opened. Later on, the last ones are shown meanwhile.
+        if consumers.isEmpty { readConsumers() }
         fastTimer?.invalidate()
         fastTimer = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { _ in Task { @MainActor in self.refreshFast() } }
         fastTimer?.tolerance = 0.4
     }
 
-    func stop() { fastTimer?.invalidate(); fastTimer = nil; confirmingForceQuit = nil }
+    func stop() { fastTimer?.invalidate(); fastTimer = nil; confirmingForceQuit = nil; wantsConsumers = false }
 
     /// Cheap readings, every 2 s while the menu is open. Drives, Bluetooth and the connection info follow every 10 s,
     /// off the main thread: `system_profiler` and CoreWLAN take tens to hundreds of milliseconds.
@@ -183,15 +187,26 @@ final class MonitorModel: ObservableObject {
     func loadConsumers() {
         guard !demo else { return }
         wantsConsumers = true
+        readConsumers()
+    }
+
+    private func readConsumers() {
         Task { if let found = await readInBackground({ SystemMonitor.consumers() }) { consumers = found } }
+    }
+
+    /// The app of a row, or nil when it has quit, even if another one has its number now.
+    static func app(of c: SystemMonitor.Consumer) -> NSRunningApplication? {
+        guard let pid = c.pid, let app = NSRunningApplication(processIdentifier: pid), c.isApp(at: app.bundleURL) else { return nil }
+        return app
     }
 
     /// Quit and Force Quit are offered for apps; plain processes are left alone.
     func quit(_ c: SystemMonitor.Consumer, force: Bool) {
         guard !demo else { consumers.removeAll { $0.id == c.id }; return }
-        guard let pid = c.pid, let app = NSRunningApplication(processIdentifier: pid) else { return }
+        guard let app = Self.app(of: c) else { return readConsumers() }
         actions.quit(app, force: force)
-        Task { try? await Task.sleep(for: .seconds(1.5)); loadConsumers() }
+        // Not once the details were left: nothing would stop the readings.
+        Task { try? await Task.sleep(for: .seconds(1.5)); if wantsConsumers { readConsumers() } }
     }
 
     /// "Force Quit All" on the Non-responsive applications issue. `hungApps` can be a minute old, so it is read again
@@ -392,9 +407,12 @@ struct TrayView: View {
         .environment(\.demo, app.demo)
         .onAppear { monitor.start(); Task { await app.checkTrash() } }
         .onDisappear { monitor.stop(); detail = nil }
-        .onChange(of: detail) { card in
-            monitor.wantsConsumers = card == .memory || card == .cpu
-            if monitor.wantsConsumers { monitor.loadConsumers() }
+        .task(id: detail) {
+            monitor.wantsConsumers = false
+            guard detail == .memory || detail == .cpu else { return }
+            // Once the slide is over: a reading that came during it drew the old and the new values over each other.
+            guard (try? await Task.sleep(for: .seconds(Motion.pushTime))) != nil else { return }
+            monitor.loadConsumers()
         }
         .onChange(of: contentHeight) { _ in fitWindow() }
     }
@@ -500,7 +518,7 @@ struct TrayView: View {
         out.append(Line(id: .drives, symbol: "externaldrive", title: String(localized: "External Drives"),
                         value: drives.isEmpty ? String(localized: "None") : full > 0 ? String(localized: "\(drives.count), \(full) almost full") : "\(drives.count)"))
         let trash = monitor.trash
-        out.append(Line(id: .trash, symbol: "trash", title: String(localized: "Trash"), value: trash.map { $0.size == 0 ? String(localized: "Empty") : formatSize($0.size) } ?? String(localized: "Not readable")))
+        out.append(Line(id: .trash, symbol: "trash", title: String(localized: "Trash"), value: trash.map { $0.size == 0 ? String(localized: "Empty") : formatSize($0.size) } ?? (monitor.trashIsUnreadable ? String(localized: "Not readable") : "")))
         let security = SecuritySummary(app: app, protection: protection)
         out.append(Line(id: .security, symbol: "shield.lefthalf.filled", title: Module.protection.name, value: security.word, warns: security.warns))
         return out
