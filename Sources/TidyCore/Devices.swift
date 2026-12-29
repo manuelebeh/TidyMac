@@ -14,11 +14,18 @@ extension SystemMonitor {
         public let memory: Int64
         /// Percent of one core, as Activity Monitor shows it (can exceed 100).
         public let cpu: Double
+
+        /// Whether the app now running under `pid` is the one that was read. The number of an app that has quit goes to
+        /// another process, and a list can have been on screen since.
+        public func isApp(at bundle: URL?) -> Bool {
+            bundle?.pathExtension == "app" && bundle?.deletingPathExtension().lastPathComponent == name
+        }
     }
 
     /// Processes grouped by the app bundle they belong to ("Google Chrome Helper (Renderer)" counts as Google Chrome).
     public static func consumers() -> [Consumer] {
-        parseConsumers(Shell.run("/bin/ps", ["-axo", "pid=,rss=,%cpu=,comm="]).output)
+        // Without a language, as in an app opened from the Finder, `ps` spells out every letter that is not ASCII.
+        parseConsumers(Shell.run("/usr/bin/env", ["LC_ALL=en_US.UTF-8", "/bin/ps", "-axo", "pid=,rss=,%cpu=,comm="]).output)
     }
 
     static func parseConsumers(_ psOutput: String) -> [Consumer] {

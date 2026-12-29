@@ -12,6 +12,7 @@ struct TrayDetail: View {
     @State private var showsAllDevices = false
     /// Devices listed before "Show more".
     private static let visibleDevices = 5
+    private static let visibleConsumers = 5
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -113,11 +114,21 @@ struct TrayDetail: View {
 
     /// The five apps that use the most, with a way to quit those that are apps.
     @ViewBuilder private func consumers<Key: Comparable>(_ key: KeyPath<SystemMonitor.Consumer, Key>, heavy: @escaping (SystemMonitor.Consumer) -> Bool, value: @escaping (SystemMonitor.Consumer) -> String) -> some View {
+        let most = Self.most(monitor.consumers, by: key)
         heading(String(localized: "Using the most"))
-        ForEach(monitor.consumers.sorted { $0[keyPath: key] > $1[keyPath: key] }.prefix(5)) { consumer in
-            TrayConsumer(consumer: consumer, value: value(consumer), warns: heavy(consumer), canQuit: consumer.pid != nil || app.demo) { force in monitor.quit(consumer, force: force) }
+        VStack(alignment: .leading, spacing: 0) {
+            ForEach(most) { consumer in
+                TrayConsumer(consumer: consumer, value: value(consumer), warns: heavy(consumer), canQuit: consumer.pid != nil || app.demo) { force in monitor.quit(consumer, force: force) }
+            }
         }
-        .animation(Motion.animation(Motion.fold), value: monitor.consumers.map(\.id))
+        // Their place is kept until they are read, or the panel would grow in the middle of the slide.
+        .frame(minHeight: monitor.consumers.isEmpty ? TrayConsumer.height * CGFloat(Self.visibleConsumers) : 0, alignment: .top)
+        .animation(Motion.animation(Motion.fold), value: most.map(\.id))
+    }
+
+    /// A reading comes in no order. Equal ones go by name, so the rows only move when one really passes another.
+    static func most<Key: Comparable>(_ consumers: [SystemMonitor.Consumer], by key: KeyPath<SystemMonitor.Consumer, Key>) -> [SystemMonitor.Consumer] {
+        Array(consumers.sorted { $0[keyPath: key] == $1[keyPath: key] ? $0.name < $1.name : $0[keyPath: key] > $1[keyPath: key] }.prefix(visibleConsumers))
     }
 
     // MARK: Battery
@@ -376,9 +387,11 @@ struct TrayDetail: View {
                     Button(monitor.emptyingTrash ? String(localized: "Emptying…") : String(localized: "Empty the Trash...")) { animate(Motion.push) { asksToEmpty = true } }
                         .buttonStyle(PillButton(kind: .secondary, wide: true)).disabled(monitor.emptyingTrash)
                 }
-            } else {
+            } else if monitor.trashIsUnreadable {
                 Text("Allow Full Disk Access to analyze Trash contents.").foregroundStyle(DS.sub).fixedSize(horizontal: false, vertical: true)
                 Button("Allow Access") { app.actions.open(Permissions.fullDiskAccessSettings) }.buttonStyle(PillButton(kind: .secondary, wide: true)).padding(.top, 12)
+            } else {
+                Text("Calculating...").foregroundStyle(DS.sub)
             }
         }
         .padding(.horizontal, 10)
@@ -467,6 +480,7 @@ private struct TrayConsumer: View {
     let value: String
     let warns: Bool, canQuit: Bool
     let quit: (Bool) -> Void
+    static let height: CGFloat = 34
     @State private var hover = false
 
     var body: some View {
@@ -475,7 +489,7 @@ private struct TrayConsumer: View {
             Text(value).font(DS.Text.figureMedium).foregroundStyle(warns ? DS.caution : DS.ink)
             if canQuit, hover { Button("Quit") { quit(false) }.buttonStyle(.small).transition(.opacity) }
         }
-        .padding(.leading, 10).padding(.trailing, 6).frame(height: 34).hoverRow(9)
+        .padding(.leading, 10).padding(.trailing, 6).frame(height: Self.height).hoverRow(9)
         .onHover { hover = $0 }
         .animation(Motion.animation(Motion.hover), value: hover)
         .contextMenu { if canQuit { Button("Quit") { quit(false) }; Button("Force Quit") { quit(true) } } }

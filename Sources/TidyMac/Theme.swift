@@ -80,7 +80,8 @@ enum Motion {
     static let toggle = Animation.spring(response: 0.34, dampingFraction: 0.86)
     static let gauge = Animation.timingCurve(0.3, 1, 0.3, 1, duration: 0.6)
     static let popover = Animation.timingCurve(0.2, 1.2, 0.4, 1, duration: 0.26)
-    static let push = Animation.timingCurve(0.2, 0.9, 0.3, 1, duration: 0.3)
+    static let push = Animation.timingCurve(0.2, 0.9, 0.3, 1, duration: pushTime)
+    static let pushTime = 0.3
     static let hover = Animation.easeOut(duration: 0.15)
     static let fade = Animation.easeOut(duration: 0.22)
 }

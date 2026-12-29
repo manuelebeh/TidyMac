@@ -190,6 +190,28 @@ final class TidyCoreTests: XCTestCase {
         XCTAssertNil(c["logd"]?.pid)
     }
 
+    /// An app opened from the Finder has no language set, and `ps` then writes "Plan\u{e8}te" as "PlanM-CM-(te".
+    func testConsumersKeepTheAccentsOfTheirName() throws {
+        try XCTSkipIf(Shell.run("/bin/ps", ["-p", "\(getpid())"]).status != 0, "`ps` belongs to root, and a sandbox does not let it run")
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let programs = folder.appendingPathComponent("Plan\u{e8}te.app/Contents/MacOS")
+        try FileManager.default.createDirectory(at: programs, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let program = programs.appendingPathComponent("sleep")
+        try FileManager.default.createSymbolicLink(at: program, withDestinationURL: URL(fileURLWithPath: "/bin/sleep"))
+        let before = ProcessInfo.processInfo.environment["LC_ALL"]
+        setenv("LC_ALL", "C", 1)
+        defer { if let before { setenv("LC_ALL", before, 1) } else { unsetenv("LC_ALL") } }
+
+        let p = Process()
+        p.executableURL = program; p.arguments = ["30"]
+        try p.run()
+        defer { p.terminate() }
+        let found = SystemMonitor.consumers().first { $0.pid == p.processIdentifier }
+        XCTAssertEqual(found?.name, "Plan\u{e8}te")
+        XCTAssertEqual(found?.isApp(at: folder.appendingPathComponent("Plan\u{e8}te.app")), true)
+    }
+
     func testBluetoothBatteryLevels() {
         let json = """
         {"SPBluetoothDataType":[{"device_connected":[

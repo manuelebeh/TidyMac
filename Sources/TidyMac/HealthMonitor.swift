@@ -41,11 +41,17 @@ final class HealthMonitor: NSObject, ObservableObject, UNUserNotificationCenterD
             guard let url = note.userInfo?[NSWorkspace.volumeURLUserInfoKey] as? URL else { return }
             Task { @MainActor in await self.announceMount(url) }
         }
-        // First check shortly after launch, so it does not compete with the window appearing.
         timer = Timer.scheduledTimer(withTimeInterval: Self.checkInterval, repeats: true) { _ in Task { @MainActor in await self.check() } }
         // Lets macOS group the wake-up with others.
         timer?.tolerance = Self.checkInterval / 6
-        Task { try? await Task.sleep(for: .seconds(5)); await check() }
+        // First check shortly after launch, so it does not compete with the window appearing.
+        Task {
+            // The readings come sooner, for the menu: an alert that arrives while it is open pushes its rows from under the pointer.
+            try? await Task.sleep(for: .seconds(1))
+            await refresh()
+            try? await Task.sleep(for: .seconds(4))
+            await check()
+        }
     }
 
     /// What one pass of reading found, for the alerts and for the menu bar, which used to read it all again on its own.
