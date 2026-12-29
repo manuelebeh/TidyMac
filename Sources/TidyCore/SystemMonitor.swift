@@ -64,14 +64,45 @@ public enum SystemMonitor {
     // MARK: CPU
 
     public struct CPU: Sendable { public let user, system, idle: Double; public let uptime: TimeInterval
+        /// False while there is no load of the last seconds: none was read yet, or not for a while.
+        public var isRecent = true
         public var load: Double { user + system }
     }
 
-    /// The counters of every processor at the previous call, so that each call reports load since then.
-    nonisolated(unsafe) private static var lastTicks: [UInt32] = []
-    private static let tickLock = NSLock()
+    /// The load since the last reading that counted, when that was a moment ago.
+    ///
+    /// A reading that comes too soon after it gets the same answer: a tick or two are all of one kind, and would read as a
+    /// Mac doing nothing or working flat out. Its ticks are left for the next one. One that comes too long after it, or
+    /// first, would be an average over hours: it only starts a new measure, and the last load stays meanwhile.
+    struct LoadMeter {
+        /// For each processor, on average: half a second and 5 seconds, at 100 ticks a second. In ticks and not on a
+        /// clock, which goes on while the Mac sleeps.
+        static let enoughTicks = 50, tooManyTicks = 500
+        private var ticks: [UInt32] = []
+        private var load = (user: 0.0, system: 0.0, idle: 1.0)
+        /// Whether the load is of the last seconds, or there is none yet or only an old one.
+        private(set) var isRecent = false
 
+        mutating func read(_ now: [UInt32]) -> (user: Double, system: Double, idle: Double) {
+            guard !now.isEmpty else { return load }
+            let passed = zip(now, ticks).reduce(0) { $0 + Int($1.0 &- $1.1) } * Int(CPU_STATE_MAX) / now.count
+            if now.count != ticks.count || passed > Self.tooManyTicks {
+                ticks = now; isRecent = false
+            } else if passed >= Self.enoughTicks {
+                load = SystemMonitor.load(now, since: ticks)
+                ticks = now; isRecent = true
+            }
+            return load
+        }
+    }
+
+    nonisolated(unsafe) private static var meter = LoadMeter()
+    private static let meterLock = NSLock()
+
+    /// For a screen, follow `ProcessorLoad` instead: every screen then shows the same.
     public static func cpu() -> CPU {
+        // Held from the counters on: older ones metered after newer ones would look like years of work.
+        meterLock.lock(); defer { meterLock.unlock() }
         var info: processor_info_array_t?
         var infoCount: mach_msg_type_number_t = 0
         var cpus: natural_t = 0
@@ -80,12 +111,8 @@ public enum SystemMonitor {
             now = ticks(UnsafeBufferPointer(start: info, count: Int(infoCount)))
             vm_deallocate(mach_task_self_, vm_address_t(bitPattern: info), vm_size_t(infoCount) * vm_size_t(MemoryLayout<integer_t>.stride))
         }
-        tickLock.lock()
-        let before = lastTicks
-        lastTicks = now
-        tickLock.unlock()
-        let load = Self.load(now, since: before)
-        return CPU(user: load.user, system: load.system, idle: load.idle, uptime: uptime())
+        let load = meter.read(now)
+        return CPU(user: load.user, system: load.system, idle: load.idle, uptime: uptime(), isRecent: meter.isRecent)
     }
 
     /// The kernel counts in 32 bits without a sign and hands the counters out as signed numbers: past half of them, after

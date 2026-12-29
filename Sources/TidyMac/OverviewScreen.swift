@@ -310,6 +310,7 @@ struct OverviewBody: View {
             .pageMargins(bottom: 24)
         }
         .task { if !app.stillRender { await health.follow() } }
+        .onReceive(NotificationCenter.default.publisher(for: NSWindow.didChangeOcclusionStateNotification)) { health.windowChanged($0.object as? NSWindow) }
         .task { await app.checkTrash() }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in Task { await app.checkTrash() } }
     }
